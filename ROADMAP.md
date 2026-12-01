@@ -6,7 +6,7 @@ recursos existentes do ECC e do OpenCode.
 | Marco | Objetivo | Estado |
 | --- | --- | --- |
 | M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerrado com ressalvas do E03; E04 mergeado no PR #4 |
-| M02 | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Em andamento; E05 validado funcionalmente, PR em revisão |
+| M02 | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Em andamento; E05 mergeado; E06 em revisão |
 | M03 | A definir. | Não iniciado |
 | M04 | A definir. | Não iniciado |
 | M05 | A definir. | Não iniciado |
@@ -170,8 +170,8 @@ segurança. Não repetir validações do M01.
 
 ### E05 — Ambiente operacional
 
-**Estado: validado funcionalmente**, com limites documentados; PR #5 em
-rascunho, sem merge. Veja [E05](docs/m02-e05-ambiente.md).
+**Estado: validado funcionalmente**, com limites documentados; PR #5 mergeado
+no commit `a01cda8` conforme histórico local. Veja [E05](docs/m02-e05-ambiente.md).
 
 - [x] T01: Configurar um ambiente Docker simples para OpenCode e ECC.
 - [x] T02: Permitir e comprovar desenvolvimento, testes e Git local sem
@@ -181,11 +181,12 @@ rascunho, sem merge. Veja [E05](docs/m02-e05-ambiente.md).
 
 ### E06 — Desenvolvimento autônomo
 
-**Estado: não iniciado.**
+**Estado: implementado, testado e revisado no Docker**; PR de E06 pendente de
+revisão humana e merge. Evidências e limitações: [E06](docs/m02-e06-desenvolvimento.md).
 
-- [ ] T01: Selecionar uma demanda real e útil.
-- [ ] T02: Executar a demanda com os agentes e skills existentes.
-- [ ] T03: Entregar código implementado, testado e revisado sem intervenção
+- [x] T01: Selecionar uma demanda real e útil.
+- [x] T02: Executar a demanda com os agentes e skills existentes.
+- [x] T03: Entregar código implementado, testado e revisado sem intervenção
       humana intermediária.
 
 ### E07 — Publicação autônoma

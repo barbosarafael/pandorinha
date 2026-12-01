@@ -45,6 +45,27 @@ A origem, as adaptações e os hashes do subconjunto ECC estão em
 
 ## Uso e manutenção
 
+Para verificar referências literais a arquivos nos valores de um JSON:
+
+```sh
+python3 scripts/check_file_references.py
+python3 scripts/check_file_references.py caminho/opencode.json
+```
+
+O padrão é `opencode.json` no diretório atual. Caminhos relativos nas
+referências são resolvidos a partir do diretório do JSON; caminhos absolutos
+são aceitos. A verificação percorre valores de objetos e listas, procurando
+`{file:caminho}` em strings, inclusive várias por string. O alvo deve ser
+arquivo regular. Retorna 0 em sucesso, 1 com `FILE_NOT_FOUND` em stderr para
+cada caminho ausente ou que não seja arquivo e 2 com `CONFIG_ERROR` para erro
+de leitura ou JSON inválido.
+
+É uma inspeção local, sem rede, sem ler conteúdo dos arquivos referenciados ou
+credenciais. Não examina chaves JSON, marcadores vazios ou incompletos, não
+expande variáveis ou `~`, nem valida esquema, configuração combinada ou
+semântica completa do OpenCode. Strings sem referências reconhecidas passam;
+um resultado positivo não garante que a configuração seja válida.
+
 Inicie uma sessão na raiz e descreva a tarefa ou invoque um dos comandos
 acima. Examine os pedidos de permissão antes de aprová-los. As evidências
 anteriores, inclusive os comandos executados e suas limitações, estão em
