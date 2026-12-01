@@ -1,4 +1,8 @@
 import importlib.util
+import fcntl
+import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,6 +20,25 @@ SPEC.loader.exec_module(flow)
 
 
 class FlowTests(unittest.TestCase):
+    def test_second_process_fails_before_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            demand, result = root / "demand", root / "result.json"
+            demand.write_text("Uma demanda")
+            lock_path = root / f"pandorinha-e08-{os.getuid()}.lock"
+            with lock_path.open("w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                proc = subprocess.run(
+                    [sys.executable, str(SPEC.origin), "--branch", "chat/teste",
+                     "--title", "Teste", "--demand", str(demand), "--result", str(result)],
+                    env={**os.environ, "TMPDIR": tmp, "PANDORINHA_CHAT_EVENTS": "1"},
+                    text=True, capture_output=True,
+                )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertEqual(json.loads(result.read_text())["etapa"], "preparação")
+            self.assertIn("demanda em andamento", json.loads(result.read_text())["motivo"])
+            self.assertNotIn('"execução"', proc.stdout)
+
     @patch("time.sleep")
     @patch("flow.subprocess.run")
     def test_wait_checks_supports_installed_gh(self, run, sleep):

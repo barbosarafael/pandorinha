@@ -8,7 +8,7 @@ recursos existentes do ECC e do OpenCode.
 | M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerrado com ressalvas do E03; E04 mergeado no PR #4 |
 | M02 — Entrega autônoma | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Encerrado com ressalvas; E07 mergeado no PR #7 |
 | M03 — Confiabilidade | Tornar o fluxo reutilizável, tratar falhas e comprovar autonomia em demandas reais. | Encerrado com ressalvas; E08–E10 publicados |
-| M04 — Assistente pessoal | Disponibilizar um assistente pessoal por chat. | E11 mergeado; E12 em revisão; E13 não iniciado |
+| M04 — Assistente pessoal | Disponibilizar um assistente pessoal por chat. | E11 e E12 mergeados; E13 em implementação |
 | M05 | A definir. | Não iniciado |
 
 ## M01 — Fundação
@@ -266,7 +266,7 @@ independente descritos em E08 e E09.
 - **E11 — Interface de Chat:** interface funcional com histórico, respostas
   reais em streaming e contexto preservado pelo OpenCode. PR #15 mergeado.
 - **E12 — Assistente conversacional:** integração aos agentes e skills do ECC.
-  Implementado para conversa e planejamento, em revisão; evidências e limites:
+  PR #16 mergeado; evidências e limites:
   [E12](docs/m04-e12-assistente.md).
 - **E13 — Demandas pelo Chat:** solicitação, execução e acompanhamento pelo
-  fluxo autônomo existente. Não iniciado.
+  fluxo autônomo existente. Implementação em revisão; validação real pendente.

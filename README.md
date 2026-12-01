@@ -62,13 +62,20 @@ O Pandorinha conversa, esclarece dúvidas e ajuda a planejar; pode consultar os
 agentes `planner`, `architect`, `tdd-guide` e `code-reviewer` e carregar as
 skills locais do ECC. O Chat mostra os subagentes acionados. A sessão aplica
 restrições também herdadas pelos subagentes: edição, shell e outras ferramentas
-não autorizadas são negadas. As skills podem sugerir operações, mas estas não
-são executadas no E12. Pedidos de execução devem ficar para o E13, ainda não
-iniciado. As permissões de ferramentas não são uma sandbox para plugins nem
+não autorizadas são negadas. As skills podem sugerir operações, mas o assistente
+não recebe acesso ao shell. As permissões de ferramentas não são uma sandbox para plugins nem
 protegem contra código hostil executado fora desse mecanismo.
 
-O fluxo experimental para receber uma demanda e publicar um PR está descrito
-em [M03 E08](docs/m03-e08-fluxo.md). O merge continua humano.
+Para executar, converse e defina uma demanda, escolha **Preparar execução**,
+escreva ou cole o texto final, confira-o e clique em **Aprovar e executar**.
+A única aprovação inicia o E08 no backend; a demanda será publicada no PR, sem
+incluir segredos ou dados privados. O Chat apresenta etapas reais, resultado,
+link quando disponível e CI. Apenas uma demanda é permitida por vez, com até
+duas correções; o merge continua humano. São necessários Docker, imagem e
+credenciais E08, GitHub CLI autenticado e uma cópia Git limpa com `main` local
+sincronizada com a remota. O estado da execução no Chat é mantido em memória;
+reiniciar o servidor perde o acompanhamento. Veja [E13](docs/m04-e13-chat.md)
+e [M03 E08](docs/m03-e08-fluxo.md).
 
 Para verificar referências literais a arquivos nos valores de um JSON:
 
