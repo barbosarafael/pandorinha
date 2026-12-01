@@ -17,8 +17,8 @@ e publicação estão sujeitas à revisão do PR de E04.
   `planner`, `architect` e `code-reviewer` têm edição negada. Configurações
   globais, políticas e regras de agentes podem afetar as permissões efetivas.
 - Um ambiente Docker experimental e isolado está em
-  [M02 E05](docs/m02-e05-ambiente.md); a chamada ao provedor ainda não foi
-  comprovada. As permissões mais amplas valem apenas na imagem.
+  [M02 E05](docs/m02-e05-ambiente.md); uma tarefa mínima com o provedor foi
+  concluída. As permissões mais amplas valem apenas na imagem.
 
 ## Recursos disponíveis
 

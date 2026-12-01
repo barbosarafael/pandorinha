@@ -67,19 +67,30 @@ merge pertencem ao E07.
   criação dos arquivos; GREEN: passaram depois.
 - Em clone temporário montado, com usuário não root, raiz somente leitura,
   capacidades removidas e sem socket Docker: OpenCode 2.4.3 e Python iniciaram;
-  criação de arquivo, teste, `git add` e commit local passaram.
+  criação de arquivo, teste, `git add` e commit local passaram. Essas
+  operações Git foram executadas diretamente no contêiner, não pelo agente.
 - `opencode debug config --standalone` listou a configuração do projeto e
   depois a de `/etc/opencode/opencode.json`. `opencode debug agents
   --standalone` mostrou a última regra de shell como `allow` para `build` e
   os quatro subagentes; edição permaneceu `deny` para `planner`, `architect`
   e `code-reviewer`, e `allow` para `tdd-guide`. Isso não prova que um agente
-  executou ferramentas sem aprovação: é necessária uma execução com provedor.
+  executou ferramentas sem aprovação; a execução abaixo comprova uma jornada
+  específica, não todas as possíveis operações.
 - Foi criado o volume independente `pandorinha-e05-opencode-data`; com ele,
   `opencode debug paths db` apontou para `/data/opencode/opencode.db` e
   `opencode auth list --standalone` informou que não havia integrações
   autenticadas. Nenhum banco ou diretório pessoal foi montado.
-- **Aguardando login manual:** a chamada ao modelo e a única tarefa mínima de
-  edição e teste pelo agente ainda não foram executadas. E05 permanece parcial.
+- Após login manual no volume independente, `auth list --standalone` confirmou
+  OpenAI armazenado. Uma única tarefa mínima foi executada com
+  `opencode run --standalone --model openai/gpt-6.1-terra --format json`, sem
+  `--auto`, em clone temporário com o volume autenticado e sem HOME do host.
+  O agente criou dois arquivos Python em uma subpasta descartável do workspace
+  e executou `python3 -m unittest test_e05_smoke`: **1 teste, OK**, saída 0.
+  Não houve intervenção ou aprovação humana durante a tarefa.
+- Antes de usar a subpasta do workspace, o agente tentou criar os arquivos em
+  `/tmp/opencode`; duas chamadas foram negadas por `external_directory`.
+  Ele mudou de local e concluiu a mesma tarefa autonomamente. A negativa prova
+  essa restrição específica, não uma garantia geral contra código hostil.
 - Não há medição de cobertura significativa para a configuração Docker; os
   testes verificam o conteúdo básico e não substituem uma jornada real.
 
