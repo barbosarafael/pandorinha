@@ -6,17 +6,19 @@ import { createExecution } from "../lib/execution.mjs";
 
 test("a demanda aprovada aciona somente o E08 com argumentos controlados e mostra progresso real", async () => {
   let invocation;
+  let approvedText;
   const child = new EventEmitter();
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
   const execution = createExecution({
     root: "/projeto",
     spawn: (...args) => { invocation = args; return child; },
-    prepare: async () => ({ demand: "/tmp/demanda", result: "/tmp/resultado", cleanup: async () => {} }),
+    prepare: async (text) => { approvedText = text; return { demand: "/tmp/demanda", result: "/tmp/resultado", cleanup: async () => {} }; },
     readResult: async () => ({ status: "sucesso", etapa: "CI", motivo: "checks concluídos", pr: "https://github.com/barbosarafael/pandorinha/pull/99" }),
   });
   await assert.rejects(execution.start("sessão", { demand: "teste" }), /aprovação/);
-  await execution.start("sessão", { demand: "Uma demanda real", approved: true });
+  await execution.start("sessão", { demand: "  Uma demanda real\n", approved: true });
+  assert.equal(approvedText, "  Uma demanda real\n");
   assert.equal(invocation[0], "python3");
   assert.equal(invocation[1][0], "/projeto/scripts/run_e08.py");
   assert.equal(invocation[2].shell, false);

@@ -29,7 +29,7 @@ export function createExecution(options = {}) {
       const job = current = { session, running: true, events: [{ etapa: "preparação" }], result: null };
       let files;
       try {
-        files = await prepareFiles(input.demand.trim());
+        files = await prepareFiles(input.demand);
         const branch = `chat/demanda-${randomUUID()}`;
         const base = process.env.PANDORINHA_EXECUTION_BASE || "main";
         const child = spawn("python3", [path.join(root, "scripts/run_e08.py"), "--base", base, "--branch", branch,
