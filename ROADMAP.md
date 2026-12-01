@@ -6,7 +6,7 @@ recursos existentes do ECC e do OpenCode.
 | Marco | Objetivo | Estado |
 | --- | --- | --- |
 | M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerrado com ressalvas do E03; E04 mergeado no PR #4 |
-| M02 | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Em andamento; E05 bloqueado |
+| M02 | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Em andamento; E05 parcialmente validado |
 | M03 | A definir. | Não iniciado |
 | M04 | A definir. | Não iniciado |
 | M05 | A definir. | Não iniciado |
@@ -168,31 +168,34 @@ Priorizar ECC/OpenCode nativos, isolamento simples efetivamente seguro, KISS e
 YAGNI; até duas rodadas de correção e meta de cinco minutos, sem sacrificar
 segurança. Não repetir validações do M01.
 
-### E05 — Ambiente de execução e permissões
+### E05 — Ambiente operacional
 
-**Estado: bloqueado.** A investigação e o teste limitado estão em
-[E05 — ambiente e permissões](docs/m02-e05-ambiente.md). Não há ambiente
-autônomo completo aprovado nem permissões flexibilizadas.
+**Estado: parcialmente validado.** A imagem Docker foi construída e testada
+com Git e testes locais; o acesso ao provedor e as permissões efetivas do
+agente ainda precisam ser comprovados. Veja [E05](docs/m02-e05-ambiente.md).
 
-- [ ] T01: Definir ambiente controlado e isolado.
-- [ ] T02: Configurar permissões para desenvolvimento, testes e Git.
-- [ ] T03: Validar permissões efetivas, restrições e reversão.
+- [x] T01: Configurar um ambiente Docker simples para OpenCode e ECC.
+- [ ] T02: Permitir e comprovar desenvolvimento, testes e Git local sem
+      aprovações intermediárias no ambiente isolado.
+- [ ] T03: Comprovar acesso ao provedor de IA sem expor credenciais
+      desnecessárias ou recursos do host.
 
 ### E06 — Desenvolvimento autônomo
 
 **Estado: não iniciado.**
 
-- [ ] T01: Selecionar uma demanda simples e útil.
-- [ ] T02: Executar planejamento, implementação, testes e revisão.
-- [ ] T03: Corrigir eventuais problemas e validar a entrega.
+- [ ] T01: Selecionar uma demanda real e útil.
+- [ ] T02: Executar a demanda com os agentes e skills existentes.
+- [ ] T03: Entregar código implementado, testado e revisado sem intervenção
+      humana intermediária.
 
-### E07 — Entrega autônoma com PR e CI
+### E07 — Publicação autônoma
 
 **Estado: não iniciado.**
 
-- [ ] T01: Configurar CI mínimo.
-- [ ] T02: Executar uma demanda até a publicação do PR.
-- [ ] T03: Validar o CI e corrigir eventuais falhas.
+- [ ] T01: Resolver acesso ao GitHub e garantir merge humano.
+- [ ] T02: Configurar CI mínimo.
+- [ ] T03: Executar uma demanda completa até o PR com CI aprovado.
 
 ### Pendências transferidas do E03
 
