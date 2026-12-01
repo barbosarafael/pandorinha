@@ -24,7 +24,7 @@ test("a demanda aprovada aciona somente o E08 com argumentos controlados e mostr
   assert.equal(invocation[2].shell, false);
   assert.ok(!invocation[1].includes("Uma demanda real"));
   await assert.rejects(execution.start("outra", { demand: "outra", approved: true }), /andamento/);
-  child.stdout.write('PANDORINHA_EVENT {"etapa":"execução"}\n');
+  child.stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"iniciada"}\n');
   assert.equal(execution.get("sessão").events.at(-1).etapa, "execução");
   assert.equal(execution.get("outra"), null);
   child.emit("close", 0);
@@ -62,4 +62,38 @@ test("um processo que falha não pode apresentar resultado de sucesso", async ()
   child.emit("close", 1);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(execution.get("sessão").result.status, "falha");
+});
+
+test("guarda eventos estruturados, rodadas e duração sem copiar dados livres", async () => {
+  let now = 1000;
+  const child = new EventEmitter();
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  const execution = createExecution({
+    now: () => now, spawn: () => child,
+    prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
+    readResult: async () => ({ status: "falha", etapa: "CI", motivo: "texto livre secreto", rodadas_correcao: 1, agente: "aviso de outro fluxo" }),
+  });
+  await execution.start("s", { demand: "teste", approved: true });
+  assert.deepEqual(execution.get("s").events, []);
+  now = 3500;
+  child.stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"iniciada","texto":"segredo"}\n');
+  child.stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"falhou"}\n');
+  child.stdout.write('PANDORINHA_EVENT {"etapa":"correção","estado":"iniciada","rodada":1}\n');
+  child.stdout.write('PANDORINHA_EVENT {"etapa":"correção","estado":"concluída","rodada":1}\n');
+  assert.equal(execution.get("s").elapsedMs, 2500);
+  assert.deepEqual(execution.get("s").events, [
+    { etapa: "execução", estado: "iniciada" },
+    { etapa: "execução", estado: "falhou" },
+    { etapa: "correção", estado: "iniciada", rodada: 1 },
+    { etapa: "correção", estado: "concluída", rodada: 1 },
+  ]);
+  now = 5000;
+  child.emit("close", 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  now = 9000;
+  assert.equal(execution.get("s").elapsedMs, 4000);
+  assert.equal(execution.get("s").result.rodadas_correcao, 1);
+  assert.ok(!JSON.stringify(execution.get("s")).includes("secreto"));
+  assert.equal(execution.get("s").result.agente, undefined);
 });

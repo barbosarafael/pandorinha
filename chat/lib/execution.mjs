@@ -4,6 +4,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
+function safeResult(result) {
+  if (!result || !["sucesso", "falha"].includes(result.status) ||
+      !["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
+    throw new Error("Resultado inválido");
+  return {
+    status: result.status, etapa: result.etapa,
+    motivo: result.status === "sucesso" ? "Processo concluído." : "A etapa não foi concluída.",
+    ...(Number.isInteger(result.rodadas_correcao) && result.rodadas_correcao >= 0 && result.rodadas_correcao <= 2 ? { rodadas_correcao: result.rodadas_correcao } : {}),
+    ...(typeof result.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr) ? { pr: result.pr } : {}),
+  };
+}
+
 async function prepare(demand) {
   const dir = await mkdtemp(path.join(tmpdir(), "pandorinha-chat-"));
   const file = path.join(dir, "demanda.txt");
@@ -16,17 +28,18 @@ export function createExecution(options = {}) {
   const spawn = options.spawn ?? spawnProcess;
   const prepareFiles = options.prepare ?? prepare;
   const readResult = options.readResult ?? (async (file) => JSON.parse(await readFile(file, "utf8")));
+  const now = options.now ?? Date.now;
   let current = null;
 
   return {
     get(session) {
-      return current?.session === session ? { running: current.running, events: current.events, result: current.result } : null;
+      return current?.session === session ? { running: current.running, events: current.events, result: current.result, elapsedMs: Math.max(0, (current.endedAt ?? now()) - current.startedAt) } : null;
     },
     async start(session, input) {
       if (!session || input?.approved !== true) throw new Error("É necessária a aprovação explícita.");
       if (typeof input.demand !== "string" || !input.demand.trim() || input.demand.length > 20000) throw new Error("Demanda inválida.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
-      const job = current = { session, running: true, events: [{ etapa: "preparação" }], result: null };
+      const job = current = { session, running: true, events: [], result: null, startedAt: now(), endedAt: null };
       let files;
       try {
         files = await prepareFiles(input.demand);
@@ -45,8 +58,10 @@ export function createExecution(options = {}) {
             if (!line.startsWith("PANDORINHA_EVENT ")) continue;
             try {
               const event = JSON.parse(line.slice(17));
-              if (["preparação", "execução", "correção", "publicação", "CI"].includes(event.etapa))
-                job.events.push({ etapa: event.etapa });
+              if (["preparação", "execução", "correção", "publicação", "CI"].includes(event.etapa) &&
+                  ["iniciada", "concluída", "falhou"].includes(event.estado) &&
+                  (event.etapa !== "correção" || (Number.isInteger(event.rodada) && event.rodada > 0 && event.rodada <= 2)))
+                job.events.push({ etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) });
             } catch { /* Ignore output that is not a valid progress event. */ }
           }
         });
@@ -56,7 +71,8 @@ export function createExecution(options = {}) {
         const finish = async (code) => {
           if (finished) return;
           finished = true;
-          try { job.result = await readResult(files.result); }
+          job.endedAt = now();
+          try { job.result = safeResult(await readResult(files.result)); }
           catch { job.result = { status: "falha", etapa: "execução", motivo: "Processo terminou sem resultado válido." }; }
           if (code !== 0 && job.result?.status === "sucesso")
             job.result = { ...job.result, status: "falha", motivo: "O processo terminou com erro; sucesso não confirmado." };
@@ -67,6 +83,7 @@ export function createExecution(options = {}) {
         child.once("close", finish);
       } catch (error) {
         job.running = false;
+        job.endedAt = now();
         if (files) await files.cleanup();
         throw error;
       }
