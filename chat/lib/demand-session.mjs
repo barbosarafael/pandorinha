@@ -18,7 +18,7 @@ export async function prepareWithSession(api, chatID, prompt, { timeoutMs = 1200
       });
       const iterator = events[Symbol.asyncIterator]();
       const first = await iterator.next();
-      if (first.done || first.value.type !== "server.connected") throw new Error("Conexão indisponível.");
+      if (abort.signal.aborted || first.done || first.value.type !== "server.connected") throw new Error("Conexão indisponível.");
       const response = (async () => {
         let text = "";
         for await (const event of { [Symbol.asyncIterator]: () => iterator }) {
