@@ -17,9 +17,30 @@ test("prepara contexto delimitado e solicita consolidação e esclarecimentos", 
   assert.match(prompt, /JSON/);
 });
 
-test("exige início explícito de usuário", () => {
-  assert.throws(() => prepareDemand([{ role: "user", text: "Algo" }], null, ""), /início/i);
+test("aceita identificação automática e rejeita início manual inválido", () => {
+  assert.match(prepareDemand([{ role: "user", text: "Algo" }], null, ""), /Algo/);
   assert.throws(() => prepareDemand([{ role: "assistant", text: "Algo" }], 0, ""), /início/i);
+});
+
+test("identificação automática inclui mudanças de assunto, ajustes e demandas anteriores como dados", () => {
+  const prompt = prepareDemand([
+    { role: "user", text: "Demanda anterior" },
+    { role: "assistant", text: "Conversa anterior" },
+    { role: "user", text: "Agora outra demanda" },
+    { role: "user", text: "Ajuste posterior" },
+  ], null, "Restrição pendente");
+  for (const text of ["Demanda anterior", "Agora outra demanda", "Ajuste posterior", "Restrição pendente"]) assert.match(prompt, new RegExp(text));
+  assert.match(prompt, /anteriores.*contexto/i);
+  assert.match(prompt, /não presum/i);
+  assert.match(prompt, /ambiguidades/i);
+  assert.match(prompt, /dados/i);
+});
+
+test("contexto excessivo ou insuficiente gera pergunta sem truncamento", () => {
+  assert.deepEqual(prepareDemand([], null, ""), { demanda: "", perguntas: ["Qual é a demanda atual que você deseja preparar?"] });
+  const result = prepareDemand([{ role: "user", text: "x".repeat(100001) }], null, "");
+  assert.equal(result.demanda, "");
+  assert.match(result.perguntas[0], /contexto.*longo/i);
 });
 
 test("aceita demanda consolidada ou perguntas, mas não resposta inválida", () => {

@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     return new Response("Contexto inválido.", { status: 400 });
   try {
     const prompt = prepareDemand(input.messages, input.start, input.pending);
-    if (prompt.length > 100000) return new Response("Contexto muito longo.", { status: 400 });
+    if (typeof prompt !== "string") return Response.json(prompt);
     const api = await client();
     const result = await prepareWithSession(api, sessionID, prompt);
     return Response.json(parsePreparation(result));
