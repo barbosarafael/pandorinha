@@ -121,8 +121,9 @@ def main():
         parser.error("resultado e demanda devem ser arquivos diferentes")
     if not demand:
         parser.error("demanda vazia")
+    failures = []
     result = {"status": "falha", "etapa": "preparação", "motivo": "execução interrompida",
-              "rodadas_correcao": 0, "branch": args.branch}
+              "rodadas_correcao": 0, "branch": args.branch, "falhas": failures}
     try:
       if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT).strip():
           raise RuntimeError("árvore local deve estar limpa")
@@ -168,17 +169,22 @@ def main():
             "--workdir", "/workspace", "pandorinha-e05:local",
             "run", "--standalone", "--model", "openai/gpt-6.1-terra", prompt,
                 )
+                if report.is_symlink():
+                    raise ValueError("relatório não pode ser link simbólico")
                 data = json.loads(report.read_text(encoding="utf-8"))
                 if (not isinstance(data, dict) or data.get("status") not in ("sucesso", "falha")
                         or not isinstance(data.get("etapa"), str) or not data["etapa"].strip()
                         or not isinstance(data.get("motivo"), str) or not data["motivo"].strip()):
                     raise ValueError("relatório incompleto")
-                return {key: data[key] for key in ("status", "etapa", "motivo")}
+                outcome = {key: data[key] for key in ("status", "etapa", "motivo")}
             except (subprocess.CalledProcessError, OSError, ValueError) as exc:
-                return {"status": "falha", "etapa": "execução",
-                        "motivo": f"OpenCode ou relatório inválido: {exc}"}
+                outcome = {"status": "falha", "etapa": "execução",
+                           "motivo": f"OpenCode ou relatório inválido: {exc}"}
             finally:
                 report.unlink(missing_ok=True)
+            if outcome["status"] == "falha":
+                failures.append(outcome.copy())
+            return outcome
 
         def commit_changes():
             sync_workspace(workspace, repo)
@@ -207,6 +213,7 @@ def main():
                 break
             except (RuntimeError, TimeoutError) as exc:
                 failure = {"status": "falha", "etapa": "CI", "motivo": str(exc)}
+                failures.append(failure.copy())
                 result.update(correct_until_ready(execute, failure, result["rodadas_correcao"]))
                 if result["status"] != "sucesso":
                     raise RuntimeError(result["motivo"])
@@ -217,6 +224,9 @@ def main():
     except (Exception, KeyboardInterrupt) as exc:
         result["status"] = "falha"
         result["motivo"] = str(exc) or type(exc).__name__
+        if not failures or failures[-1]["motivo"] != result["motivo"]:
+            failures.append({"status": "falha", "etapa": result["etapa"],
+                             "motivo": result["motivo"]})
         raise SystemExit(f"Fluxo encerrado: {result['etapa']}: {result['motivo']}") from exc
     finally:
         result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
