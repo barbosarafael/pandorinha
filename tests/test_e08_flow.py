@@ -62,8 +62,13 @@ class FlowTests(unittest.TestCase):
                     self.assertEqual(git(local, "rev-parse", "refs/heads/base"),
                                      git(remote, "rev-parse", "refs/heads/base"))
                 else:
-                    with self.assertRaises((RuntimeError, subprocess.CalledProcessError)):
+                    with self.assertRaises((RuntimeError, subprocess.CalledProcessError)) as caught:
                         flow.prepare_base(local, "base", url)
+                    expected = {"dirty": "LOCAL_CHANGES", "ahead": "BASE_AHEAD_OR_DIVERGED",
+                                "diverged": "BASE_AHEAD_OR_DIVERGED",
+                                "remote_failure": "REMOTE_BASE_FETCH_FAILED"}
+                    if scenario in expected:
+                        self.assertEqual(caught.exception.codigo, expected[scenario])
                     self.assertEqual(git(local, "rev-parse", "refs/heads/base"), before)
                 if scenario == "dirty":
                     self.assertEqual((local / "tracked").read_text(), "local change")
@@ -128,6 +133,21 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertNotIn("--watch", run.call_args.args[0])
         sleep.assert_called_once()
+
+    @patch("flow.subprocess.run")
+    def test_timeout_ci_has_host_code(self, run):
+        run.return_value = CompletedProcess([], 1, "pending", "")
+        with self.assertRaises(TimeoutError) as caught:
+            flow.wait_checks("feat/test", attempts=1)
+        self.assertEqual(caught.exception.codigo, "CI_TIMEOUT")
+
+    @patch("flow.subprocess.check_output")
+    @patch("flow.subprocess.run")
+    def test_remote_confirmation_failure_has_host_code(self, run, output):
+        output.side_effect = [b"", b"abc", b"abc", subprocess.CalledProcessError(1, "git")]
+        with self.assertRaises(RuntimeError) as caught:
+            flow.prepare_base(Path("/tmp"), "base", "remote")
+        self.assertEqual(caught.exception.codigo, "REMOTE_BASE_CONFIRM_FAILED")
 
     def test_publisher_configures_remote_for_gh_after_isolation(self):
         publisher = (Path(__file__).resolve().parents[1] / "scripts" / "publish_e07.sh").read_text()

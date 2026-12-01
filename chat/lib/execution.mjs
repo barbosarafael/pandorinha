@@ -4,13 +4,21 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
+const failureMessages = new Map([
+  ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
+  ["BASE_AHEAD_OR_DIVERGED", "A base local está à frente ou divergente da base remota."],
+  ["REMOTE_BASE_FETCH_FAILED", "Não foi possível buscar a base remota."],
+  ["REMOTE_BASE_CONFIRM_FAILED", "Não foi possível confirmar a base remota."],
+  ["CI_TIMEOUT", "O CI não foi concluído dentro do tempo limite."],
+]);
+
 function safeResult(result) {
   if (!result || !["sucesso", "falha"].includes(result.status) ||
       !["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
     throw new Error("Resultado inválido");
   return {
     status: result.status, etapa: result.etapa,
-    motivo: result.status === "sucesso" ? "Processo concluído." : "A etapa não foi concluída.",
+    motivo: result.status === "sucesso" ? "Processo concluído." : failureMessages.get(result.codigo) ?? "A etapa não foi concluída.",
     ...(Number.isInteger(result.rodadas_correcao) && result.rodadas_correcao >= 0 && result.rodadas_correcao <= 2 ? { rodadas_correcao: result.rodadas_correcao } : {}),
     ...(typeof result.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr) ? { pr: result.pr } : {}),
   };

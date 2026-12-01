@@ -4,6 +4,36 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { createExecution } from "../lib/execution.mjs";
 
+test("motivos reconhecidos são fixos e dados livres ou códigos desconhecidos não vazam", async () => {
+  const cases = [
+    ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
+    ["BASE_AHEAD_OR_DIVERGED", "A base local está à frente ou divergente da base remota."],
+    ["REMOTE_BASE_FETCH_FAILED", "Não foi possível buscar a base remota."],
+    ["REMOTE_BASE_CONFIRM_FAILED", "Não foi possível confirmar a base remota."],
+    ["CI_TIMEOUT", "O CI não foi concluído dentro do tempo limite."],
+    ["segredo-desconhecido", "A etapa não foi concluída."],
+    [undefined, "A etapa não foi concluída."],
+    ["toString", "A etapa não foi concluída."],
+  ];
+  for (const [codigo, motivo] of cases) {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    const execution = createExecution({
+      spawn: () => child,
+      prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
+      readResult: async () => ({ status: "falha", etapa: "preparação", codigo, motivo: "segredo", falhas: ["segredo"] }),
+    });
+    await execution.start("s", { demand: "teste", approved: true });
+    child.emit("close", 1);
+    await new Promise((resolve) => setImmediate(resolve));
+    const result = execution.get("s").result;
+    assert.equal(result.motivo, motivo);
+    assert.ok(!JSON.stringify(result).includes("segredo"));
+    assert.equal(result.codigo, undefined);
+  }
+});
+
 test("a demanda aprovada aciona somente o E08 com argumentos controlados e mostra progresso real", async () => {
   let invocation;
   let approvedText;
