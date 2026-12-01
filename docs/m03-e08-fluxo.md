@@ -9,7 +9,8 @@ limpa. Escreva a demanda em arquivo UTF-8 fora do repositório, sem segredos:
 
 ```sh
 python3 scripts/run_e08.py --base main --branch feat/exemplo \
-  --title "Uma demanda útil" --demand /caminho/demanda.txt
+  --title "Uma demanda útil" --demand /caminho/demanda.txt \
+  --result /caminho/resultado.json
 ```
 
 O fluxo clona a base local, cria branch em uma cópia Git não montada, entrega
@@ -23,8 +24,12 @@ próprio fluxo numa branch de PR, sem pressupor que já tenha sido mergeada.
 
 ## Limites
 
-Uma falha interrompe a execução; não há correção automática ou tentativa
-adicional (E09). Se push funcionar e criação de PR falhar, a branch remota
+O E09 adiciona até duas rodadas de correção para implementação, revisão, testes
+ou CI, compartilhadas por toda a execução. O OpenCode informa o resultado em
+JSON; esse relato não é uma comprovação independente de revisão ou testes.
+O host registra o resultado e os motivos em `--result`, fora do repositório.
+Falhas de preparação e publicação encerram o fluxo sem correção automática.
+Se push funcionar e criação de PR falhar, a branch remota
 permanece para inspeção humana. Se checks não estiverem disponíveis ou falharem,
 o PR pode continuar aberto sem CI aprovado. Revise o PR e seus checks antes de
 qualquer merge humano. A consulta mostra os checks já registrados naquele
@@ -56,7 +61,7 @@ o PR #9, mas a espera falhou porque o `gh` 2.4.0 instalado não suporta
 `pr checks --watch`; o PR #9 foi fechado como duplicado, sem excluir branches.
 Após outra correção manual, a terceira execução concluiu. Essas intervenções
 impedem alegar que toda a validação, desde a primeira tentativa, foi autônoma.
-O fluxo não implementa correção ou repetição automática. Tempo e tokens não
+Naquela validação o fluxo ainda não implementava correção automática. Tempo e tokens não
 foram medidos; esta validação não é uma das três comprovações do E10.
 
 ## Testes do fluxo

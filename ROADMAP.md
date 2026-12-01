@@ -7,7 +7,7 @@ recursos existentes do ECC e do OpenCode.
 | --- | --- | --- |
 | M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerrado com ressalvas do E03; E04 mergeado no PR #4 |
 | M02 — Entrega autônoma | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Encerrado com ressalvas; E07 mergeado no PR #7 |
-| M03 — Confiabilidade | Tornar o fluxo reutilizável, tratar falhas e comprovar autonomia em demandas reais. | E08 em andamento; E09 e E10 não iniciados |
+| M03 — Confiabilidade | Tornar o fluxo reutilizável, tratar falhas e comprovar autonomia em demandas reais. | E08 mergeado; E09 em revisão; E10 não iniciado |
 | M04 | A definir. | Não iniciado |
 | M05 | A definir. | Não iniciado |
 
@@ -233,14 +233,15 @@ CI aprovado, sem editar manualmente o código do fluxo. Reutilizar Docker,
 OpenCode, ECC e o publicador; separar credenciais e manter merge humano.
 Validar com uma demanda útil, sem presumir autonomia geral.
 
-**Estado:** implementado e validado em uma demanda, com ressalvas e PR de E08
-em revisão. O PR de validação #10 tem CI aprovado e base na branch do E08;
+**Estado:** implementado e validado em uma demanda, com ressalvas; PR #8
+mergeado. O PR de validação #10 tem base na branch do E08;
 duas tentativas anteriores exigiram correções manuais do fluxo. Detalhes:
 [E08](docs/m03-e08-fluxo.md).
 
 ### E09 — Tratamento de falhas
 
-Tratar falhas e limitar correções a duas rodadas. **Não iniciado.**
+Tratar falhas e limitar correções a duas rodadas. **Em revisão.** Evidências e
+limites: [E09](docs/m03-e09-falhas.md).
 
 ### E10 — Comprovação da autonomia
 

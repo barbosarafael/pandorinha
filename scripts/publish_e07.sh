@@ -20,6 +20,7 @@ if test -n "$existing"; then
   exit 1
 fi
 git -c core.hooksPath=/dev/null -c push.followTags=false push \
+  --force-with-lease="refs/heads/$branch:" \
   https://github.com/barbosarafael/pandorinha.git "HEAD:refs/heads/$branch"
 gh pr create --repo barbosarafael/pandorinha --base "$base" --head "$branch" \
   --title "$title" --body "$body"
