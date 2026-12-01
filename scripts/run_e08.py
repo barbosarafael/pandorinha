@@ -160,6 +160,8 @@ def container_prompt(demand, previous=None):
         prompt += ("\nCorrija esta falha e repita revisão e testes locais relevantes; "
                    "a confirmação do CI remoto continua a cargo do host: "
                    + json.dumps(previous, ensure_ascii=False))
+    prompt += ("\n\nEm qualquer hipótese, reporte somente o resultado local; "
+               "publicação e CI remoto cabem ao host.")
     return prompt
 
 
