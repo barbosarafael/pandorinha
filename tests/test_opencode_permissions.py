@@ -1,0 +1,29 @@
+import json
+import unittest
+from pathlib import Path
+
+
+class OpenCodePermissionsTest(unittest.TestCase):
+    def test_unittest_is_allowed_but_shell_and_external_access_require_approval(self):
+        config = json.loads(Path("opencode.json").read_text())
+        rules = config["permissions"]
+        self.assertIn(
+            {"action": "shell", "resource": "*", "effect": "ask"}, rules
+        )
+        self.assertIn(
+            {
+                "action": "shell",
+                "resource": "python3 -m unittest discover -s tests -v",
+                "effect": "allow",
+            },
+            rules,
+        )
+        self.assertIn(
+            {"action": "external_directory", "resource": "*", "effect": "ask"},
+            rules,
+        )
+        self.assertNotIn("permissions", config["agents"]["tdd-guide"])
+
+
+if __name__ == "__main__":
+    unittest.main()
