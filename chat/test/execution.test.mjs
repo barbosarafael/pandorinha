@@ -46,3 +46,18 @@ test("falha de processo é apresentada sem inventar sucesso ou CI", async () => 
   assert.equal(execution.get("sessão").result.status, "falha");
   assert.notEqual(execution.get("sessão").result.etapa, "CI aprovado");
 });
+
+test("um processo que falha não pode apresentar resultado de sucesso", async () => {
+  const child = new EventEmitter();
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  const execution = createExecution({
+    root: "/projeto", spawn: () => child,
+    prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
+    readResult: async () => ({ status: "sucesso", etapa: "CI", motivo: "checks concluídos" }),
+  });
+  await execution.start("sessão", { demand: "Demanda", approved: true });
+  child.emit("close", 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(execution.get("sessão").result.status, "falha");
+});
