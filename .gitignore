@@ -227,4 +227,5 @@ __marimo__/
 # Next.js
 chat/node_modules/
 chat/.next/
+/chat/next-env.d.ts
 !chat/lib/
