@@ -3,3 +3,19 @@
 :root { color-scheme: dark; }
 body { margin: 0; background: #0d0f13; color: #eceef2; font-family: Arial, sans-serif; }
 textarea { resize: none; }
+
+.assistant-markdown { min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.75rem; }
+.assistant-markdown > * + * { margin-top: 0.75rem; }
+.assistant-markdown h1, .assistant-markdown h2, .assistant-markdown h3,
+.assistant-markdown h4, .assistant-markdown h5, .assistant-markdown h6 { font-weight: 600; line-height: 1.4; }
+.assistant-markdown h1 { font-size: 1.25rem; }
+.assistant-markdown h2 { font-size: 1.125rem; }
+.assistant-markdown ul, .assistant-markdown ol { padding-left: 1.5rem; }
+.assistant-markdown ul { list-style: disc; }
+.assistant-markdown ol { list-style: decimal; }
+.assistant-markdown a { color: #a5b4fc; text-decoration: underline; }
+.assistant-markdown pre, .assistant-markdown .markdown-table { max-width: 100%; overflow-x: auto; }
+.assistant-markdown pre { padding: 0.75rem; border-radius: 0.5rem; background: #191c22; }
+.assistant-markdown pre code { white-space: pre; overflow-wrap: normal; }
+.assistant-markdown table { border-collapse: collapse; }
+.assistant-markdown th, .assistant-markdown td { padding: 0.25rem 0.5rem; border: 1px solid #3f3f46; text-align: left; }

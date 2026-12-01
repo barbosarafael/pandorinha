@@ -28,6 +28,12 @@ O E09 adiciona até duas rodadas de correção para implementação, revisão, t
 ou CI, compartilhadas por toda a execução. O OpenCode informa o resultado em
 JSON; esse relato não é uma comprovação independente de revisão ou testes.
 O host registra o resultado e os motivos em `--result`, fora do repositório.
+O relatório do contêiner descreve apenas implementação, revisão e testes
+locais: aceita as etapas `implementação`, `revisão`, `testes` e `execução`.
+Uma pendência de CI remoto não impede o sucesso local; publicação e confirmação
+dos checks são responsabilidade do host. Relatórios fora desse contrato são
+inválidos, não convertidos em sucesso. Após falha de CI, o contêiner recebe o
+diagnóstico para correção e testes locais, e o host publica e verifica novamente.
 Falhas de preparação e publicação encerram o fluxo sem correção automática.
 Se push funcionar e criação de PR falhar, a branch remota
 permanece para inspeção humana. Se checks não estiverem disponíveis ou falharem,
