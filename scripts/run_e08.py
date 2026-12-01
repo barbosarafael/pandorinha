@@ -140,6 +140,39 @@ def correct_until_ready(execute, initial=None, rounds=0):
     return {**result, "rodadas_correcao": rounds}
 
 
+def container_prompt(demand, previous=None):
+    prompt = (
+        "Implemente a demanda abaixo no workspace, revise usando os recursos ECC "
+        "existentes e execute os testes locais relevantes. Não publique, não faça merge e "
+        "não inclua credenciais ou dados operacionais. O workspace não tem Git. "
+        "A publicação e a confirmação do CI remoto são responsabilidade do host; "
+        "o CI remoto é responsabilidade do host, portanto não consulte nem espere checks "
+        "remotos. A pendência do CI remoto não impede o sucesso local, mesmo quando "
+        "solicitado pela demanda. Execute os testes locais aplicáveis ao CI. "
+        "Ao finalizar, escreva .pandorinha-resultado.json na raiz com JSON contendo "
+        'status: "sucesso" ou "falha", etapa: "implementação", "revisão", "testes" '
+        'ou "execução", e motivo não vazio. Só declare sucesso após implementação, '
+        "revisão e testes locais concluídos; informe falhas com motivo. "
+        "Não execute rodadas adicionais de correção: o host controla o limite.\n\n"
+        + demand
+    )
+    if previous:
+        prompt += ("\nCorrija esta falha e repita revisão e testes locais relevantes; "
+                   "a confirmação do CI remoto continua a cargo do host: "
+                   + json.dumps(previous, ensure_ascii=False))
+    prompt += ("\n\nEm qualquer hipótese, reporte somente o resultado local; "
+               "publicação e CI remoto cabem ao host.")
+    return prompt
+
+
+def validate_container_report(data):
+    if (not isinstance(data, dict) or data.get("status") not in ("sucesso", "falha")
+            or data.get("etapa") not in ("implementação", "revisão", "testes", "execução")
+            or not isinstance(data.get("motivo"), str) or not data["motivo"].strip()):
+        raise ValueError("relatório local inválido ou etapa reservada ao host")
+    return {key: data[key] for key in ("status", "etapa", "motivo")}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="main", help="branch local e remota de base")
@@ -197,19 +230,7 @@ def main():
         def execute(previous):
             progress("correção" if previous else "execução")
             report.unlink(missing_ok=True)
-            prompt = (
-                "Implemente a demanda abaixo no workspace, revise usando os recursos ECC "
-                "existentes e execute os testes relevantes. Não publique, não faça merge e "
-                "não inclua credenciais ou dados operacionais. O workspace não tem Git. "
-                "Ao finalizar, escreva .pandorinha-resultado.json na raiz com JSON contendo "
-                'status: "sucesso" ou "falha", etapa e motivo. Só declare sucesso após '
-                "implementação, revisão e testes concluídos; informe falhas com motivo. "
-                "Não execute rodadas adicionais de correção: o host controla o limite.\n\n"
-                + demand
-            )
-            if previous:
-                prompt += "\nCorrija esta falha e repita revisão e testes relevantes: " + json.dumps(
-                    previous, ensure_ascii=False)
+            prompt = container_prompt(demand, previous)
             try:
                 run(
             "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
@@ -224,12 +245,7 @@ def main():
                 )
                 if report.is_symlink():
                     raise ValueError("relatório não pode ser link simbólico")
-                data = json.loads(report.read_text(encoding="utf-8"))
-                if (not isinstance(data, dict) or data.get("status") not in ("sucesso", "falha")
-                        or not isinstance(data.get("etapa"), str) or not data["etapa"].strip()
-                        or not isinstance(data.get("motivo"), str) or not data["motivo"].strip()):
-                    raise ValueError("relatório incompleto")
-                outcome = {key: data[key] for key in ("status", "etapa", "motivo")}
+                outcome = validate_container_report(json.loads(report.read_text(encoding="utf-8")))
             except (subprocess.CalledProcessError, OSError, ValueError) as exc:
                 outcome = {"status": "falha", "etapa": "execução",
                            "motivo": f"OpenCode ou relatório inválido: {exc}"}

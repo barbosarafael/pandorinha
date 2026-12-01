@@ -20,6 +20,34 @@ SPEC.loader.exec_module(flow)
 
 
 class FlowTests(unittest.TestCase):
+    def test_container_prompt_assigns_remote_ci_to_host_in_both_rounds(self):
+        for previous in (None, {"status": "falha", "etapa": "CI", "motivo": "check falhou"}):
+            with self.subTest(previous=previous):
+                prompt = flow.container_prompt("Confirme o CI remoto.", previous)
+                self.assertIn("CI remoto é responsabilidade do host", prompt)
+                self.assertIn("pendência do CI remoto não impede o sucesso local", prompt)
+                self.assertIn("não consulte", prompt)
+                if previous:
+                    self.assertIn("check falhou", prompt)
+
+    def test_container_report_accepts_only_local_stages_without_changing_status(self):
+        for status in ("sucesso", "falha"):
+            for stage in ("implementação", "revisão", "testes", "execução"):
+                report = {"status": status, "etapa": stage, "motivo": "resultado local"}
+                with self.subTest(report=report):
+                    self.assertEqual(flow.validate_container_report(report), report)
+        for report in (
+            {"status": "sucesso", "etapa": "CI", "motivo": "pendente"},
+            {"status": "falha", "etapa": "CI", "motivo": "pendente"},
+            {"status": "sucesso", "etapa": "publicação", "motivo": "pendente"},
+            {"status": "falha", "etapa": "testes", "motivo": " "},
+            {"status": "sucesso", "etapa": "desconhecida", "motivo": "ok"},
+            {"status": "talvez", "etapa": "testes", "motivo": "ok"},
+            [],
+        ):
+            with self.subTest(report=report), self.assertRaises(ValueError):
+                flow.validate_container_report(report)
+
     def test_second_process_fails_before_execution(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
