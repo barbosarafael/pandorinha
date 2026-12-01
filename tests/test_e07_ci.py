@@ -1,4 +1,6 @@
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -7,6 +9,18 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.y
 
 
 class CIWorkflowTests(unittest.TestCase):
+    def test_next_env_is_generated_and_ignored(self):
+        root = WORKFLOW.parents[2]
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            (repo / ".gitignore").write_text((root / ".gitignore").read_text())
+            result = subprocess.run(
+                ["git", "check-ignore", "--no-index", "chat/next-env.d.ts"],
+                cwd=repo, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_minimal_workflow_configuration(self):
         self.assertTrue(WORKFLOW.is_file(), "CI workflow is missing")
         workflow = WORKFLOW.read_text(encoding="utf-8")
