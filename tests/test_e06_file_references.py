@@ -10,9 +10,9 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_file_reference
 
 
 class FileReferenceTests(unittest.TestCase):
-    def run_checker(self, config):
+    def run_checker(self, config, *options):
         return subprocess.run(
-            [sys.executable, str(SCRIPT), str(config)],
+            [sys.executable, str(SCRIPT), *options, str(config)],
             capture_output=True,
             text=True,
             cwd="/",
@@ -28,6 +28,12 @@ class FileReferenceTests(unittest.TestCase):
             config.write_text(json.dumps({"nested": ["x {file:a.txt} {file:b.txt}"]}), encoding="utf-8")
             result = self.run_checker(config)
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "OK: referências literais verificadas\n")
+            self.assertEqual(result.stderr, "")
+            quiet = self.run_checker(config, "--quiet")
+            self.assertEqual(quiet.returncode, 0, quiet.stderr)
+            self.assertEqual(quiet.stdout, "")
+            self.assertEqual(quiet.stderr, "")
 
     def test_missing_reference_is_identifiable_and_directory_is_not_file(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -39,13 +45,29 @@ class FileReferenceTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("missing.txt", result.stderr)
             self.assertIn("dir", result.stderr)
+            quiet = self.run_checker(config, "--quiet")
+            self.assertEqual(quiet.returncode, result.returncode)
+            self.assertEqual(quiet.stdout, result.stdout)
+            self.assertEqual(quiet.stderr, result.stderr)
 
     def test_invalid_or_missing_json_has_distinct_error(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "opencode.json"
-            self.assertEqual(self.run_checker(config).returncode, 2)
+            result = self.run_checker(config)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("CONFIG_ERROR", result.stderr)
+            quiet = self.run_checker(config, "--quiet")
+            self.assertEqual((quiet.returncode, quiet.stdout, quiet.stderr),
+                             (result.returncode, result.stdout, result.stderr))
             config.write_text("{", encoding="utf-8")
-            self.assertEqual(self.run_checker(config).returncode, 2)
+            result = self.run_checker(config)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("CONFIG_ERROR", result.stderr)
+            quiet = self.run_checker(config, "--quiet")
+            self.assertEqual((quiet.returncode, quiet.stdout, quiet.stderr),
+                             (result.returncode, result.stdout, result.stderr))
 
     def test_no_references_and_non_string_values(self):
         with tempfile.TemporaryDirectory() as directory:
