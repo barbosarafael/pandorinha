@@ -92,6 +92,49 @@ class FlowTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 flow.sync_workspace(source, target)
 
+    def test_sync_respects_gitignore_but_keeps_tracked_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "source", root / "target"
+            source.mkdir()
+            target.mkdir()
+            subprocess.run(["git", "init", "-q", str(target)], check=True)
+            (target / "tracked.log").write_text("before")
+            subprocess.run(["git", "add", "tracked.log"], cwd=target, check=True)
+            (source / ".gitignore").write_text(
+                "chat/node_modules/\nchat/.next/\n*.log\n!important.log\n"
+            )
+            (source / "tracked.log").write_text("after")
+            (source / "ignored.log").write_text("ignored")
+            (source / "important.log").write_text("included")
+            (source / "chat/node_modules/.bin").mkdir(parents=True)
+            (source / "chat/node_modules/.bin/tsc").symlink_to("../typescript")
+            (source / "chat/.next").mkdir()
+            (source / "chat/.next/output").write_text("generated")
+            flow.sync_workspace(source, target)
+            self.assertEqual((target / "tracked.log").read_text(), "after")
+            self.assertEqual((target / "important.log").read_text(), "included")
+            self.assertFalse((target / "ignored.log").exists())
+            self.assertFalse((target / "chat/node_modules").exists())
+            self.assertFalse((target / "chat/.next").exists())
+
+    def test_sync_rejects_eligible_symlinks_even_if_tracked_and_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "source", root / "target"
+            source.mkdir()
+            target.mkdir()
+            subprocess.run(["git", "init", "-q", str(target)], check=True)
+            (target / "tracked.log").write_text("before")
+            subprocess.run(["git", "add", "tracked.log"], cwd=target, check=True)
+            (source / ".gitignore").write_text("*.log\n")
+            for name in ("tracked.log", "eligible"):
+                link = source / name
+                link.symlink_to("/etc/passwd")
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    flow.sync_workspace(source, target)
+                link.unlink()
+
 
 if __name__ == "__main__":
     unittest.main()
