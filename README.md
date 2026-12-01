@@ -55,6 +55,7 @@ Para verificar referências literais a arquivos nos valores de um JSON:
 python3 scripts/check_file_references.py
 python3 scripts/check_file_references.py caminho/opencode.json
 python3 scripts/check_file_references.py --quiet caminho/opencode.json
+python3 scripts/check_file_references.py --summary caminho/opencode.json
 ```
 
 O padrão é `opencode.json` no diretório atual. Caminhos relativos nas
@@ -66,6 +67,9 @@ cada caminho ausente ou que não seja arquivo e 2 com `CONFIG_ERROR` para erro
 de leitura ou JSON inválido.
 Use `--quiet` para suprimir apenas a mensagem de sucesso em stdout; códigos de
 saída e diagnósticos de erro em stderr permanecem inalterados.
+Use `--summary` para mostrar, apenas em caso de sucesso, o total de ocorrências
+reconhecidas (inclusive repetições) e o número de caminhos literais distintos,
+inclusive quando ambos são zero. `--summary` e `--quiet` são incompatíveis.
 
 É uma inspeção local, sem rede, sem ler conteúdo dos arquivos referenciados ou
 credenciais. Não examina chaves JSON, marcadores vazios ou incompletos, não
