@@ -4,8 +4,8 @@ import { visibleMessages } from "../lib/messages.mjs";
 
 test("history only includes user and assistant text, in order", () => {
   assert.deepEqual(visibleMessages([
-    { role: "user", text: "Olá" },
-    { role: "assistant", content: [{ type: "text", text: "Oi" }, { type: "reasoning", text: "privado" }] },
-    { role: "system", text: "interno" },
+    { type: "user", text: "Olá" },
+    { type: "assistant", content: [{ type: "text", text: "Oi" }, { type: "reasoning", text: "privado" }] },
+    { type: "system", text: "interno" },
   ]), [{ role: "user", text: "Olá" }, { role: "assistant", text: "Oi" }]);
 });

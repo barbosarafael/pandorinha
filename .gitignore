@@ -223,3 +223,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Next.js
+chat/node_modules/
+chat/.next/
+!chat/lib/
