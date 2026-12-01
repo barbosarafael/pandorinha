@@ -18,9 +18,12 @@ COMMIT_NAME = "Rafael Barbosa"
 COMMIT_EMAIL = "lul.rafaelbarbosa@gmail.com"
 
 
-def progress(stage):
+def progress(stage, state="iniciada", round_number=None):
     if os.environ.get("PANDORINHA_CHAT_EVENTS") == "1":
-        print("PANDORINHA_EVENT " + json.dumps({"etapa": stage}), flush=True)
+        event = {"etapa": stage, "estado": state}
+        if round_number is not None:
+            event["rodada"] = round_number
+        print("PANDORINHA_EVENT " + json.dumps(event), flush=True)
 
 
 def valid_branch(name):
@@ -235,8 +238,22 @@ def main():
     result = {"status": "falha", "etapa": "preparação", "motivo": "execução interrompida",
               "rodadas_correcao": 0, "branch": args.branch, "falhas": failures}
     lock = None
+    active = None
+    correction_round = 0
+
+    def start(stage, round_number=None):
+        nonlocal active
+        active = (stage, round_number)
+        progress(stage, "iniciada", round_number)
+
+    def finish(state):
+        nonlocal active
+        if active:
+            progress(active[0], state, active[1])
+            active = None
+
     try:
-      progress("preparação")
+      start("preparação")
       lock_path = Path(tempfile.gettempdir()) / f"pandorinha-e08-{os.getuid()}.lock"
       lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
       lock = os.fdopen(lock_fd, "r+")
@@ -255,9 +272,13 @@ def main():
         run("git", "switch", "-c", args.branch, cwd=repo)
         shutil.copytree(repo, workspace, ignore=shutil.ignore_patterns(".git"))
         report = workspace / ".pandorinha-resultado.json"
+        finish("concluída")
 
         def execute(previous):
-            progress("correção" if previous else "execução")
+            nonlocal correction_round
+            if previous:
+                correction_round += 1
+            start("correção" if previous else "execução", correction_round if previous else None)
             report.unlink(missing_ok=True)
             prompt = container_prompt(demand, previous)
             try:
@@ -282,6 +303,7 @@ def main():
                 report.unlink(missing_ok=True)
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
+            finish("concluída" if outcome["status"] == "sucesso" else "falhou")
             return outcome
 
         def commit_changes():
@@ -297,7 +319,7 @@ def main():
         if result["status"] != "sucesso":
             raise RuntimeError(result["motivo"])
         result.update(status="falha", etapa="publicação", motivo="publicação não concluída")
-        progress("publicação")
+        start("publicação")
         commit_changes()
         body = ("Demanda executada no Docker com OpenCode e ECC; publicação no host. "
                 "Revisão e merge humanos. CI deve ser conferido antes do merge.\n\n" + demand)
@@ -311,24 +333,30 @@ def main():
         pr_url = pr_info.stdout.strip()
         if pr_info.returncode == 0 and re.fullmatch(r"https://github\.com/barbosarafael/pandorinha/pull/[0-9]+", pr_url):
             result["pr"] = pr_url
+        finish("concluída")
         result["etapa"] = "CI"
         while True:
             try:
-                progress("CI")
+                start("CI")
                 wait_checks(args.branch)
+                finish("concluída")
                 result.update(status="sucesso", etapa="CI", motivo="checks concluídos")
                 break
             except (RuntimeError, TimeoutError) as exc:
+                finish("falhou")
                 failure = {"status": "falha", "etapa": "CI", "motivo": str(exc)}
                 failures.append(failure.copy())
                 result.update(correct_until_ready(execute, failure, result["rodadas_correcao"]))
                 if result["status"] != "sucesso":
                     raise RuntimeError(result["motivo"])
                 result.update(status="falha", etapa="publicação", motivo="correção não publicada")
+                start("publicação")
                 commit_changes()
                 run_staging_git("push", "origin", f"HEAD:refs/heads/{args.branch}", cwd=repo)
+                finish("concluída")
                 result["etapa"] = "CI"
     except (Exception, KeyboardInterrupt) as exc:
+        finish("falhou")
         result["status"] = "falha"
         result["motivo"] = str(exc) or type(exc).__name__
         if not failures or failures[-1]["motivo"] != result["motivo"]:
