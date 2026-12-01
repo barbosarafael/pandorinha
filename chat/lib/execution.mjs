@@ -53,15 +53,17 @@ export function createExecution(options = {}) {
         // Docker/model output may contain sensitive data; do not send it to the browser.
         child.stderr.resume();
         let finished = false;
-        const finish = async () => {
+        const finish = async (code) => {
           if (finished) return;
           finished = true;
           try { job.result = await readResult(files.result); }
           catch { job.result = { status: "falha", etapa: "execução", motivo: "Processo terminou sem resultado válido." }; }
+          if (code !== 0 && job.result?.status === "sucesso")
+            job.result = { ...job.result, status: "falha", motivo: "O processo terminou com erro; sucesso não confirmado." };
           job.running = false;
-          await files.cleanup();
+          await files.cleanup().catch(() => {});
         };
-        child.once("error", finish);
+        child.once("error", () => finish(null));
         child.once("close", finish);
       } catch (error) {
         job.running = false;
