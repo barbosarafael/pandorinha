@@ -129,13 +129,13 @@ export default function Chat() {
     </section>
     <div className="px-4 pb-5"><div className="mx-auto max-w-3xl">
       <label htmlFor="demand-start" className="mr-2 text-sm text-zinc-400">Início da demanda atual:</label>
-      <select id="demand-start" value={demandStart ?? ""} onChange={(e) => setDemandStart(e.target.value === "" ? null : Number(e.target.value))} className="mb-2 max-w-full rounded bg-[#191c22] p-1 text-sm">
+      <select id="demand-start" value={demandStart ?? ""} disabled={busy} onChange={(e) => { setDraft(null); setQuestions([]); setDemandStart(e.target.value === "" ? null : Number(e.target.value)); }} className="mb-2 max-w-full rounded bg-[#191c22] p-1 text-sm">
         <option value="">Selecione uma mensagem</option>
         {messages.map((message, i) => message.role === "user" && <option key={i} value={i}>{message.text.slice(0, 100)}</option>)}
       </select>
       <button className="mb-2 ml-3 text-sm text-indigo-300" disabled={!ready || busy || !!execution?.running} onClick={prepare}>Preparar execução</button>
     </div><form onSubmit={send} className="mx-auto flex max-w-3xl items-end gap-3 rounded-2xl border border-white/10 bg-[#191c22] p-3 shadow-xl">
-      <textarea aria-label="Mensagem" placeholder="Escreva sua mensagem..." value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} rows={2} className="max-h-40 min-h-12 flex-1 bg-transparent p-2 text-sm outline-none placeholder:text-zinc-500"/>
+      <textarea aria-label="Mensagem" placeholder="Escreva sua mensagem..." value={text} disabled={busy} onChange={(e) => { setDraft(null); setQuestions([]); setText(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} rows={2} className="max-h-40 min-h-12 flex-1 bg-transparent p-2 text-sm outline-none placeholder:text-zinc-500"/>
       <Button aria-label="Enviar mensagem" disabled={!ready || busy || !text.trim()} className="h-10 w-10 rounded-xl"><ArrowUp size={19}/></Button>
     </form><p className="mt-3 text-center text-xs text-zinc-600">Enter para enviar · Shift + Enter para nova linha</p></div>
   </main>;
