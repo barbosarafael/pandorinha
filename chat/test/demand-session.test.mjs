@@ -74,3 +74,11 @@ test("mudanças de contexto invalidam o rascunho e estão bloqueadas durante pre
   assert.match(page, /id="demand-start"[^>]*disabled=\{busy\}[^>]*onChange=\{\(e\) => \{[^}]*setDraft\(null\)/);
   assert.match(page, /aria-label="Mensagem"[^>]*disabled=\{busy\}[^>]*onChange=\{\(e\) => \{[^}]*setDraft\(null\)/);
 });
+
+test("seleção manual é opcional e aprovação explícita continua obrigatória", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /<details[^>]*>[\s\S]*id="demand-start"/);
+  assert.doesNotMatch(page, /if \(demandStart === null\)/);
+  assert.match(page, /approved: true/);
+  assert.match(page, /<textarea id="demand"/);
+});
