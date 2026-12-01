@@ -1,0 +1,53 @@
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+
+SPEC = importlib.util.spec_from_file_location(
+    "flow", Path(__file__).resolve().parents[1] / "scripts" / "run_e08.py"
+)
+flow = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(flow)
+
+
+class FlowTests(unittest.TestCase):
+    def test_branch_names_are_restricted(self):
+        self.assertTrue(flow.valid_branch("feat/documentacao-util"))
+        for branch in ("main", "-bad", "feat/../main", "x;echo", "feat/a.lock", "feat//x"):
+            self.assertFalse(flow.valid_branch(branch), branch)
+
+    def test_sync_applies_additions_changes_and_deletions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "source", root / "target"
+            source.mkdir()
+            target.mkdir()
+            (source / "new").write_text("new")
+            (source / "changed").write_text("after")
+            (target / "changed").write_text("before")
+            (target / "deleted").write_text("old")
+            (target / ".git").mkdir()
+            flow.sync_workspace(source, target)
+            self.assertEqual((target / "new").read_text(), "new")
+            self.assertEqual((target / "changed").read_text(), "after")
+            self.assertFalse((target / "deleted").exists())
+            self.assertTrue((target / ".git").is_dir())
+
+    def test_rejects_symlinks_and_git_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "source", root / "target"
+            source.mkdir()
+            target.mkdir()
+            (source / "link").symlink_to("/etc/passwd")
+            with self.assertRaises(ValueError):
+                flow.sync_workspace(source, target)
+            (source / "link").unlink()
+            (source / ".git").mkdir()
+            with self.assertRaises(ValueError):
+                flow.sync_workspace(source, target)
+
+
+if __name__ == "__main__":
+    unittest.main()
