@@ -7,8 +7,8 @@ recursos existentes do ECC e do OpenCode.
 | --- | --- | --- |
 | M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerrado com ressalvas do E03; E04 mergeado no PR #4 |
 | M02 — Entrega autônoma | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Encerrado com ressalvas; E07 mergeado no PR #7 |
-| M03 — Confiabilidade | Tornar o fluxo reutilizável, tratar falhas e comprovar autonomia em demandas reais. | E08 mergeado; E09 em revisão; E10 não iniciado |
-| M04 | A definir. | Não iniciado |
+| M03 — Confiabilidade | Tornar o fluxo reutilizável, tratar falhas e comprovar autonomia em demandas reais. | Encerrado com ressalvas; E08–E10 publicados |
+| M04 — Assistente pessoal | Disponibilizar um assistente pessoal por chat. | E11 em andamento; E12 e E13 não iniciados |
 | M05 | A definir. | Não iniciado |
 
 ## M01 — Fundação
@@ -240,10 +240,32 @@ duas tentativas anteriores exigiram correções manuais do fluxo. Detalhes:
 
 ### E09 — Tratamento de falhas
 
-Tratar falhas e limitar correções a duas rodadas. **Em revisão.** Evidências e
+Tratar falhas e limitar correções a duas rodadas. **PR #11 mergeado.** Evidências e
 limites: [E09](docs/m03-e09-falhas.md).
 
 ### E10 — Comprovação da autonomia
 
-Executar três demandas reais individualmente, registrando sucesso, tempo,
-tokens e intervenções humanas em cada uma. **Não iniciado.**
+Três demandas reais foram publicadas individualmente com checks aprovados e
+merge humano:
+
+1. [PR #12](https://github.com/barbosarafael/pandorinha/pull/12): correção
+   documental do estado do E04 no README.
+2. [PR #13](https://github.com/barbosarafael/pandorinha/pull/13): opção
+   `--quiet` no verificador de referências.
+3. [PR #14](https://github.com/barbosarafael/pandorinha/pull/14): opção
+   `--summary` no mesmo verificador.
+
+**Encerramento com ressalvas:** os PRs e checks aprovados comprovam a publicação,
+não autonomia geral. Tempo, tokens e contagem de intervenções de cada execução
+não estão disponíveis nas evidências versionadas; não se afirma o cumprimento
+desses critérios de medição. Permanecem os limites de isolamento e verificação
+independente descritos em E08 e E09.
+
+## M04 — Assistente pessoal
+
+- **E11 — Interface de Chat:** interface funcional com histórico, respostas
+  reais em streaming e contexto preservado pelo OpenCode. Em andamento.
+- **E12 — Assistente conversacional:** integração aos agentes e skills do ECC.
+  Não iniciado.
+- **E13 — Demandas pelo Chat:** solicitação, execução e acompanhamento pelo
+  fluxo autônomo existente. Não iniciado.
