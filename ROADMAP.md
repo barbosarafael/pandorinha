@@ -2,12 +2,12 @@
 
 O Pandorinha pretende ser um assistente pessoal com agentes autônomos, priorizando
 recursos existentes do ECC e do OpenCode. Este roadmap detalha somente a
-fundação; os marcos posteriores ainda não têm escopo definido.
+fundação; o M02 recebe as pendências indicadas abaixo, sem escopo adicional definido.
 
 | Marco | Objetivo | Estado |
 | --- | --- | --- |
-| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | E02 em revisão |
-| M02 | A definir. | Não iniciado |
+| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | E03 com aceite parcial; PR #3 em revisão humana; E04 não iniciado |
+| M02 | Tratar pendências transferidas do E03; demais objetivos a definir. | Não iniciado |
 | M03 | A definir. | Não iniciado |
 | M04 | A definir. | Não iniciado |
 | M05 | A definir. | Não iniciado |
@@ -97,6 +97,12 @@ mergeado por humano. A execução funcional completa é verificada no E03.
 
 **Entrega:** evidências reproduzíveis das jornadas e dos limites da integração.
 
+**Estado:** aceite parcial das evidências funcionais, sujeito à revisão humana
+do PR #3. As tentativas de correção do E03 estão encerradas; os itens não
+comprovados permanecem não verificados, sem representar aceite funcional
+completo. A experiência de flexibilização de permissões foi revertida.
+Os resultados e limites estão em [evidências do E03](docs/m01-e03-validacao.md).
+
 - [ ] Registrar versões efetivas do OpenCode, do serviço e do subconjunto ECC.
 - [ ] Verificar descoberta e origem local de agentes, skills e comandos
       selecionados, sem confundir recursos globais com os do projeto.
@@ -116,11 +122,14 @@ mergeado por humano. A execução funcional completa é verificada no E03.
 - [ ] Registrar comandos, resultados, limitações e testes não executados;
       abrir PR próprio após o merge humano de E02.
 
-**Aceite:** planejamento, implementação, revisão e testes são exercitados e
+**Critério original de aceite completo:** planejamento, implementação, revisão e testes são exercitados e
 apresentam evidências; comandos, agentes e skills são comprovadamente os
 recursos locais esperados; o caso inválido falha de forma identificável;
 isolamento e reversão são demonstrados ou marcados como não verificados,
 mantendo pendente o aceite correspondente; PR revisado e mergeado por humano.
+Para o encerramento parcial solicitado, as pendências de autonomia, permissões,
+isolamento e reversão passam ao M02. A configuração inválida, a correção de
+achado real e as métricas completas também permanecem não demonstradas.
 
 ### E04 — Documentação
 
@@ -148,6 +157,18 @@ guias gerais do ECC; PR revisado e mergeado por humano.
   influenciam a validação. Credenciais e dados operacionais ficam fora do Git.
 - Se isolamento, licença, dependências ou compatibilidade não puderem ser
   demonstrados, interromper o épico afetado e solicitar decisão humana.
+
+## M02 — Pendências transferidas do E03
+
+**Estado: não iniciado.** O escopo restante será definido posteriormente.
+
+- Autonomia de desenvolvimento e testes em ambiente controlado, incluindo
+  correção de achado real e teste posterior.
+- Permissões e sua precedência efetiva, incluindo configuração ou recurso
+  inválido, sem presumir segurança da execução de código dos testes.
+- Isolamento em ambiente autorizado e sem exposição de dados sensíveis.
+- Reversão da integração sem afetar dados ou configurações alheias.
+- Métricas completas e cobertura, quando disponíveis e aplicáveis.
 
 Referências: [ECC no commit fixado](https://github.com/affaan-m/ECC/tree/4adeee6732a12d1540f49a4d50a38ce8c97f9a53);
 [configuração OpenCode](https://opencode.ai/docs/config);
