@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Sparkles } from "lucide-react";
 import { Button } from "../components/ui/button";
 
-type Message = { role: "user" | "assistant"; text: string };
+type Message = { role: "user" | "assistant" | "agent"; text: string };
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
@@ -39,6 +39,7 @@ export default function Chat() {
         for (const line of lines) {
           const event = JSON.parse(line);
           if (event.error) throw new Error(event.error);
+          if (event.agent) setMessages((m) => [...m, { role: "agent", text: event.agent }, { role: "assistant", text: "" }]);
           if (event.delta) setMessages((m) => m.map((item, i) => i === m.length - 1 ? { ...item, text: item.text + event.delta } : item));
         }
       }
@@ -53,7 +54,7 @@ export default function Chat() {
     <section aria-label="Conversa" className="flex-1 overflow-y-auto px-4 py-8">
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
         {messages.length === 0 && <div className="mt-24 text-center"><Sparkles className="mx-auto mb-5 text-indigo-400" size={32}/><h2 className="text-2xl font-semibold">Olá, como posso ajudar?</h2><p className="mt-2 text-sm text-zinc-500">Comece uma conversa com o OpenCode.</p></div>}
-        {messages.map((message, i) => message.text && <div key={i} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-indigo-500/20 px-4 py-3" : "max-w-[95%] px-1 py-2"}><p className="mb-2 text-xs font-semibold text-zinc-400">{message.role === "user" ? "Você" : "Pandorinha"}</p><p className="whitespace-pre-wrap break-words text-sm leading-7">{message.text}</p></div>)}
+        {messages.map((message, i) => message.text && (message.role === "agent" ? <p key={i} className="text-xs text-indigo-300">Agente acionado: {message.text}</p> : <div key={i} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-indigo-500/20 px-4 py-3" : "max-w-[95%] px-1 py-2"}><p className="mb-2 text-xs font-semibold text-zinc-400">{message.role === "user" ? "Você" : "Pandorinha"}</p><p className="whitespace-pre-wrap break-words text-sm leading-7">{message.text}</p></div>))}
         {busy && <p role="status" className="animate-pulse text-sm text-zinc-400">Processando...</p>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
         <div ref={end}/>

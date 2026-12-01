@@ -14,6 +14,20 @@ export function agentFromToolCall(part) {
   return typeof agent === "string" && agent.trim() ? agent : null;
 }
 
+export function trackDelegations(sessionID) {
+  const pending = new Set();
+  return (event) => {
+    if (event.type === "experimental.job.updated") {
+      const job = event.data.info;
+      if (job.kind === "subagent" && job.sessionID === sessionID) {
+        if (job.status === "running") pending.add(job.id);
+        else pending.delete(job.id);
+      }
+    }
+    return { done: event.type === "session.execution.succeeded" && event.data.sessionID === sessionID && pending.size === 0 };
+  };
+}
+
 export function visibleMessages(messages) {
   return messages.flatMap((message) => {
     if (message.type === "user") return [{ role: "user", text: message.text }];
