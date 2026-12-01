@@ -1,8 +1,9 @@
 # Pandorinha
 
 Fundação de um assistente pessoal que utiliza, de forma seletiva, recursos do
-ECC no OpenCode. O M01 é encerrado com as ressalvas do E03; sua documentação
-e publicação estão sujeitas à revisão do PR de E04.
+ECC no OpenCode. O M01 foi encerrado com as ressalvas do E03; a documentação
+do E04 foi publicada e seu PR #4 foi mergeado. O aceite do E03 permanece
+parcial, e suas pendências transferidas ao M02 não foram eliminadas.
 
 ## Pré-requisitos e configuração
 
