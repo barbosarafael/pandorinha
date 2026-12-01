@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Executa uma demanda em cópia isolada e publica o resultado no host."""
 import argparse
+import json
 import os
 import re
 import shutil
@@ -90,43 +91,73 @@ def wait_checks(branch, attempts=60):
     raise TimeoutError("CI não concluiu em cinco minutos")
 
 
+def correct_until_ready(execute, initial=None, rounds=0):
+    """Uma execução inicial e no máximo duas correções para toda a demanda."""
+    result = initial if initial is not None else execute(None)
+    while result["status"] != "sucesso" and rounds < 2:
+        rounds += 1
+        result = execute(result)
+    return {**result, "rodadas_correcao": rounds}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="main", help="branch local e remota de base")
     parser.add_argument("--branch", required=True)
     parser.add_argument("--title", required=True)
     parser.add_argument("--demand", required=True, type=Path)
+    parser.add_argument("--result", required=True, type=Path,
+                        help="arquivo JSON de resultado fora do repositório")
     args = parser.parse_args()
     if not valid_branch(args.branch) or (args.base != "main" and not valid_branch(args.base)):
         parser.error("branch inválida")
     if args.branch == args.base:
         parser.error("branch e base devem ser diferentes")
     demand = args.demand.read_text(encoding="utf-8").strip()
+    result_path = args.result.resolve()
+    if result_path.is_relative_to(ROOT):
+        parser.error("resultado deve ficar fora do repositório")
+    if result_path == args.demand.resolve():
+        parser.error("resultado e demanda devem ser arquivos diferentes")
     if not demand:
         parser.error("demanda vazia")
-    if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT).strip():
-        parser.error("árvore local deve estar limpa")
-    local = subprocess.check_output(["git", "rev-parse", args.base], cwd=ROOT).strip()
-    remote = subprocess.check_output(
-        ["git", "ls-remote", "https://github.com/" + REPO + ".git",
-         "refs/heads/" + args.base], cwd=ROOT
-    ).split()
-    if not remote or remote[0] != local:
-        parser.error("base local não corresponde à base remota")
-
-    with tempfile.TemporaryDirectory(prefix="pandorinha-e08-") as tmp:
+    result = {"status": "falha", "etapa": "preparação", "motivo": "execução interrompida",
+              "rodadas_correcao": 0, "branch": args.branch}
+    try:
+      if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT).strip():
+          raise RuntimeError("árvore local deve estar limpa")
+      local = subprocess.check_output(["git", "rev-parse", args.base], cwd=ROOT).strip()
+      remote = subprocess.check_output(
+          ["git", "ls-remote", "https://github.com/" + REPO + ".git",
+           "refs/heads/" + args.base], cwd=ROOT
+      ).split()
+      if not remote or remote[0] != local:
+          raise RuntimeError("base local não corresponde à base remota")
+      with tempfile.TemporaryDirectory(prefix="pandorinha-e08-") as tmp:
         repo, workspace = Path(tmp) / "repo", Path(tmp) / "workspace"
         run("git", "clone", "--no-local", "--branch", args.base, str(ROOT), str(repo))
         run("git", "remote", "remove", "origin", cwd=repo)
         run("git", "switch", "-c", args.branch, cwd=repo)
         shutil.copytree(repo, workspace, ignore=shutil.ignore_patterns(".git"))
-        prompt = (
-            "Implemente a demanda abaixo no workspace. Use os recursos ECC existentes "
-            "quando aplicáveis e execute os testes relevantes. Não publique, não faça "
-            "merge e não inclua credenciais ou dados operacionais. O workspace não tem Git.\n\n"
-            + demand
-        )
-        run(
+        report = workspace / ".pandorinha-resultado.json"
+
+        def execute(previous):
+            report.unlink(missing_ok=True)
+            prompt = (
+                "Implemente a demanda abaixo no workspace, revise usando os recursos ECC "
+                "existentes e execute os testes relevantes. Não publique, não faça merge e "
+                "não inclua credenciais ou dados operacionais. O workspace não tem Git. "
+                "Ao finalizar, escreva .pandorinha-resultado.json na raiz com JSON contendo "
+                'status: "sucesso" ou "falha", etapa e motivo. Só declare sucesso após '
+                "implementação, revisão e testes concluídos; informe falhas com motivo. "
+                "Não execute rodadas adicionais de correção: o host controla o limite.\n\n"
+                + demand
+            )
+            if previous:
+                prompt += "\nCorrija esta falha e repita revisão e testes relevantes: " + json.dumps(
+                    previous, ensure_ascii=False)
+            try:
+                run(
             "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--pids-limit", "256", "--memory", "2g", "--read-only",
@@ -136,20 +167,60 @@ def main():
             "--mount", f"type=bind,src={workspace},dst=/workspace",
             "--workdir", "/workspace", "pandorinha-e05:local",
             "run", "--standalone", "--model", "openai/gpt-6.1-terra", prompt,
-        )
-        sync_workspace(workspace, repo)
-        run_staging_git("add", "-A", cwd=repo)
-        if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo).returncode == 0:
-            raise SystemExit("Nenhuma alteração para publicar.")
-        run_staging_git("-c", "user.name=Pandorinha", "-c",
+                )
+                data = json.loads(report.read_text(encoding="utf-8"))
+                if (not isinstance(data, dict) or data.get("status") not in ("sucesso", "falha")
+                        or not isinstance(data.get("etapa"), str) or not data["etapa"].strip()
+                        or not isinstance(data.get("motivo"), str) or not data["motivo"].strip()):
+                    raise ValueError("relatório incompleto")
+                return {key: data[key] for key in ("status", "etapa", "motivo")}
+            except (subprocess.CalledProcessError, OSError, ValueError) as exc:
+                return {"status": "falha", "etapa": "execução",
+                        "motivo": f"OpenCode ou relatório inválido: {exc}"}
+            finally:
+                report.unlink(missing_ok=True)
+
+        def commit_changes():
+            sync_workspace(workspace, repo)
+            run_staging_git("add", "-A", cwd=repo)
+            if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo).returncode == 0:
+                raise RuntimeError("Nenhuma alteração para publicar.")
+            run_staging_git("-c", "user.name=Pandorinha", "-c",
                         "user.email=pandorinha@users.noreply.github.com",
                         "commit", "-m", args.title, cwd=repo)
+
+        result.update(correct_until_ready(execute))
+        if result["status"] != "sucesso":
+            raise RuntimeError(result["motivo"])
+        result.update(status="falha", etapa="publicação", motivo="publicação não concluída")
+        commit_changes()
         body = ("Demanda executada no Docker com OpenCode e ECC; publicação no host. "
                 "Revisão e merge humanos. CI deve ser conferido antes do merge.\n\n" + demand)
         # Executa o publicador confiável da cópia original, nunca o arquivo produzido.
         run("sh", str(ROOT / "scripts" / "publish_e07.sh"), args.branch, args.base,
             args.title, body, cwd=repo)
-        wait_checks(args.branch)
+        result["etapa"] = "CI"
+        while True:
+            try:
+                wait_checks(args.branch)
+                result.update(status="sucesso", etapa="CI", motivo="checks concluídos")
+                break
+            except (RuntimeError, TimeoutError) as exc:
+                failure = {"status": "falha", "etapa": "CI", "motivo": str(exc)}
+                result.update(correct_until_ready(execute, failure, result["rodadas_correcao"]))
+                if result["status"] != "sucesso":
+                    raise RuntimeError(result["motivo"])
+                result.update(status="falha", etapa="publicação", motivo="correção não publicada")
+                commit_changes()
+                run_staging_git("push", "origin", f"HEAD:refs/heads/{args.branch}", cwd=repo)
+                result["etapa"] = "CI"
+    except (Exception, KeyboardInterrupt) as exc:
+        result["status"] = "falha"
+        result["motivo"] = str(exc) or type(exc).__name__
+        raise SystemExit(f"Fluxo encerrado: {result['etapa']}: {result['motivo']}") from exc
+    finally:
+        result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                               encoding="utf-8")
 
 
 if __name__ == "__main__":
