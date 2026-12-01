@@ -12,6 +12,11 @@ SPEC.loader.exec_module(flow)
 
 
 class FlowTests(unittest.TestCase):
+    def test_publisher_configures_remote_for_gh_after_isolation(self):
+        publisher = (Path(__file__).resolve().parents[1] / "scripts" / "publish_e07.sh").read_text()
+        self.assertIn("git remote add origin https://github.com/barbosarafael/pandorinha.git", publisher)
+        self.assertLess(publisher.index("git remote add origin"), publisher.index("gh pr create"))
+
     def test_branch_names_are_restricted(self):
         self.assertTrue(flow.valid_branch("feat/documentacao-util"))
         for branch in ("main", "-bad", "feat/../main", "x;echo", "feat/a.lock", "feat//x"):
