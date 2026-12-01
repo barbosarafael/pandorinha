@@ -46,6 +46,21 @@ A origem, as adaptações e os hashes do subconjunto ECC estão em
 
 ## Uso e manutenção
 
+### Chat local (E11)
+
+Com Node.js 22, OpenCode `2.4.3` e provedor configurado, na raiz do projeto:
+
+```sh
+cd chat && npm ci && npm run dev
+```
+
+Acesse http://127.0.0.1:3000. O Next.js descobre o serviço local do OpenCode
+e mantém sua autenticação no servidor. A sessão é preservada em cookie HTTP-only
+e o histórico permanece no OpenCode. A aplicação é somente para uso local e não
+possui autenticação própria: não exponha a porta à rede ou a um proxy público.
+O OpenCode opera com as permissões configuradas para o usuário; pedidos de
+aprovação devem ser atendidos no cliente OpenCode. E12 e E13 não foram iniciados.
+
 O fluxo experimental para receber uma demanda e publicar um PR está descrito
 em [M03 E08](docs/m03-e08-fluxo.md). O merge continua humano.
 

@@ -12,6 +12,10 @@ spec.loader.exec_module(flow)
 
 
 class ControlledFailureTest(unittest.TestCase):
+    def test_automated_commit_uses_repository_owner_identity(self):
+        self.assertEqual(flow.COMMIT_NAME, "Rafael Barbosa")
+        self.assertEqual(flow.COMMIT_EMAIL, "lul.rafaelbarbosa@gmail.com")
+
     def test_unresolved_test_failure_stops_after_two_corrections(self):
         execute = Mock(return_value={"status": "falha", "etapa": "testes",
                                      "motivo": "teste controlado falhou"})

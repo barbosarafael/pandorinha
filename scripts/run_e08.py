@@ -13,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "barbosarafael/pandorinha"
+COMMIT_NAME = "Rafael Barbosa"
+COMMIT_EMAIL = "lul.rafaelbarbosa@gmail.com"
 
 
 def valid_branch(name):
@@ -191,8 +193,8 @@ def main():
             run_staging_git("add", "-A", cwd=repo)
             if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo).returncode == 0:
                 raise RuntimeError("Nenhuma alteração para publicar.")
-            run_staging_git("-c", "user.name=Pandorinha", "-c",
-                        "user.email=pandorinha@users.noreply.github.com",
+            run_staging_git("-c", f"user.name={COMMIT_NAME}", "-c",
+                        f"user.email={COMMIT_EMAIL}",
                         "commit", "-m", args.title, cwd=repo)
 
         result.update(correct_until_ready(execute))
