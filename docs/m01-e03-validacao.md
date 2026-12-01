@@ -1,7 +1,8 @@
 # M01 E03 — evidências parciais
 
-**Estado: aceite funcional pendente.** Esta execução não comprova correção
-de um achado de revisão, isolamento completo ou reversão da integração.
+**Estado: aceite parcial das evidências funcionais; PR pendente de revisão
+humana.** Esta execução não comprova correção de um achado de revisão,
+isolamento completo ou reversão da integração.
 
 ## Ambiente e escopo
 
@@ -62,21 +63,21 @@ pausa solicitada, mas a edição só ocorreu após aprovação.
   descartável; o RED/GREEN acima não demonstra conformidade integral com a
   skill.
 
-## Pendências para aceite
+## Pendências não verificadas
 
 1. Demonstrar correção de achado real da revisão e teste posterior.
 2. Verificar uma configuração ou recurso inválido, precedência e isolamento
    em ambiente autorizado; demonstrar a reversão da integração sem afetar
    dados ou configurações alheias.
-3. Consolidar métricas completas, caso disponíveis, e obter revisão e merge
-    humanos do PR de E03. Não iniciar E04 antes desse aceite.
+3. Consolidar métricas completas, caso disponíveis. As pendências foram
+   transferidas ao M02; o PR de E03 aguarda revisão humana. E04 não iniciado.
 
 ## Complemento — permissões e comandos
 
-- `opencode.json` permite somente o comando exato
+- Na experiência posteriormente revertida, `opencode.json` permitia o comando exato
   `python3 -m unittest discover -s tests -v`, mantendo `ask` para outros
   comandos de shell e diretórios externos. O `tdd-guide` herda a política
-  compartilhada; planner, architect e code-reviewer continuam com edição
+  compartilhada; planner, architect e code-reviewer continuavam com edição
   negada. Testes executam código com os privilégios do usuário: esta regra
   pressupõe ambiente controlado e testes confiáveis, não é sandbox.
 - Para a alteração de permissões, o teste de configuração falhou por ausência
@@ -96,3 +97,12 @@ pausa solicitada, mas a edição só ocorreu após aprovação.
 - Ainda faltam comprovação de permissões efetivas em sessão isolada, cobertura
   de segurança, configuração inválida, reversão da integração e revisão humana.
   As regras globais e de agente podem alterar o resultado efetivo.
+
+## Encerramento parcial
+
+Por decisão do usuário, as tentativas de correção do E03 foram encerradas. A
+regra de execução automática e a alteração das permissões do `tdd-guide` foram
+revertidas; os testes associados foram removidos. Os resultados acima são
+históricos e não descrevem a configuração atual. Autonomia, permissões,
+isolamento e reversão foram transferidos ao M02 no roadmap. Nenhuma validação
+adicional foi executada nesta decisão; o PR aguarda revisão humana, sem merge.
