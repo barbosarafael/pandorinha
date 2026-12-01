@@ -5,12 +5,15 @@ import { ArrowUp, Sparkles } from "lucide-react";
 import { Button } from "../components/ui/button";
 
 type Message = { role: "user" | "assistant" | "agent"; text: string };
+type Execution = { running: boolean; events: { etapa: string }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState<string | null>(null);
+  const [execution, setExecution] = useState<Execution | null>(null);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     fetch("/api/chat").then(async (r) => {
@@ -19,6 +22,33 @@ export default function Chat() {
     }).catch((e) => setError(e.message));
   }, []);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
+  useEffect(() => {
+    if (!ready) return;
+    let stopped = false;
+    async function update() {
+      try {
+        const response = await fetch("/api/execution", { cache: "no-store" });
+        if (!response.ok) throw new Error("Não foi possível acompanhar a execução.");
+        const data = await response.json();
+        if (!stopped) setExecution(data);
+      } catch { if (!stopped) setError("Não foi possível acompanhar a execução."); }
+    }
+    update();
+    const timer = setInterval(update, 2000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [ready]);
+
+  async function approve() {
+    if (!draft?.trim() || execution?.running || busy) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/execution", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demand: draft, approved: true }) });
+      if (!response.ok) throw new Error(await response.text());
+      setExecution(await response.json());
+      setDraft(null);
+    } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível iniciar."); }
+    finally { setBusy(false); }
+  }
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -55,12 +85,29 @@ export default function Chat() {
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
         {messages.length === 0 && <div className="mt-24 text-center"><Sparkles className="mx-auto mb-5 text-indigo-400" size={32}/><h2 className="text-2xl font-semibold">Olá, como posso ajudar?</h2><p className="mt-2 text-sm text-zinc-500">Comece uma conversa com o OpenCode.</p></div>}
         {messages.map((message, i) => message.text && (message.role === "agent" ? <p key={i} className="text-xs text-indigo-300">Agente acionado: {message.text}</p> : <div key={i} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-indigo-500/20 px-4 py-3" : "max-w-[95%] px-1 py-2"}><p className="mb-2 text-xs font-semibold text-zinc-400">{message.role === "user" ? "Você" : "Pandorinha"}</p><p className="whitespace-pre-wrap break-words text-sm leading-7">{message.text}</p></div>))}
+        {execution && <div className="rounded-xl border border-white/10 p-4 text-sm" aria-live="polite">
+          <p className="font-semibold">Execução {execution.running ? "em andamento" : "encerrada"}</p>
+          <p>Etapas observadas: {execution.events.map((event) => event.etapa).join(" → ")}</p>
+          {execution.result && <><p>Resultado: {execution.result.status} — {execution.result.etapa}: {execution.result.motivo}</p>
+            <p>Correções: {execution.result.rodadas_correcao ?? "desconhecido"}</p>
+            <p>CI: {execution.result.etapa === "CI" && execution.result.status === "sucesso" ? "aprovado" : "não confirmado"}</p>
+            {execution.result.pr && <a className="text-indigo-300 underline" href={execution.result.pr} target="_blank" rel="noreferrer">Abrir PR</a>}
+            <p>O merge depende de revisão humana.</p></>}
+        </div>}
+        {draft !== null && <div className="rounded-xl border border-white/10 p-4 text-sm">
+          <label htmlFor="demand" className="block font-semibold">Confira a demanda antes de aprovar</label>
+          <p>Esta única aprovação inicia Docker, alterações e publicação de PR. O merge permanece humano.</p>
+          <p>A demanda será publicada no PR: não inclua credenciais nem dados privados.</p>
+          <textarea id="demand" value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} maxLength={20000} className="my-3 w-full rounded bg-black/30 p-2" />
+          <Button onClick={approve} disabled={busy || !!execution?.running || !draft.trim()}>Aprovar e executar</Button>
+          <button className="ml-4" onClick={() => setDraft(null)}>Cancelar</button>
+        </div>}
         {busy && <p role="status" className="animate-pulse text-sm text-zinc-400">Processando...</p>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
         <div ref={end}/>
       </div>
     </section>
-    <div className="px-4 pb-5"><form onSubmit={send} className="mx-auto flex max-w-3xl items-end gap-3 rounded-2xl border border-white/10 bg-[#191c22] p-3 shadow-xl">
+    <div className="px-4 pb-5"><div className="mx-auto max-w-3xl"><button className="mb-2 text-sm text-indigo-300" disabled={!ready || busy || !!execution?.running} onClick={() => setDraft(text.trim())}>Preparar execução</button></div><form onSubmit={send} className="mx-auto flex max-w-3xl items-end gap-3 rounded-2xl border border-white/10 bg-[#191c22] p-3 shadow-xl">
       <textarea aria-label="Mensagem" placeholder="Escreva sua mensagem..." value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} rows={2} className="max-h-40 min-h-12 flex-1 bg-transparent p-2 text-sm outline-none placeholder:text-zinc-500"/>
       <Button aria-label="Enviar mensagem" disabled={!ready || busy || !text.trim()} className="h-10 w-10 rounded-xl"><ArrowUp size={19}/></Button>
     </form><p className="mt-3 text-center text-xs text-zinc-600">Enter para enviar · Shift + Enter para nova linha</p></div>

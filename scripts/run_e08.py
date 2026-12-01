@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Executa uma demanda em cópia isolada e publica o resultado no host."""
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -15,6 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = "barbosarafael/pandorinha"
 COMMIT_NAME = "Rafael Barbosa"
 COMMIT_EMAIL = "lul.rafaelbarbosa@gmail.com"
+
+
+def progress(stage):
+    if os.environ.get("PANDORINHA_CHAT_EVENTS") == "1":
+        print("PANDORINHA_EVENT " + json.dumps({"etapa": stage}), flush=True)
 
 
 def valid_branch(name):
@@ -65,15 +71,21 @@ def sync_workspace(source, target):
 
 
 def run(*args, cwd=None):
-    subprocess.run(args, cwd=cwd, check=True)
+    quiet = os.environ.get("PANDORINHA_CHAT_EVENTS") == "1"
+    subprocess.run(args, cwd=cwd, check=True,
+                   stdout=subprocess.DEVNULL if quiet else None,
+                   stderr=subprocess.DEVNULL if quiet else None)
 
 
 def run_staging_git(*args, cwd):
     # Não permitir que .gitattributes da demanda acione filtros do host.
     env = os.environ.copy()
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    quiet = os.environ.get("PANDORINHA_CHAT_EVENTS") == "1"
     subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args],
-                   cwd=cwd, env=env, check=True)
+                   cwd=cwd, env=env, check=True,
+                   stdout=subprocess.DEVNULL if quiet else None,
+                   stderr=subprocess.DEVNULL if quiet else None)
 
 
 def wait_checks(branch, attempts=60):
@@ -82,7 +94,8 @@ def wait_checks(branch, attempts=60):
             ["gh", "pr", "checks", branch, "--repo", REPO],
             text=True, capture_output=True,
         )
-        print(result.stdout, end="", flush=True)
+        if os.environ.get("PANDORINHA_CHAT_EVENTS") != "1":
+            print(result.stdout, end="", flush=True)
         if result.returncode == 0 and result.stdout.strip():
             return
         output = (result.stdout + result.stderr).lower()
@@ -126,7 +139,19 @@ def main():
     failures = []
     result = {"status": "falha", "etapa": "preparação", "motivo": "execução interrompida",
               "rodadas_correcao": 0, "branch": args.branch, "falhas": failures}
+    lock = None
     try:
+      progress("preparação")
+      lock_path = Path(tempfile.gettempdir()) / f"pandorinha-e08-{os.getuid()}.lock"
+      lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+      lock = os.fdopen(lock_fd, "r+")
+      info = os.fstat(lock.fileno())
+      if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+          raise RuntimeError("arquivo de bloqueio inválido")
+      try:
+          fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+      except BlockingIOError as exc:
+          raise RuntimeError("Já existe uma demanda em andamento") from exc
       if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT).strip():
           raise RuntimeError("árvore local deve estar limpa")
       local = subprocess.check_output(["git", "rev-parse", args.base], cwd=ROOT).strip()
@@ -145,6 +170,7 @@ def main():
         report = workspace / ".pandorinha-resultado.json"
 
         def execute(previous):
+            progress("correção" if previous else "execução")
             report.unlink(missing_ok=True)
             prompt = (
                 "Implemente a demanda abaixo no workspace, revise usando os recursos ECC "
@@ -201,15 +227,24 @@ def main():
         if result["status"] != "sucesso":
             raise RuntimeError(result["motivo"])
         result.update(status="falha", etapa="publicação", motivo="publicação não concluída")
+        progress("publicação")
         commit_changes()
         body = ("Demanda executada no Docker com OpenCode e ECC; publicação no host. "
                 "Revisão e merge humanos. CI deve ser conferido antes do merge.\n\n" + demand)
         # Executa o publicador confiável da cópia original, nunca o arquivo produzido.
         run("sh", str(ROOT / "scripts" / "publish_e07.sh"), args.branch, args.base,
             args.title, body, cwd=repo)
+        pr_info = subprocess.run(
+            ["gh", "pr", "view", args.branch, "--repo", REPO, "--json", "url", "--jq", ".url"],
+            text=True, capture_output=True, check=False,
+        )
+        pr_url = pr_info.stdout.strip()
+        if pr_info.returncode == 0 and re.fullmatch(r"https://github\.com/barbosarafael/pandorinha/pull/[0-9]+", pr_url):
+            result["pr"] = pr_url
         result["etapa"] = "CI"
         while True:
             try:
+                progress("CI")
                 wait_checks(args.branch)
                 result.update(status="sucesso", etapa="CI", motivo="checks concluídos")
                 break
@@ -231,6 +266,8 @@ def main():
                              "motivo": result["motivo"]})
         raise SystemExit(f"Fluxo encerrado: {result['etapa']}: {result['motivo']}") from exc
     finally:
+        if lock is not None:
+            lock.close()
         result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                                encoding="utf-8")
 
