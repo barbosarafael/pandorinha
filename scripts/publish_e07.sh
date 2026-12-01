@@ -13,7 +13,8 @@ test "$branch" != main
 git check-ref-format --branch "$branch" >/dev/null
 git check-ref-format --branch "$base" >/dev/null
 test -z "$(git status --porcelain)"
-if git ls-remote --exit-code --heads https://github.com/barbosarafael/pandorinha.git "refs/heads/$branch" >/dev/null; then
+existing=$(git ls-remote --heads https://github.com/barbosarafael/pandorinha.git "refs/heads/$branch")
+if test -n "$existing"; then
   echo "Branch remota já existe; publicação interrompida." >&2
   exit 1
 fi

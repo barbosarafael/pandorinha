@@ -64,6 +64,14 @@ def run(*args, cwd=None):
     subprocess.run(args, cwd=cwd, check=True)
 
 
+def run_staging_git(*args, cwd):
+    # Não permitir que .gitattributes da demanda acione filtros do host.
+    env = os.environ.copy()
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args],
+                   cwd=cwd, env=env, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="main", help="branch local e remota de base")
@@ -112,10 +120,12 @@ def main():
             "run", "--standalone", "--model", "openai/gpt-6.1-terra", prompt,
         )
         sync_workspace(workspace, repo)
-        run("git", "-c", "core.hooksPath=/dev/null", "add", "-A", cwd=repo)
+        run_staging_git("add", "-A", cwd=repo)
         if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo).returncode == 0:
             raise SystemExit("Nenhuma alteração para publicar.")
-        run("git", "-c", "core.hooksPath=/dev/null", "commit", "-m", args.title, cwd=repo)
+        run_staging_git("-c", "user.name=Pandorinha", "-c",
+                        "user.email=pandorinha@users.noreply.github.com",
+                        "commit", "-m", args.title, cwd=repo)
         body = ("Demanda executada no Docker com OpenCode e ECC; publicação no host. "
                 "Revisão e merge humanos. CI deve ser conferido antes do merge.\n\n" + demand)
         # Executa o publicador confiável da cópia original, nunca o arquivo produzido.
