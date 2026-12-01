@@ -6,7 +6,7 @@ fundação; o M02 recebe as pendências indicadas abaixo, sem escopo adicional d
 
 | Marco | Objetivo | Estado |
 | --- | --- | --- |
-| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | E03 com aceite parcial; PR #3 em revisão humana; E04 não iniciado |
+| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerramento proposto com ressalvas do E03; E04 em PR, pendente de revisão e merge |
 | M02 | Tratar pendências transferidas do E03; demais objetivos a definir. | Não iniciado |
 | M03 | A definir. | Não iniciado |
 | M04 | A definir. | Não iniciado |
@@ -97,8 +97,8 @@ mergeado por humano. A execução funcional completa é verificada no E03.
 
 **Entrega:** evidências reproduzíveis das jornadas e dos limites da integração.
 
-**Estado:** aceite parcial das evidências funcionais, sujeito à revisão humana
-do PR #3. As tentativas de correção do E03 estão encerradas; os itens não
+**Estado:** aceite parcial das evidências funcionais; PR #3 mergeado. As
+tentativas de correção do E03 estão encerradas; os itens não
 comprovados permanecem não verificados, sem representar aceite funcional
 completo. A experiência de flexibilização de permissões foi revertida.
 Os resultados e limites estão em [evidências do E03](docs/m01-e03-validacao.md).
@@ -135,10 +135,14 @@ achado real e as métricas completas também permanecem não demonstradas.
 
 **Entrega:** orientações objetivas de uso e manutenção, baseadas no E03.
 
-- [ ] Documentar pré-requisitos, componentes, origem e uso mínimo.
-- [ ] Descrever verificação, atualização, reversão e limites observados,
-      referenciando evidências existentes em vez de duplicá-las.
-- [ ] Abrir PR próprio após o merge humano de E03.
+**Estado:** documentação do encerramento do M01 proposta neste PR; publicação
+e aceite do E04 dependem de revisão e merge humanos. O encerramento não elimina
+as pendências do E03 transferidas ao M02.
+
+- [x] Documentar pré-requisitos, componentes, origem e uso mínimo.
+- [x] Descrever verificação, atualização, reversão e limites observados,
+       referenciando evidências existentes em vez de duplicá-las.
+- [x] Abrir PR próprio após o merge humano de E03.
 
 **Aceite:** instruções reproduzem a integração efetivamente validada e
 distinguem pendências de resultados comprovados; documentação não duplica
