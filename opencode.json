@@ -1,0 +1,45 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "external_directory", "resource": "*", "effect": "ask" }
+  ],
+  "agents": {
+    "planner": {
+      "description": "ECC planning specialist for implementation plans and risks.",
+      "mode": "subagent",
+      "system": "{file:.opencode/prompts/agents/planner.txt}",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "ask" }
+      ]
+    },
+    "architect": {
+      "description": "ECC architecture specialist for design and technical trade-offs.",
+      "mode": "subagent",
+      "system": "{file:.opencode/prompts/agents/architect.txt}",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "ask" }
+      ]
+    },
+    "tdd-guide": {
+      "description": "ECC test-driven development specialist.",
+      "mode": "subagent",
+      "system": "{file:.opencode/prompts/agents/tdd-guide.txt}",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "ask" },
+        { "action": "shell", "resource": "*", "effect": "ask" }
+      ]
+    },
+    "code-reviewer": {
+      "description": "ECC code reviewer for quality, correctness, and security.",
+      "mode": "subagent",
+      "system": "{file:.opencode/prompts/agents/code-reviewer.txt}",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "ask" }
+      ]
+    }
+  }
+}

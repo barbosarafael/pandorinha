@@ -6,7 +6,7 @@ fundação; os marcos posteriores ainda não têm escopo definido.
 
 | Marco | Objetivo | Estado |
 | --- | --- | --- |
-| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | E01 em revisão |
+| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | E02 em revisão |
 | M02 | A definir. | Não iniciado |
 | M03 | A definir. | Não iniciado |
 | M04 | A definir. | Não iniciado |
@@ -67,7 +67,7 @@ fundação; os marcos posteriores ainda não têm escopo definido.
 - [x] Fixar versão e commit ECC de referência e selecionar candidatos.
 - [x] Definir validação de planejamento, implementação, revisão e testes.
 - [x] Registrar os cinco marcos, com M02–M05 ainda a definir.
-- [ ] Revisar esta entrega em PR próprio e obter merge humano.
+- [x] Revisar esta entrega em PR próprio e obter merge humano (PR #1).
 
 **Aceite:** as decisões têm origem verificável; E02–E04 possuem entregas e
 critérios verificáveis; nenhum componente de integração é instalado no E01;
