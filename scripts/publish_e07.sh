@@ -1,18 +1,25 @@
 #!/bin/sh
-# Publicação deliberadamente específica do E07; não executa conteúdo do PR.
+# Publicador no host: não executa código da árvore a publicar nem faz merge.
 set -eu
 PATH=/usr/bin:/bin
 export PATH
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_COUNT
-cd "$(dirname "$0")/.."
-
-test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
-test "$(git branch --show-current)" = "feat/m02-e07-publicacao"
+branch=$1
+base=$2
+title=$3
+body=$4
+test "$(git branch --show-current)" = "$branch"
+test "$branch" != main
+git check-ref-format --branch "$branch" >/dev/null
+git check-ref-format --branch "$base" >/dev/null
 test -z "$(git status --porcelain)"
+git remote add origin https://github.com/barbosarafael/pandorinha.git
+existing=$(git ls-remote --heads https://github.com/barbosarafael/pandorinha.git "refs/heads/$branch")
+if test -n "$existing"; then
+  echo "Branch remota já existe; publicação interrompida." >&2
+  exit 1
+fi
 git -c core.hooksPath=/dev/null -c push.followTags=false push \
-  https://github.com/barbosarafael/pandorinha.git \
-  HEAD:refs/heads/feat/m02-e07-publicacao
-gh pr create --repo barbosarafael/pandorinha \
-  --base main --head feat/m02-e07-publicacao \
-  --title "E07: CI mínimo e publicação isolada" \
-  --body "Implementa CI mínimo e publicação restrita no host após tarefa no Docker. Revisão e merge são humanos. Consulte docs/m02-e07-publicacao.md para evidências e limitações."
+  https://github.com/barbosarafael/pandorinha.git "HEAD:refs/heads/$branch"
+gh pr create --repo barbosarafael/pandorinha --base "$base" --head "$branch" \
+  --title "$title" --body "$body"

@@ -6,8 +6,8 @@ recursos existentes do ECC e do OpenCode.
 | Marco | Objetivo | Estado |
 | --- | --- | --- |
 | M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerrado com ressalvas do E03; E04 mergeado no PR #4 |
-| M02 | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Em andamento; E05 mergeado; E06 em revisão |
-| M03 | A definir. | Não iniciado |
+| M02 — Entrega autônoma | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Encerrado com ressalvas; E07 mergeado no PR #7 |
+| M03 — Confiabilidade | Tornar o fluxo reutilizável, tratar falhas e comprovar autonomia em demandas reais. | E08 em andamento; E09 e E10 não iniciados |
 | M04 | A definir. | Não iniciado |
 | M05 | A definir. | Não iniciado |
 
@@ -168,6 +168,14 @@ Priorizar ECC/OpenCode nativos, isolamento simples efetivamente seguro, KISS e
 YAGNI; até duas rodadas de correção e meta de cinco minutos, sem sacrificar
 segurança. Não repetir validações do M01.
 
+**Encerramento com ressalvas:** o PR #7 foi mergeado e seu CI passou. A
+publicação E07 era específica daquela execução, com preparação e publicação no
+host; não comprova um fluxo reutilizável de ponta a ponta nem autonomia geral.
+Proteção de `main`, isolamento contra código hostil, reversão e métricas completas
+permanecem não comprovados. O merge humano é regra operacional, não uma
+proteção garantida pelo GitHub. Os limites anteriores do E03 continuam válidos
+quando não explicitamente demonstrados.
+
 ### E05 — Ambiente operacional
 
 **Estado: validado funcionalmente**, com limites documentados; PR #5 mergeado
@@ -191,13 +199,14 @@ Evidências e limitações: [E06](docs/m02-e06-desenvolvimento.md).
 
 ### E07 — Publicação autônoma
 
-**Estado: implementação em revisão; CI remoto e merge humano a confirmar.**
+**Estado: PR #7 mergeado; CI remoto aprovado.**
 Veja [E07](docs/m02-e07-publicacao.md).
 
-- [ ] T01: Resolver acesso ao GitHub e garantir merge humano. O fluxo não
-      executa merge; a exclusividade humana não é imposta pelo GitHub neste plano.
+- [x] T01: Separar acesso ao GitHub e manter merge humano neste fluxo. A
+       exclusividade humana não é imposta pelo GitHub neste plano.
 - [x] T02: Configurar CI mínimo.
-- [ ] T03: Executar uma demanda completa até o PR com CI aprovado.
+- [x] T03: Publicar a demanda de CI no PR #7 com CI aprovado; a preparação e
+       publicação no host não demonstram fluxo reutilizável.
 
 ### Pendências transferidas do E03
 
@@ -214,3 +223,26 @@ Referências: [ECC no commit fixado](https://github.com/affaan-m/ECC/tree/4adeee
 [agentes](https://opencode.ai/docs/agents);
 [skills](https://opencode.ai/docs/skills);
 [comandos](https://opencode.ai/docs/commands).
+
+## M03 — Confiabilidade
+
+### E08 — Fluxo reutilizável
+
+Adaptar o fluxo existente para receber uma nova demanda e entregar um PR com
+CI aprovado, sem editar manualmente o código do fluxo. Reutilizar Docker,
+OpenCode, ECC e o publicador; separar credenciais e manter merge humano.
+Validar com uma demanda útil, sem presumir autonomia geral.
+
+**Estado:** implementado e validado em uma demanda, com ressalvas e PR de E08
+em revisão. O PR de validação #10 tem CI aprovado e base na branch do E08;
+duas tentativas anteriores exigiram correções manuais do fluxo. Detalhes:
+[E08](docs/m03-e08-fluxo.md).
+
+### E09 — Tratamento de falhas
+
+Tratar falhas e limitar correções a duas rodadas. **Não iniciado.**
+
+### E10 — Comprovação da autonomia
+
+Executar três demandas reais individualmente, registrando sucesso, tempo,
+tokens e intervenções humanas em cada uma. **Não iniciado.**

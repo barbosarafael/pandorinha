@@ -1,0 +1,74 @@
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from subprocess import CompletedProcess
+
+
+SPEC = importlib.util.spec_from_file_location(
+    "flow", Path(__file__).resolve().parents[1] / "scripts" / "run_e08.py"
+)
+flow = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = flow
+SPEC.loader.exec_module(flow)
+
+
+class FlowTests(unittest.TestCase):
+    @patch("time.sleep")
+    @patch("flow.subprocess.run")
+    def test_wait_checks_supports_installed_gh(self, run, sleep):
+        run.side_effect = [
+            CompletedProcess([], 1, "test\tpending\t0\turl\n", ""),
+            CompletedProcess([], 0, "test\tpass\t5s\turl\n", ""),
+        ]
+        flow.wait_checks("feat/test", attempts=2)
+        self.assertEqual(run.call_count, 2)
+        self.assertNotIn("--watch", run.call_args.args[0])
+        sleep.assert_called_once()
+
+    def test_publisher_configures_remote_for_gh_after_isolation(self):
+        publisher = (Path(__file__).resolve().parents[1] / "scripts" / "publish_e07.sh").read_text()
+        self.assertIn("git remote add origin https://github.com/barbosarafael/pandorinha.git", publisher)
+        self.assertLess(publisher.index("git remote add origin"), publisher.index("gh pr create"))
+
+    def test_branch_names_are_restricted(self):
+        self.assertTrue(flow.valid_branch("feat/documentacao-util"))
+        for branch in ("main", "-bad", "feat/../main", "x;echo", "feat/a.lock", "feat//x"):
+            self.assertFalse(flow.valid_branch(branch), branch)
+
+    def test_sync_applies_additions_changes_and_deletions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "source", root / "target"
+            source.mkdir()
+            target.mkdir()
+            (source / "new").write_text("new")
+            (source / "changed").write_text("after")
+            (target / "changed").write_text("before")
+            (target / "deleted").write_text("old")
+            (target / ".git").mkdir()
+            flow.sync_workspace(source, target)
+            self.assertEqual((target / "new").read_text(), "new")
+            self.assertEqual((target / "changed").read_text(), "after")
+            self.assertFalse((target / "deleted").exists())
+            self.assertTrue((target / ".git").is_dir())
+
+    def test_rejects_symlinks_and_git_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "source", root / "target"
+            source.mkdir()
+            target.mkdir()
+            (source / "link").symlink_to("/etc/passwd")
+            with self.assertRaises(ValueError):
+                flow.sync_workspace(source, target)
+            (source / "link").unlink()
+            (source / ".git").mkdir()
+            with self.assertRaises(ValueError):
+                flow.sync_workspace(source, target)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -45,6 +45,9 @@ A origem, as adaptações e os hashes do subconjunto ECC estão em
 
 ## Uso e manutenção
 
+O fluxo experimental para receber uma demanda e publicar um PR está descrito
+em [M03 E08](docs/m03-e08-fluxo.md). O merge continua humano.
+
 Para verificar referências literais a arquivos nos valores de um JSON:
 
 ```sh
