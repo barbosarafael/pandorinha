@@ -15,10 +15,18 @@ Construa a imagem:
 docker build -t pandorinha-e05:local docker
 ```
 
-Use **uma cópia descartável e sem segredos** do repositório, não seu diretório
-pessoal nem um worktree cujo `.git` aponte para o host. Configure a identidade
-Git local nessa cópia. O exemplo abaixo usa uma variável de provedor escolhida
-para OpenAI, que deve existir no ambiente do usuário antes da execução:
+Para autenticar ChatGPT Plus sem montar o HOME nem copiar o banco pessoal,
+crie um volume Docker exclusivo. Este exemplo o inicializa uma única vez para
+o usuário atual; **não execute a inicialização sobre um volume existente**:
+
+```sh
+docker volume create --label project=pandorinha --label purpose=e05-opencode-auth pandorinha-e05-opencode-data
+docker run --rm --read-only --cap-drop ALL --cap-add CHOWN \
+  --mount type=volume,src=pandorinha-e05-opencode-data,dst=/data,volume-nocopy \
+  --entrypoint chown pandorinha-e05:local "$(id -u):$(id -g)" /data
+```
+
+Em um terminal interativo, execute:
 
 ```sh
 docker run --rm -it \
@@ -26,27 +34,30 @@ docker run --rm -it \
   --cap-drop ALL --security-opt no-new-privileges \
   --pids-limit 256 --memory 2g --read-only \
   --tmpfs /tmp:rw,nosuid,nodev,size=256m \
-  --env HOME=/tmp --env OPENAI_API_KEY \
-  --mount "type=bind,src=$PWD,dst=/workspace" --workdir /workspace \
-  pandorinha-e05:local run --standalone -m openai/SEU_MODELO "SUA DEMANDA"
+  --env HOME=/tmp --env XDG_DATA_HOME=/data \
+  --mount type=volume,src=pandorinha-e05-opencode-data,dst=/data,volume-nocopy \
+  pandorinha-e05:local auth login openai --standalone
 ```
 
-Execute no diretório da cópia, substituindo modelo e demanda por valores
-válidos. Para outro provedor, passe somente a variável que ele exige. Não
-inclua o valor da chave no comando, em arquivos versionados ou no histórico.
-O OpenCode e **os processos de testes no contêiner podem acessar a variável**;
-use credencial dedicada e limitada, não a credencial pessoal geral. Não monte
-o banco de dados OpenCode, diretórios pessoais, socket Docker ou credenciais
-GitHub. O Docker expõe a configuração do contêiner a quem administra o daemon.
-O workspace é gravável no host e deve conter apenas dados autorizados. A rede
-padrão permite acesso ao provedor e também pode alcançar serviços de rede do
-host e da rede local; não use com código não confiável ou serviços sensíveis
-acessíveis. O contêiner não é uma fronteira absoluta contra código hostil.
+Escolha o método de login ChatGPT/Codex por código de dispositivo e siga as
+instruções exibidas no terminal e no navegador. Não compartilhe códigos,
+tokens ou links de autenticação. Na ausência de método por código, um fluxo
+que dependa de callback em `localhost` pode exigir encaminhamento de porta.
 
-O contêiner e seu `/tmp`, incluindo sessões, desaparecem ao terminar; somente
-alterações na cópia montada persistem. Para autenticação OAuth interativa seria
-necessário configurar uma conta no contêiner; não há conta configurada por
-este projeto. Git remoto, publicação e proteção de merge pertencem ao E07.
+O banco independente fica em `/data/opencode/opencode.db` no volume, que
+deve ser montado no mesmo caminho nas execuções posteriores. Ele contém
+credenciais e pode conter sessões; não o inclua no Git nem o compartilhe.
+O volume é persistente após a remoção do contêiner. O administrador do daemon
+Docker e processos executados dentro do contêiner podem acessar os dados,
+inclusive os tokens: use apenas código confiável e proteja a conta. A rede
+padrão também pode alcançar serviços do host e da rede local.
+
+Para executar tarefas, use uma cópia descartável e sem segredos do repositório,
+não o diretório pessoal nem um worktree cujo `.git` aponte para o host. Monte
+essa cópia em `/workspace` com o mesmo volume de dados, sem socket Docker ou
+credenciais GitHub. O workspace é gravável no host; o contêiner não é uma
+fronteira absoluta contra código hostil. Git remoto, publicação e proteção de
+merge pertencem ao E07.
 
 ## Verificação e limites
 
@@ -63,11 +74,12 @@ este projeto. Git remoto, publicação e proteção de merge pertencem ao E07.
   os quatro subagentes; edição permaneceu `deny` para `planner`, `architect`
   e `code-reviewer`, e `allow` para `tdd-guide`. Isso não prova que um agente
   executou ferramentas sem aprovação: é necessária uma execução com provedor.
-- As credenciais existentes no host são contas armazenadas no banco pessoal;
-  nenhuma variável de chave de provedor foi encontrada no ambiente. Nenhum
-  banco ou diretório pessoal foi montado. Assim, a chamada ao modelo e a
-  validação de permissões efetivas por um agente **não foram executadas**.
-  E05 permanece parcial até serem comprovadas com uma credencial apropriada.
+- Foi criado o volume independente `pandorinha-e05-opencode-data`; com ele,
+  `opencode debug paths db` apontou para `/data/opencode/opencode.db` e
+  `opencode auth list --standalone` informou que não havia integrações
+  autenticadas. Nenhum banco ou diretório pessoal foi montado.
+- **Aguardando login manual:** a chamada ao modelo e a única tarefa mínima de
+  edição e teste pelo agente ainda não foram executadas. E05 permanece parcial.
 - Não há medição de cobertura significativa para a configuração Docker; os
   testes verificam o conteúdo básico e não substituem uma jornada real.
 
