@@ -53,6 +53,22 @@ test("falha e timeout interrompem e removem somente sessão temporária", async 
   }
 });
 
+test("timeout durante conexão não inicia prompt após encerramento", async () => {
+  const { api, calls } = fakeApi("timeout");
+  let connect;
+  api.event.subscribe = () => ({
+    async *[Symbol.asyncIterator]() {
+      await new Promise((resolve) => { connect = resolve; });
+      yield { type: "server.connected" };
+    },
+  });
+  await assert.rejects(prepareWithSession(api, "chat", "prompt", { timeoutMs: 25 }));
+  connect();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.some(([action]) => action === "prompt"), false);
+  assert.deepEqual(calls.at(-1), ["remove", { sessionID: "temp" }]);
+});
+
 test("mudanças de contexto invalidam o rascunho e estão bloqueadas durante preparação", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   assert.match(page, /id="demand-start"[^>]*disabled=\{busy\}[^>]*onChange=\{\(e\) => \{[^}]*setDraft\(null\)/);
