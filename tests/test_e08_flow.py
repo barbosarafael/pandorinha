@@ -20,6 +20,56 @@ SPEC.loader.exec_module(flow)
 
 
 class FlowTests(unittest.TestCase):
+    def test_prepare_base_with_real_repositories(self):
+        def git(repo, *args):
+            return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.STDOUT).decode().strip()
+
+        for scenario in ("equal", "behind", "ahead", "diverged", "dirty",
+                         "ignored", "remote_failure", "other_branch", "other_equal"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                remote, local = root / "remote", root / "local"
+                subprocess.run(["git", "init", "-q", "--initial-branch=base", str(remote)], check=True)
+                git(remote, "config", "user.name", "Test")
+                git(remote, "config", "user.email", "test@example.invalid")
+                (remote / ".gitignore").write_text("ignored\n")
+                (remote / "tracked").write_text("initial")
+                git(remote, "add", ".")
+                git(remote, "commit", "-qm", "initial")
+                subprocess.run(["git", "clone", "-q", str(remote), str(local)], check=True)
+                git(local, "config", "user.name", "Test")
+                git(local, "config", "user.email", "test@example.invalid")
+                git(local, "remote", "remove", "origin")
+                if scenario in ("other_branch", "other_equal"):
+                    git(local, "switch", "-qc", "other")
+                if scenario in ("ahead", "diverged"):
+                    (local / "local").write_text("local")
+                    git(local, "add", "local")
+                    git(local, "commit", "-qm", "local")
+                if scenario in ("behind", "diverged", "ignored", "other_branch"):
+                    name = "ignored" if scenario == "ignored" else "remote"
+                    (remote / name).write_text("remote")
+                    git(remote, "add", "-f", name)
+                    git(remote, "commit", "-qm", "remote")
+                if scenario == "dirty":
+                    (local / "tracked").write_text("local change")
+                if scenario == "ignored":
+                    (local / "ignored").write_text("keep me")
+                before = git(local, "rev-parse", "refs/heads/base")
+                url = str(root / "missing") if scenario == "remote_failure" else str(remote)
+                if scenario in ("equal", "behind", "other_equal"):
+                    flow.prepare_base(local, "base", url)
+                    self.assertEqual(git(local, "rev-parse", "refs/heads/base"),
+                                     git(remote, "rev-parse", "refs/heads/base"))
+                else:
+                    with self.assertRaises((RuntimeError, subprocess.CalledProcessError)):
+                        flow.prepare_base(local, "base", url)
+                    self.assertEqual(git(local, "rev-parse", "refs/heads/base"), before)
+                if scenario == "dirty":
+                    self.assertEqual((local / "tracked").read_text(), "local change")
+                if scenario == "ignored":
+                    self.assertEqual((local / "ignored").read_text(), "keep me")
+
     def test_container_prompt_assigns_remote_ci_to_host_in_both_rounds(self):
         for previous in (None, {"status": "falha", "etapa": "CI", "motivo": "check falhou"}):
             with self.subTest(previous=previous):

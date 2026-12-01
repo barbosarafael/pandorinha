@@ -4,8 +4,14 @@
 
 Requer a imagem e o volume autenticado de [E05](m02-e05-ambiente.md), Docker,
 Git e `gh` autenticado no host. A conta GitHub precisa poder publicar branches e
-abrir PRs. A base local deve coincidir com a branch remota e a árvore deve estar
-limpa. Escreva a demanda em arquivo UTF-8 fora do repositório, sem segredos:
+abrir PRs. A árvore deve estar limpa. Antes de criar a cópia isolada, o fluxo
+busca a branch `--base` no mesmo repositório remoto usado pelo E08, sem exigir
+um remoto `origin` local. Se estiver atrasada, atualiza a base exclusivamente
+por fast-forward e somente quando ela estiver selecionada; se estiver à frente
+ou divergente, ou atrasada com outra branch selecionada, interrompe. Colisões
+com arquivos locais, inclusive ignorados, impedem a atualização. O fluxo confirma
+novamente a igualdade com a base remota antes de prosseguir.
+Escreva a demanda em arquivo UTF-8 fora do repositório, sem segredos:
 
 ```sh
 python3 scripts/run_e08.py --base main --branch feat/exemplo \
