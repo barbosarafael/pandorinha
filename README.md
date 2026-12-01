@@ -1,0 +1,65 @@
+# Pandorinha
+
+Fundação de um assistente pessoal que utiliza, de forma seletiva, recursos do
+ECC no OpenCode. O M01 é encerrado com as ressalvas do E03; sua documentação
+e publicação estão sujeitas à revisão do PR de E04.
+
+## Pré-requisitos e configuração
+
+- OpenCode V2 instalado e um provedor/modelo configurado. Na validação
+  anterior, o executável e o serviço reportaram a versão `2.4.3`.
+- Clone este repositório e abra o OpenCode na raiz do projeto, por exemplo
+  com `opencode .`. A configuração local está em `opencode.json`; os recursos
+  versionados ficam em `.opencode/`. Não é necessário instalar o plugin ECC
+  nem manter um checkout ECC vizinho para disponibilizar esse subconjunto.
+- A configuração local pede aprovação para comandos de shell e acesso a
+  diretórios externos. `tdd-guide` também pede aprovação para edição;
+  `planner`, `architect` e `code-reviewer` têm edição negada. Configurações
+  globais, políticas e regras de agentes podem afetar as permissões efetivas.
+
+## Recursos disponíveis
+
+O agente primário `build` conduz a implementação e pode usar:
+
+| Agente | Função |
+| --- | --- |
+| `planner` | Planejamento e riscos |
+| `architect` | Arquitetura e decisões técnicas |
+| `tdd-guide` | Orientação em desenvolvimento orientado a testes |
+| `code-reviewer` | Revisão de qualidade e segurança |
+
+As skills locais são `tdd-workflow`, para o ciclo TDD, e
+`verification-loop`, para verificação de mudanças. Os comandos locais são:
+
+- `/plan <tarefa>` — planejar uma mudança.
+- `/tdd <tarefa>` — conduzir uma tarefa com TDD.
+- `/code-review <escopo>` — solicitar revisão de código.
+
+A origem, as adaptações e os hashes do subconjunto ECC estão em
+[`.opencode/ECC-PROVENANCE.md`](.opencode/ECC-PROVENANCE.md), acompanhado da
+[licença](.opencode/ECC-LICENSE). A referência é ECC `2.2.3`, commit
+`4adeee6732a12d1540f49a4d50a38ce8c97f9a53`.
+
+## Uso e manutenção
+
+Inicie uma sessão na raiz e descreva a tarefa ou invoque um dos comandos
+acima. Examine os pedidos de permissão antes de aprová-los. As evidências
+anteriores, inclusive os comandos executados e suas limitações, estão em
+[M01 E03 — evidências parciais](docs/m01-e03-validacao.md); não são garantia
+de que a configuração efetiva seja idêntica em outro ambiente.
+
+Para atualizar o subconjunto ECC, escolha deliberadamente uma referência
+fixa, revise origem, licença, dependências e adaptações e registre a nova
+procedência no mesmo PR. A reversão deve restaurar uma revisão versionada
+anterior do subconjunto e de sua referência, sem descartar alterações de
+terceiros; ela ainda não foi demonstrada. Consulte o [roadmap](ROADMAP.md)
+antes de realizar essas operações.
+
+## Limitações conhecidas
+
+O aceite do E03 é **parcial**: autonomia, permissões efetivas e sua
+precedência, isolamento e reversão não foram comprovados e foram encaminhados
+ao M02. Também não foram demonstrados o tratamento de configuração inválida,
+a correção de um achado real de revisão e cobertura completa. Testes executam
+código com os privilégios do usuário; permissões do OpenCode não constituem
+uma sandbox. Não armazene credenciais ou dados operacionais no repositório.

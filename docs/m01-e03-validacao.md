@@ -1,7 +1,7 @@
 # M01 E03 — evidências parciais
 
-**Estado: aceite parcial das evidências funcionais; PR pendente de revisão
-humana.** Esta execução não comprova correção de um achado de revisão,
+**Estado: aceite parcial das evidências funcionais; PR #3 mergeado.** Esta
+execução não comprova correção de um achado de revisão,
 isolamento completo ou reversão da integração.
 
 ## Ambiente e escopo
@@ -70,7 +70,7 @@ pausa solicitada, mas a edição só ocorreu após aprovação.
    em ambiente autorizado; demonstrar a reversão da integração sem afetar
    dados ou configurações alheias.
 3. Consolidar métricas completas, caso disponíveis. As pendências foram
-   transferidas ao M02; o PR de E03 aguarda revisão humana. E04 não iniciado.
+   transferidas ao M02; o PR de E03 foi mergeado e E04 está em revisão.
 
 ## Complemento — permissões e comandos
 
@@ -95,7 +95,7 @@ pausa solicitada, mas a edição só ocorreu após aprovação.
   Git do revisor exigiam aprovação e foram recusados, logo ele leu os arquivos,
   mas não inspecionou os diffs. As validações anteriores não foram repetidas.
 - Ainda faltam comprovação de permissões efetivas em sessão isolada, cobertura
-  de segurança, configuração inválida, reversão da integração e revisão humana.
+  de segurança, configuração inválida e reversão da integração.
   As regras globais e de agente podem alterar o resultado efetivo.
 
 ## Encerramento parcial
@@ -105,4 +105,5 @@ regra de execução automática e a alteração das permissões do `tdd-guide` f
 revertidas; os testes associados foram removidos. Os resultados acima são
 históricos e não descrevem a configuração atual. Autonomia, permissões,
 isolamento e reversão foram transferidos ao M02 no roadmap. Nenhuma validação
-adicional foi executada nesta decisão; o PR aguarda revisão humana, sem merge.
+adicional foi executada nessa decisão. Posteriormente, o PR #3 foi mergeado;
+esse merge não altera os limites das evidências.
