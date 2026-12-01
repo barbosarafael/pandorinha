@@ -64,10 +64,35 @@ pausa solicitada, mas a edição só ocorreu após aprovação.
 
 ## Pendências para aceite
 
-1. Exercitar `/tdd` e `/code-review` na sessão do projeto, incluindo uma
-   correção de achado real e teste posterior, sem flexibilizar permissões.
+1. Demonstrar correção de achado real da revisão e teste posterior.
 2. Verificar uma configuração ou recurso inválido, precedência e isolamento
    em ambiente autorizado; demonstrar a reversão da integração sem afetar
    dados ou configurações alheias.
 3. Consolidar métricas completas, caso disponíveis, e obter revisão e merge
-   humanos do PR de E03. Não iniciar E04 antes desse aceite.
+    humanos do PR de E03. Não iniciar E04 antes desse aceite.
+
+## Complemento — permissões e comandos
+
+- `opencode.json` permite somente o comando exato
+  `python3 -m unittest discover -s tests -v`, mantendo `ask` para outros
+  comandos de shell e diretórios externos. O `tdd-guide` herda a política
+  compartilhada; planner, architect e code-reviewer continuam com edição
+  negada. Testes executam código com os privilégios do usuário: esta regra
+  pressupõe ambiente controlado e testes confiáveis, não é sandbox.
+- Para a alteração de permissões, o teste de configuração falhou por ausência
+  da regra (RED, `41a4844`) e passou com a regra (GREEN, `eea9ae7`), usando
+  o comando exato acima. A jornada foi derivada da solicitação atual. O teste
+  verifica conteúdo estático, não a política efetiva nem sua precedência.
+- `/tdd` foi invocado via API e adicionou teste de regressão para as regras
+  de edição dos agentes de revisão e planejamento; executou dois testes com
+  sucesso. Não houve RED desse teste adicional porque o comportamento já
+  existia. A cobertura não foi medida.
+- `/code-review` foi invocado via API e bloqueou a aprovação: sinalizou
+  execução de código dos testes com privilégios do usuário e ausência de
+  verificação de ordem e política efetiva. Também apontou falta de teste para
+  a negação de edição do architect. A revisão ficou incompleta: os comandos
+  Git do revisor exigiam aprovação e foram recusados, logo ele leu os arquivos,
+  mas não inspecionou os diffs. As validações anteriores não foram repetidas.
+- Ainda faltam comprovação de permissões efetivas em sessão isolada, cobertura
+  de segurança, configuração inválida, reversão da integração e revisão humana.
+  As regras globais e de agente podem alterar o resultado efetivo.
