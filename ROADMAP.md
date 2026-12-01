@@ -233,6 +233,11 @@ CI aprovado, sem editar manualmente o código do fluxo. Reutilizar Docker,
 OpenCode, ECC e o publicador; separar credenciais e manter merge humano.
 Validar com uma demanda útil, sem presumir autonomia geral.
 
+**Estado:** implementado e validado em uma demanda, com ressalvas e PR de E08
+em revisão. O PR de validação #10 tem CI aprovado e base na branch do E08;
+duas tentativas anteriores exigiram correções manuais do fluxo. Detalhes:
+[E08](docs/m03-e08-fluxo.md).
+
 ### E09 — Tratamento de falhas
 
 Tratar falhas e limitar correções a duas rodadas. **Não iniciado.**

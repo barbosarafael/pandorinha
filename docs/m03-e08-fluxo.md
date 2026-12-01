@@ -15,7 +15,8 @@ python3 scripts/run_e08.py --base main --branch feat/exemplo \
 O fluxo clona a base local, cria branch em uma cópia Git não montada, entrega
 uma cópia sem `.git` ao OpenCode no Docker e copia os arquivos resultantes de
 volta; links simbólicos, arquivos especiais e `.git` são recusados. Cria commit,
-usa o publicador do host, abre PR e aguarda os checks via `gh`. Não executa
+usa o publicador do host, abre PR e aguarda os checks via `gh` por até cinco
+minutos. Não executa
 código da demanda no host e não faz merge. A demanda integra o corpo público
 do PR. A branch remota não pode existir. `--base` permite testar uma mudança do
 próprio fluxo numa branch de PR, sem pressupor que já tenha sido mergeada.
@@ -26,7 +27,9 @@ Uma falha interrompe a execução; não há correção automática ou tentativa
 adicional (E09). Se push funcionar e criação de PR falhar, a branch remota
 permanece para inspeção humana. Se checks não estiverem disponíveis ou falharem,
 o PR pode continuar aberto sem CI aprovado. Revise o PR e seus checks antes de
-qualquer merge humano. Não há proteção de `main` comprovada no GitHub.
+qualquer merge humano. A consulta mostra os checks já registrados naquele
+momento; não comprova que um check adicional não aparecerá depois. Não há
+proteção de `main` comprovada no GitHub.
 
 O volume de autenticação OpenCode fica acessível ao código dentro do contêiner;
 rede, workspace e Docker não são sandbox contra código hostil. Não forneça
@@ -37,11 +40,35 @@ substitui revisão humana. O modelo e a imagem seguem os nomes usados no E05.
 O workspace sem Git impede checkpoints TDD no contêiner; o commit de entrega é
 feito no host após a execução.
 
+## Validação real
+
+Foi usada uma única demanda: corrigir a afirmação desatualizada no README de que
+o E04 aguardava revisão, preservando a ressalva do E03. A terceira execução,
+sem intervenções durante sua execução, abriu o [PR #10](https://github.com/barbosarafael/pandorinha/pull/10)
+para a branch do E08, não para `main`. Os dois checks `test` e o GitGuardian
+passaram; o diff contém apenas a correção solicitada. A publicação do E08 e o
+merge de ambos os PRs permanecem sujeitos à revisão humana.
+
+As duas primeiras tentativas da mesma demanda não concluíram o fluxo. A primeira
+enviou a branch `feat/e08-validacao-readme`, mas `gh pr create` falhou pela
+ausência de remoto na cópia Git. Após correção manual do fluxo, a segunda abriu
+o PR #9, mas a espera falhou porque o `gh` 2.4.0 instalado não suporta
+`pr checks --watch`; o PR #9 foi fechado como duplicado, sem excluir branches.
+Após outra correção manual, a terceira execução concluiu. Essas intervenções
+impedem alegar que toda a validação, desde a primeira tentativa, foi autônoma.
+O fluxo não implementa correção ou repetição automática. Tempo e tokens não
+foram medidos; esta validação não é uma das três comprovações do E10.
+
 ## Testes do fluxo
 
 As jornadas e testes foram derivados da solicitação E08. RED:
 `python3 -m unittest discover -s tests -p test_e08_flow.py -v` falhou porque
-`scripts/run_e08.py` não existia. GREEN: o mesmo comando passou com 3 testes,
-cobrindo validação de nomes, sincronização de adições/alterações/exclusões e
-recusa de links e metadados Git. Eles não simulam Docker, GitHub ou o provedor;
-a execução real é evidência separada. Não há ferramenta de cobertura configurada.
+`scripts/run_e08.py` não existia. GREEN: o mesmo comando passou inicialmente
+com 3 testes. Para as duas correções, novos testes falharam respectivamente
+pela ausência do remoto e pela ausência de espera compatível, passando após as
+alterações. A versão final tem 5 testes para nomes, sincronização,
+recusa de links e metadados Git, configuração do remoto e espera de checks.
+A suíte completa passou com 14 testes. Os testes unitários não simulam Docker,
+GitHub ou o provedor; a execução real é evidência separada. `python3 -m
+coverage --version` falhou porque o módulo não está instalado; cobertura não
+foi medida.
