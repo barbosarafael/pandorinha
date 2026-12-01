@@ -7,6 +7,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +73,23 @@ def run_staging_git(*args, cwd):
                    cwd=cwd, env=env, check=True)
 
 
+def wait_checks(branch, attempts=60):
+    for attempt in range(attempts):
+        result = subprocess.run(
+            ["gh", "pr", "checks", branch, "--repo", REPO],
+            text=True, capture_output=True,
+        )
+        print(result.stdout, end="", flush=True)
+        if result.returncode == 0 and result.stdout.strip():
+            return
+        output = (result.stdout + result.stderr).lower()
+        if "pending" not in output and "no checks reported" not in output:
+            raise RuntimeError(f"Falha ao verificar CI: {output}")
+        if attempt + 1 < attempts:
+            time.sleep(5)
+    raise TimeoutError("CI não concluiu em cinco minutos")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="main", help="branch local e remota de base")
@@ -131,7 +149,7 @@ def main():
         # Executa o publicador confiável da cópia original, nunca o arquivo produzido.
         run("sh", str(ROOT / "scripts" / "publish_e07.sh"), args.branch, args.base,
             args.title, body, cwd=repo)
-        run("gh", "pr", "checks", args.branch, "--repo", REPO, "--watch", "--fail-fast", cwd=repo)
+        wait_checks(args.branch)
 
 
 if __name__ == "__main__":
