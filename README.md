@@ -67,10 +67,11 @@ não recebe acesso ao shell. As permissões de ferramentas não são uma sandbox
 protegem contra código hostil executado fora desse mecanismo.
 
 Para executar, converse e defina uma demanda, selecione a mensagem que marca
-seu início e escolha **Preparar execução**. A conversa desde esse ponto e o
-eventual texto ainda não enviado formam um rascunho editável. Confira e ajuste
-o texto; se houver ambiguidade, esclareça-a na conversa antes de clicar em
-**Aprovar e executar**. Selecione novamente o início para cada demanda.
+seu início e escolha **Preparar execução**. O assistente consolida a conversa
+desde esse ponto e o eventual texto ainda não enviado; se encontrar ambiguidades,
+apresenta perguntas para esclarecimento. Confira e ajuste o rascunho editável
+antes de clicar em **Aprovar e executar**. Selecione novamente o início para
+cada demanda.
 A única aprovação inicia o E08 no backend; a demanda será publicada no PR, sem
 incluir segredos ou dados privados. O Chat apresenta etapas reais, resultado,
 link quando disponível e CI. Apenas uma demanda é permitida por vez, com até
