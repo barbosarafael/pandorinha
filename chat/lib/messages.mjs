@@ -1,3 +1,4 @@
+/** @type {Array<{action: string, resource: string, effect: "allow" | "deny" | "ask"}>} */
 export const chatPermissions = [
   { action: "*", resource: "*", effect: "deny" },
   ...["read", "glob", "grep"].map((action) => ({ action, resource: "*", effect: "allow" })),
