@@ -1,13 +1,12 @@
 # Pandorinha — roadmap
 
 O Pandorinha pretende ser um assistente pessoal com agentes autônomos, priorizando
-recursos existentes do ECC e do OpenCode. Este roadmap detalha somente a
-fundação; o M02 recebe as pendências indicadas abaixo, sem escopo adicional definido.
+recursos existentes do ECC e do OpenCode.
 
 | Marco | Objetivo | Estado |
 | --- | --- | --- |
-| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerramento proposto com ressalvas do E03; E04 em PR, pendente de revisão e merge |
-| M02 | Tratar pendências transferidas do E03; demais objetivos a definir. | Não iniciado |
+| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerrado com ressalvas do E03; E04 mergeado no PR #4 |
+| M02 | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Em andamento; E05 validado funcionalmente, PR em revisão |
 | M03 | A definir. | Não iniciado |
 | M04 | A definir. | Não iniciado |
 | M05 | A definir. | Não iniciado |
@@ -135,8 +134,7 @@ achado real e as métricas completas também permanecem não demonstradas.
 
 **Entrega:** orientações objetivas de uso e manutenção, baseadas no E03.
 
-**Estado:** documentação do encerramento do M01 proposta neste PR; publicação
-e aceite do E04 dependem de revisão e merge humanos. O encerramento não elimina
+**Estado:** documentação do encerramento do M01 publicada no PR #4. O encerramento não elimina
 as pendências do E03 transferidas ao M02.
 
 - [x] Documentar pré-requisitos, componentes, origem e uso mínimo.
@@ -162,9 +160,43 @@ guias gerais do ECC; PR revisado e mergeado por humano.
 - Se isolamento, licença, dependências ou compatibilidade não puderem ser
   demonstrados, interromper o épico afetado e solicitar decisão humana.
 
-## M02 — Pendências transferidas do E03
+## M02 — Entrega autônoma
 
-**Estado: não iniciado.** O escopo restante será definido posteriormente.
+**Objetivo:** entregar um PR funcional, com CI aprovado e zero intervenções
+humanas intermediárias. A revisão e o merge permanecem exclusivamente humanos.
+Priorizar ECC/OpenCode nativos, isolamento simples efetivamente seguro, KISS e
+YAGNI; até duas rodadas de correção e meta de cinco minutos, sem sacrificar
+segurança. Não repetir validações do M01.
+
+### E05 — Ambiente operacional
+
+**Estado: validado funcionalmente**, com limites documentados; PR #5 em
+rascunho, sem merge. Veja [E05](docs/m02-e05-ambiente.md).
+
+- [x] T01: Configurar um ambiente Docker simples para OpenCode e ECC.
+- [x] T02: Permitir e comprovar desenvolvimento, testes e Git local sem
+      aprovações intermediárias no ambiente isolado.
+- [x] T03: Comprovar acesso ao provedor de IA sem expor credenciais
+      desnecessárias ou recursos do host.
+
+### E06 — Desenvolvimento autônomo
+
+**Estado: não iniciado.**
+
+- [ ] T01: Selecionar uma demanda real e útil.
+- [ ] T02: Executar a demanda com os agentes e skills existentes.
+- [ ] T03: Entregar código implementado, testado e revisado sem intervenção
+      humana intermediária.
+
+### E07 — Publicação autônoma
+
+**Estado: não iniciado.**
+
+- [ ] T01: Resolver acesso ao GitHub e garantir merge humano.
+- [ ] T02: Configurar CI mínimo.
+- [ ] T03: Executar uma demanda completa até o PR com CI aprovado.
+
+### Pendências transferidas do E03
 
 - Autonomia de desenvolvimento e testes em ambiente controlado, incluindo
   correção de achado real e teste posterior.
