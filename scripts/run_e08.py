@@ -153,13 +153,13 @@ def main():
         parser.error("branch inválida")
     if args.branch == args.base:
         parser.error("branch e base devem ser diferentes")
-    demand = args.demand.read_text(encoding="utf-8").strip()
+    demand = args.demand.read_text(encoding="utf-8")
     result_path = args.result.resolve()
     if result_path.is_relative_to(ROOT):
         parser.error("resultado deve ficar fora do repositório")
     if result_path == args.demand.resolve():
         parser.error("resultado e demanda devem ser arquivos diferentes")
-    if not demand:
+    if not demand.strip():
         parser.error("demanda vazia")
     failures = []
     result = {"status": "falha", "etapa": "preparação", "motivo": "execução interrompida",

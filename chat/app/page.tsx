@@ -13,6 +13,8 @@ export default function Chat() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<string | null>(null);
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [demandStart, setDemandStart] = useState<number | null>(null);
   const [execution, setExecution] = useState<Execution | null>(null);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -46,6 +48,7 @@ export default function Chat() {
       if (!response.ok) throw new Error(await response.text());
       setExecution(await response.json());
       setDraft(null);
+      setDemandStart(null);
     } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível iniciar."); }
     finally { setBusy(false); }
   }
@@ -54,7 +57,7 @@ export default function Chat() {
     e.preventDefault();
     const value = text.trim();
     if (!value || busy || !ready) return;
-    setText(""); setError(""); setBusy(true);
+    setText(""); setError(""); setBusy(true); setDraft(null); setQuestions([]);
     setMessages((m) => [...m, { role: "user", text: value }, { role: "assistant", text: "" }]);
     try {
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: value }) });
@@ -76,6 +79,18 @@ export default function Chat() {
     } catch (e) { setError(e instanceof Error ? e.message : "Erro ao enviar mensagem."); }
     finally { setBusy(false); }
   }
+  async function prepare() {
+    if (demandStart === null) { setError("Selecione onde começa a demanda atual; em caso de dúvida, esclareça na conversa."); return; }
+    setBusy(true); setError(""); setDraft(null); setQuestions([]);
+    try {
+      const response = await fetch("/api/demand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, start: demandStart, pending: text }) });
+      if (!response.ok) throw new Error(await response.text());
+      const result = await response.json();
+      if (result.perguntas.length) setQuestions(result.perguntas);
+      else setDraft(result.demanda);
+    } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível preparar a demanda."); }
+    finally { setBusy(false); }
+  }
   return <main className="flex h-dvh flex-col">
     <header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/10 px-5 sm:px-8">
       <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-500/20 text-indigo-300"><Sparkles size={19}/></span>
@@ -94,8 +109,13 @@ export default function Chat() {
             {execution.result.pr && <a className="text-indigo-300 underline" href={execution.result.pr} target="_blank" rel="noreferrer">Abrir PR</a>}
             <p>O merge depende de revisão humana.</p></>}
         </div>}
+        {questions.length > 0 && <div role="status" className="rounded-xl border border-white/10 p-4 text-sm">
+          <p>Esclareça na conversa antes de preparar novamente:</p>
+          <ul>{questions.map((question, i) => <li key={i}>{question}</li>)}</ul>
+        </div>}
         {draft !== null && <div className="rounded-xl border border-white/10 p-4 text-sm">
           <label htmlFor="demand" className="block font-semibold">Confira a demanda antes de aprovar</label>
+          <p>Revise e ajuste o texto; se houver dúvidas ou demandas misturadas, esclareça na conversa antes de aprovar.</p>
           <p>Esta única aprovação inicia Docker, alterações e publicação de PR. O merge permanece humano.</p>
           <p>A demanda será publicada no PR: não inclua credenciais nem dados privados.</p>
           <textarea id="demand" value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} maxLength={20000} className="my-3 w-full rounded bg-black/30 p-2" />
@@ -107,8 +127,15 @@ export default function Chat() {
         <div ref={end}/>
       </div>
     </section>
-    <div className="px-4 pb-5"><div className="mx-auto max-w-3xl"><button className="mb-2 text-sm text-indigo-300" disabled={!ready || busy || !!execution?.running} onClick={() => setDraft(text.trim())}>Preparar execução</button></div><form onSubmit={send} className="mx-auto flex max-w-3xl items-end gap-3 rounded-2xl border border-white/10 bg-[#191c22] p-3 shadow-xl">
-      <textarea aria-label="Mensagem" placeholder="Escreva sua mensagem..." value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} rows={2} className="max-h-40 min-h-12 flex-1 bg-transparent p-2 text-sm outline-none placeholder:text-zinc-500"/>
+    <div className="px-4 pb-5"><div className="mx-auto max-w-3xl">
+      <label htmlFor="demand-start" className="mr-2 text-sm text-zinc-400">Início da demanda atual:</label>
+      <select id="demand-start" value={demandStart ?? ""} disabled={busy} onChange={(e) => { setDraft(null); setQuestions([]); setDemandStart(e.target.value === "" ? null : Number(e.target.value)); }} className="mb-2 max-w-full rounded bg-[#191c22] p-1 text-sm">
+        <option value="">Selecione uma mensagem</option>
+        {messages.map((message, i) => message.role === "user" && <option key={i} value={i}>{message.text.slice(0, 100)}</option>)}
+      </select>
+      <button className="mb-2 ml-3 text-sm text-indigo-300" disabled={!ready || busy || !!execution?.running} onClick={prepare}>Preparar execução</button>
+    </div><form onSubmit={send} className="mx-auto flex max-w-3xl items-end gap-3 rounded-2xl border border-white/10 bg-[#191c22] p-3 shadow-xl">
+      <textarea aria-label="Mensagem" placeholder="Escreva sua mensagem..." value={text} disabled={busy} onChange={(e) => { setDraft(null); setQuestions([]); setText(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} rows={2} className="max-h-40 min-h-12 flex-1 bg-transparent p-2 text-sm outline-none placeholder:text-zinc-500"/>
       <Button aria-label="Enviar mensagem" disabled={!ready || busy || !text.trim()} className="h-10 w-10 rounded-xl"><ArrowUp size={19}/></Button>
     </form><p className="mt-3 text-center text-xs text-zinc-600">Enter para enviar · Shift + Enter para nova linha</p></div>
   </main>;
