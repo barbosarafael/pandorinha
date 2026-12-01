@@ -46,7 +46,7 @@ A origem, as adaptações e os hashes do subconjunto ECC estão em
 
 ## Uso e manutenção
 
-### Chat local (E11)
+### Assistente pessoal local
 
 Com Node.js 22, OpenCode `2.4.3` e provedor configurado, na raiz do projeto:
 
@@ -58,8 +58,14 @@ Acesse http://127.0.0.1:3000. O Next.js descobre o serviço local do OpenCode
 e mantém sua autenticação no servidor. A sessão é preservada em cookie HTTP-only
 e o histórico permanece no OpenCode. A aplicação é somente para uso local e não
 possui autenticação própria: não exponha a porta à rede ou a um proxy público.
-O OpenCode opera com as permissões configuradas para o usuário; pedidos de
-aprovação devem ser atendidos no cliente OpenCode. E12 e E13 não foram iniciados.
+O Pandorinha conversa, esclarece dúvidas e ajuda a planejar; pode consultar os
+agentes `planner`, `architect`, `tdd-guide` e `code-reviewer` e carregar as
+skills locais do ECC. O Chat mostra os subagentes acionados. A sessão aplica
+restrições também herdadas pelos subagentes: edição, shell e outras ferramentas
+não autorizadas são negadas. As skills podem sugerir operações, mas estas não
+são executadas no E12. Pedidos de execução devem ficar para o E13, ainda não
+iniciado. As permissões de ferramentas não são uma sandbox para plugins nem
+protegem contra código hostil executado fora desse mecanismo.
 
 O fluxo experimental para receber uma demanda e publicar um PR está descrito
 em [M03 E08](docs/m03-e08-fluxo.md). O merge continua humano.

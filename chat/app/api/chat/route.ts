@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { client, localRequest } from "../../../lib/opencode";
-import { visibleMessages } from "../../../lib/messages.mjs";
+import { visibleMessages, chatPermissions, identity, trackDelegations } from "../../../lib/messages.mjs";
 import path from "node:path";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const jar = await cookies();
     let id = jar.get(cookie)?.value;
     if (!id) {
-      const session = await api.session.create({ location: { directory: path.resolve(process.cwd(), "..") }, title: "Pandorinha Chat" });
+      const session = await api.session.create({ location: { directory: path.resolve(process.cwd(), "..") }, title: "Pandorinha Chat", permissions: chatPermissions });
       id = session.id;
       jar.set(cookie, id, { httpOnly: true, sameSite: "strict", path: "/", maxAge: 60 * 60 * 24 * 365 });
     }
@@ -38,8 +38,11 @@ export async function POST(request: Request) {
     return new Response("Mensagem inválida.", { status: 400 });
   try {
     const api = await client();
+    // Apply the same restrictions to existing E11 sessions before every prompt.
+    await api.session.update({ sessionID: id, permissions: chatPermissions });
+    await api.experimental.session.instructions.entry.put({ sessionID: id, key: "pandorinha", value: identity });
     const abort = new AbortController();
-    const events = api.event.subscribe({ types: ["session.text.delta", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"], signal: abort.signal });
+    const events = api.event.subscribe({ types: ["session.text.delta", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.tool.input.started", "session.tool.called", "experimental.job.updated"], signal: abort.signal });
     const iterator = events[Symbol.asyncIterator]();
     // Subscriptions are live-only: wait until the server confirms the subscription.
     const first = await iterator.next();
@@ -55,13 +58,21 @@ export async function POST(request: Request) {
           controller.close();
           abort.abort();
         };
+        const track = trackDelegations(id);
+        const toolNames = new Map<string, string>();
         api.session.prompt({ sessionID: id, text: input.text }).catch(() => finish("Não foi possível enviar a mensagem."));
         try {
           for await (const event of { [Symbol.asyncIterator]: () => iterator }) {
-            if (event.type === "server.connected" || event.data.sessionID !== id) continue;
+            if (event.type === "server.connected") continue;
+            const { done } = track(event);
+            if (event.type === "experimental.job.updated") continue;
+            if (event.data.sessionID !== id) continue;
             if (event.type === "session.text.delta") controller.enqueue(encoder.encode(JSON.stringify({ delta: event.data.delta }) + "\n"));
-            else if (event.type === "session.execution.succeeded") { finish(); break; }
-            else { finish("O OpenCode não concluiu a resposta."); break; }
+            else if (event.type === "session.tool.input.started") toolNames.set(event.data.id, event.data.name);
+            else if (event.type === "session.tool.called" && toolNames.get(event.data.id) === "subagent" && typeof event.data.input.agent === "string")
+              controller.enqueue(encoder.encode(JSON.stringify({ agent: event.data.input.agent }) + "\n"));
+            else if (event.type === "session.execution.succeeded" && done) { finish(); break; }
+            else if (event.type === "session.execution.failed" || event.type === "session.execution.interrupted") { finish("O OpenCode não concluiu a resposta."); break; }
           }
           finish("A conexão com o OpenCode foi interrompida.");
         } catch { finish("A conexão com o OpenCode foi interrompida."); }
