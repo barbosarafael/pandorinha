@@ -25,6 +25,7 @@ def references(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", nargs="?", type=Path, default=Path("opencode.json"))
+    parser.add_argument("--quiet", action="store_true", help="suppress the success message")
     args = parser.parse_args()
     try:
         with args.config.open(encoding="utf-8") as stream:
@@ -41,7 +42,8 @@ def main():
         print(f"FILE_NOT_FOUND: {name!r}", file=sys.stderr)
     if missing:
         return 1
-    print("OK: referências literais verificadas")
+    if not args.quiet:
+        print("OK: referências literais verificadas")
     return 0
 
 
