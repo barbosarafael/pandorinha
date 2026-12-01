@@ -1,17 +1,33 @@
 import importlib.util
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from subprocess import CompletedProcess
 
 
 SPEC = importlib.util.spec_from_file_location(
     "flow", Path(__file__).resolve().parents[1] / "scripts" / "run_e08.py"
 )
 flow = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = flow
 SPEC.loader.exec_module(flow)
 
 
 class FlowTests(unittest.TestCase):
+    @patch("time.sleep")
+    @patch("flow.subprocess.run")
+    def test_wait_checks_supports_installed_gh(self, run, sleep):
+        run.side_effect = [
+            CompletedProcess([], 1, "test\tpending\t0\turl\n", ""),
+            CompletedProcess([], 0, "test\tpass\t5s\turl\n", ""),
+        ]
+        flow.wait_checks("feat/test", attempts=2)
+        self.assertEqual(run.call_count, 2)
+        self.assertNotIn("--watch", run.call_args.args[0])
+        sleep.assert_called_once()
+
     def test_publisher_configures_remote_for_gh_after_isolation(self):
         publisher = (Path(__file__).resolve().parents[1] / "scripts" / "publish_e07.sh").read_text()
         self.assertIn("git remote add origin https://github.com/barbosarafael/pandorinha.git", publisher)
