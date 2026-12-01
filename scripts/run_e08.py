@@ -113,6 +113,43 @@ def run_staging_git(*args, cwd):
                    stderr=subprocess.DEVNULL if quiet else None)
 
 
+def prepare_base(root, base, remote_url):
+    if subprocess.check_output(["git", "status", "--porcelain"], cwd=root).strip():
+        raise RuntimeError("árvore local deve estar limpa")
+    ref = "refs/heads/" + base
+    local = subprocess.check_output(["git", "rev-parse", "--verify", ref], cwd=root).strip()
+    try:
+        subprocess.run(["git", "fetch", "--no-tags", remote_url, ref], cwd=root,
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        remote = subprocess.check_output(["git", "rev-parse", "FETCH_HEAD"], cwd=root).strip()
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError("falha ao buscar a base no repositório remoto") from exc
+    if local != remote:
+        ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", local, remote],
+                                  cwd=root, check=False)
+        if ancestor.returncode != 0:
+            raise RuntimeError("base local está à frente ou divergente da remota")
+        selected = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=root,
+                                  capture_output=True).stdout.strip()
+        if selected != ref.encode():
+            raise RuntimeError("base local atrasada, mas outra branch está selecionada")
+        try:
+            subprocess.run(["git", "merge", "--ff-only", "--no-overwrite-ignore",
+                            remote.decode()], cwd=root, check=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError("fast-forward da base falhou; verifique alterações e colisões locais") from exc
+    try:
+        current = subprocess.check_output(["git", "rev-parse", "--verify", ref], cwd=root).strip()
+        advertised = subprocess.check_output(
+            ["git", "ls-remote", remote_url, ref], cwd=root
+        ).split()
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError("falha ao confirmar a base remota") from exc
+    if not advertised or advertised[0] != current or current != remote:
+        raise RuntimeError("base local não corresponde à base remota")
+
+
 def wait_checks(branch, attempts=60):
     for attempt in range(attempts):
         result = subprocess.run(
@@ -210,15 +247,7 @@ def main():
           fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
       except BlockingIOError as exc:
           raise RuntimeError("Já existe uma demanda em andamento") from exc
-      if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT).strip():
-          raise RuntimeError("árvore local deve estar limpa")
-      local = subprocess.check_output(["git", "rev-parse", args.base], cwd=ROOT).strip()
-      remote = subprocess.check_output(
-          ["git", "ls-remote", "https://github.com/" + REPO + ".git",
-           "refs/heads/" + args.base], cwd=ROOT
-      ).split()
-      if not remote or remote[0] != local:
-          raise RuntimeError("base local não corresponde à base remota")
+      prepare_base(ROOT, args.base, "https://github.com/" + REPO + ".git")
       with tempfile.TemporaryDirectory(prefix="pandorinha-e08-") as tmp:
         repo, workspace = Path(tmp) / "repo", Path(tmp) / "workspace"
         run("git", "clone", "--no-local", "--branch", args.base, str(ROOT), str(repo))
