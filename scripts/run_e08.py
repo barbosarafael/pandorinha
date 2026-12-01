@@ -34,15 +34,40 @@ def valid_branch(name):
     )
 
 
-def files_in(root):
+def files_in(root, target):
+    env = os.environ.copy()
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    git = ["git", "--git-dir", str(target / ".git"), "--work-tree", str(root),
+           "-c", "core.excludesFile=/dev/null"]
+    tracked = {Path(os.fsdecode(name)) for name in subprocess.check_output(
+        [*git, "ls-files", "-z"], cwd=root, env=env
+    ).split(b"\0") if name}
     files = {}
     for directory, dirs, names in os.walk(root, followlinks=False):
         path = Path(directory)
+        entries = [(name, (path / name).relative_to(root)) for name in dirs + names]
+        candidates = [str(relative) + ("/" if name in dirs and not (path / name).is_symlink() else "")
+                      for name, relative in entries]
+        ignored = set()
+        if candidates:
+            result = subprocess.run(
+                [*git, "check-ignore", "--no-index", "-z", "--stdin"],
+                input=b"".join(os.fsencode(candidate) + b"\0" for candidate in candidates),
+                stdout=subprocess.PIPE, cwd=root, env=env,
+            )
+            if result.returncode not in (0, 1):
+                raise RuntimeError("Falha ao verificar exclusões Git")
+            ignored = {Path(os.fsdecode(name)) for name in result.stdout.split(b"\0") if name}
         for name in dirs + names:
             item = path / name
             relative = item.relative_to(root)
             if name == ".git":
                 raise ValueError("Metadados Git não são permitidos no workspace")
+            if (relative in ignored and relative not in tracked
+                    and not any(relative in tracked_path.parents for tracked_path in tracked)):
+                if name in dirs:
+                    dirs.remove(name)
+                continue
             mode = item.lstat().st_mode
             if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
                 raise ValueError(f"Arquivo especial não permitido: {relative}")
@@ -52,7 +77,7 @@ def files_in(root):
 
 
 def sync_workspace(source, target):
-    incoming = files_in(source)
+    incoming = files_in(source, target)
     # A cópia Git é do host e nunca é montada no contêiner.
     existing = {}
     for directory, dirs, names in os.walk(target, followlinks=False):

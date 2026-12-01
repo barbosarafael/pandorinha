@@ -67,11 +67,11 @@ class FlowTests(unittest.TestCase):
             source, target = root / "source", root / "target"
             source.mkdir()
             target.mkdir()
+            subprocess.run(["git", "init", "-q", str(target)], check=True)
             (source / "new").write_text("new")
             (source / "changed").write_text("after")
             (target / "changed").write_text("before")
             (target / "deleted").write_text("old")
-            (target / ".git").mkdir()
             flow.sync_workspace(source, target)
             self.assertEqual((target / "new").read_text(), "new")
             self.assertEqual((target / "changed").read_text(), "after")
@@ -84,6 +84,7 @@ class FlowTests(unittest.TestCase):
             source, target = root / "source", root / "target"
             source.mkdir()
             target.mkdir()
+            subprocess.run(["git", "init", "-q", str(target)], check=True)
             (source / "link").symlink_to("/etc/passwd")
             with self.assertRaises(ValueError):
                 flow.sync_workspace(source, target)
