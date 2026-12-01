@@ -1,0 +1,25 @@
+import re
+import unittest
+from pathlib import Path
+
+
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
+
+
+class CIWorkflowTests(unittest.TestCase):
+    def test_minimal_workflow_configuration(self):
+        self.assertTrue(WORKFLOW.is_file(), "CI workflow is missing")
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertRegex(workflow, r"(?m)^on: \[push, pull_request\]$")
+        self.assertRegex(workflow, r"(?m)^permissions:\n  contents: read$")
+        self.assertRegex(workflow, r"(?m)^    runs-on: ubuntu-latest$")
+        self.assertIn(
+            "uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+            workflow,
+        )
+        self.assertRegex(workflow, r"(?m)^      - run: python -m unittest discover -s tests$")
+        self.assertEqual(len(re.findall(r"(?m)^\s*- uses:", workflow)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

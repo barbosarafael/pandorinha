@@ -181,8 +181,8 @@ no commit `a01cda8` conforme histórico local. Veja [E05](docs/m02-e05-ambiente.
 
 ### E06 — Desenvolvimento autônomo
 
-**Estado: implementado, testado e revisado no Docker**; PR de E06 pendente de
-revisão humana e merge. Evidências e limitações: [E06](docs/m02-e06-desenvolvimento.md).
+**Estado: implementado, testado e revisado no Docker**; PR #6 mergeado.
+Evidências e limitações: [E06](docs/m02-e06-desenvolvimento.md).
 
 - [x] T01: Selecionar uma demanda real e útil.
 - [x] T02: Executar a demanda com os agentes e skills existentes.
@@ -191,10 +191,12 @@ revisão humana e merge. Evidências e limitações: [E06](docs/m02-e06-desenvol
 
 ### E07 — Publicação autônoma
 
-**Estado: não iniciado.**
+**Estado: implementação em revisão; CI remoto e merge humano a confirmar.**
+Veja [E07](docs/m02-e07-publicacao.md).
 
-- [ ] T01: Resolver acesso ao GitHub e garantir merge humano.
-- [ ] T02: Configurar CI mínimo.
+- [ ] T01: Resolver acesso ao GitHub e garantir merge humano. O fluxo não
+      executa merge; a exclusividade humana não é imposta pelo GitHub neste plano.
+- [x] T02: Configurar CI mínimo.
 - [ ] T03: Executar uma demanda completa até o PR com CI aprovado.
 
 ### Pendências transferidas do E03
