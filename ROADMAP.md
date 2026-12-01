@@ -1,0 +1,156 @@
+# Pandorinha — roadmap
+
+O Pandorinha pretende ser um assistente pessoal com agentes autônomos, priorizando
+recursos existentes do ECC e do OpenCode. Este roadmap detalha somente a
+fundação; os marcos posteriores ainda não têm escopo definido.
+
+| Marco | Objetivo | Estado |
+| --- | --- | --- |
+| M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | E01 em revisão |
+| M02 | A definir. | Não iniciado |
+| M03 | A definir. | Não iniciado |
+| M04 | A definir. | Não iniciado |
+| M05 | A definir. | Não iniciado |
+
+## M01 — Fundação
+
+### Decisões técnicas
+
+- **Referência ECC:** repositório `https://github.com/affaan-m/ECC`, versão
+  `2.2.3`, commit `4adeee6732a12d1540f49a4d50a38ce8c97f9a53`.
+  A versão identifica o conteúdo do checkout inspecionado, não garante que
+  esse commit corresponda à tag `v2.2.3` (ele está depois dela).
+  OpenCode `v2.4.3` é a versão do executável observada; a versão efetiva do
+  serviço será verificada no E03.
+- **Distribuição:** no E02, incorporar ao próprio Pandorinha apenas o conjunto
+  necessário de arquivos existentes do ECC, com origem, versão, commit,
+  destinos, hashes de origem e eventuais adaptações identificados. Preservar
+  a licença e os avisos aplicáveis. Assim, o uso cotidiano não dependerá de um checkout vizinho,
+  branch móvel ou download de conteúdo não fixado. Mapear também arquivos
+  auxiliares necessários; não incorporar o ECC inteiro.
+- **Seleção inicial a validar no E02:** prompts dos agentes `planner`,
+  `architect`, `tdd-guide` e `code-reviewer` em
+  `.opencode/prompts/agents/`; skills `tdd-workflow` e `verification-loop`
+  em `skills/`; comandos `/plan`, `/tdd` e `/code-review` em
+  `.opencode/commands/`. O agente primário nativo `build` realiza a
+  implementação. Acrescentar recursos existentes somente com justificativa,
+  revisão e referência à mesma revisão ECC; não criar agentes ou comandos
+  próprios. A seleção é um objetivo, não uma afirmação de compatibilidade.
+- **OpenCode:** configuração de projeto, sem alterações globais como
+  pré-requisito. Adaptar apenas o necessário para o formato V2 e registrar
+  diferenças em relação à origem. Configurações globais, de diretórios
+  ancestrais e políticas podem ser combinadas e precisam ser consideradas na
+  validação; configuração local, por si só, não prova isolamento completo.
+  Revisar permissões de shell dos agentes e comandos antes do uso. Em especial,
+  blocos de shell nos comandos do OpenCode são executados fora do fluxo de
+  permissões das ferramentas; não incorporar blocos não revisados. O comando
+  ECC `/tdd` contém pressupostos de TypeScript que devem ser adaptados.
+- **Orquestração:** o agente primário delega diretamente aos agentes existentes
+  e reúne os resultados. Não criar orquestrador. O `/orchestrate` do ECC não
+  é requisito: seu fluxo aninhado precisa de validação específica na versão
+  efetiva do OpenCode.
+- **Fora do escopo:** plugin ECC, instalação global, novos agentes,
+  orquestradores, interfaces e bancos. Hooks e lembretes não substituem
+  permissões nativas. A disponibilidade de skills, agentes e comandos precisa
+  ser verificada independentemente do plugin.
+- **Atualização:** alterar a referência ECC somente de forma deliberada,
+  revisando a procedência, a licença, as mudanças e adaptações do subconjunto;
+  repetir as verificações do E03 e registrar o novo commit no mesmo PR da
+  atualização. A reversão volta o subconjunto e sua referência versionados a
+  uma revisão anterior, sem descartar alterações alheias.
+
+### E01 — Planejamento técnico
+
+**Entrega:** este roadmap, incluindo decisões, tarefas, critérios e riscos.
+
+- [x] Investigar opções nativas ECC/OpenCode e definir estratégia mínima.
+- [x] Fixar versão e commit ECC de referência e selecionar candidatos.
+- [x] Definir validação de planejamento, implementação, revisão e testes.
+- [x] Registrar os cinco marcos, com M02–M05 ainda a definir.
+- [ ] Revisar esta entrega em PR próprio e obter merge humano.
+
+**Aceite:** as decisões têm origem verificável; E02–E04 possuem entregas e
+critérios verificáveis; nenhum componente de integração é instalado no E01;
+o PR é revisado e mergeado por humano.
+
+### E02 — Integração
+
+**Entrega:** configuração e subconjunto ECC selecionado, versionados no
+Pandorinha, sem depender de configuração global ou checkout ECC vizinho.
+
+- [ ] Conferir os arquivos na referência fixada, suas dependências transitivas,
+      licença, comandos incorporados e compatibilidade com OpenCode V2.
+- [ ] Incorporar somente os recursos aprovados, mantendo procedência e
+      registrando adaptações indispensáveis.
+- [ ] Configurar descoberta local e permissões mínimas, sem instalar plugin ou
+      modificar configuração global; inspecionar efeitos fora do projeto.
+- [ ] Revisar o diff para excluir segredos, bancos e dados operacionais.
+- [ ] Abrir PR próprio após o merge humano de E01.
+
+**Aceite:** recursos selecionados e seus auxiliares estão disponíveis a partir
+de arquivos versionados no projeto; configuração e procedência são auditáveis;
+não há dependência de checkout móvel ou configuração global para disponibilizar
+os recursos; diferenças V2 e limitações são registradas; PR revisado e
+mergeado por humano. A execução funcional completa é verificada no E03.
+
+### E03 — Validação funcional
+
+**Entrega:** evidências reproduzíveis das jornadas e dos limites da integração.
+
+- [ ] Registrar versões efetivas do OpenCode, do serviço e do subconjunto ECC.
+- [ ] Verificar descoberta e origem local de agentes, skills e comandos
+      selecionados, sem confundir recursos globais com os do projeto.
+- [ ] Comparar os recursos incorporados e suas adaptações com a origem fixada,
+      usando os hashes registrados, em uma cópia limpa autorizada.
+- [ ] Executar planejamento com `planner` e `architect` e obter uma proposta
+      verificável; confirmar o comando `/plan`.
+- [ ] Em área descartável autorizada, executar uma pequena tarefa de
+      implementação com o agente primário, usando `/tdd` e a skill
+      `tdd-workflow`: observar teste falhando pelo motivo esperado e depois
+      passando. Não introduzir funcionalidade de produto fictícia.
+- [ ] Executar revisão independente com `code-reviewer` e `/code-review`;
+      verificar execução dos testes e usar `verification-loop` quando aplicável.
+- [ ] Testar uma configuração ou recurso inválido e tornar a falha visível.
+- [ ] Verificar isolamento e reversão em ambiente autorizado, observando
+      alterações relevantes fora do projeto sem expor dados sensíveis.
+- [ ] Registrar comandos, resultados, limitações e testes não executados;
+      abrir PR próprio após o merge humano de E02.
+
+**Aceite:** planejamento, implementação, revisão e testes são exercitados e
+apresentam evidências; comandos, agentes e skills são comprovadamente os
+recursos locais esperados; o caso inválido falha de forma identificável;
+isolamento e reversão são demonstrados ou marcados como não verificados,
+mantendo pendente o aceite correspondente; PR revisado e mergeado por humano.
+
+### E04 — Documentação
+
+**Entrega:** orientações objetivas de uso e manutenção, baseadas no E03.
+
+- [ ] Documentar pré-requisitos, componentes, origem e uso mínimo.
+- [ ] Descrever verificação, atualização, reversão e limites observados,
+      referenciando evidências existentes em vez de duplicá-las.
+- [ ] Abrir PR próprio após o merge humano de E03.
+
+**Aceite:** instruções reproduzem a integração efetivamente validada e
+distinguem pendências de resultados comprovados; documentação não duplica
+guias gerais do ECC; PR revisado e mergeado por humano.
+
+### Dependências e riscos
+
+- E01 → E02 → E03 → E04; cada épico depende do merge humano do PR anterior.
+- O OpenCode V2 aceita recursos legados em diversos casos, mas a compatibilidade
+  do subconjunto escolhido ainda não foi comprovada. E02/E03 devem identificar
+  falhas em vez de presumir equivalência.
+- Atualizações do ECC podem alterar prompts, dependências e comportamento.
+  Fixação, revisão do diff e repetição do E03 reduzem o risco, mas não garantem
+  saídas idênticas de modelos.
+- Provedores, modelos, permissões, custos e disponibilidade do serviço
+  influenciam a validação. Credenciais e dados operacionais ficam fora do Git.
+- Se isolamento, licença, dependências ou compatibilidade não puderem ser
+  demonstrados, interromper o épico afetado e solicitar decisão humana.
+
+Referências: [ECC no commit fixado](https://github.com/affaan-m/ECC/tree/4adeee6732a12d1540f49a4d50a38ce8c97f9a53);
+[configuração OpenCode](https://opencode.ai/docs/config);
+[agentes](https://opencode.ai/docs/agents);
+[skills](https://opencode.ai/docs/skills);
+[comandos](https://opencode.ai/docs/commands).
