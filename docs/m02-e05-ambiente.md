@@ -1,7 +1,8 @@
 # M02 E05 — Ambiente operacional
 
 A imagem em `docker/Dockerfile` estende a imagem oficial OpenCode 2.4.3
-fixada por digest e acrescenta Git e Python. O ECC já está no repositório.
+fixada por digest e acrescenta Git e Python. Também copia Node.js 22 e npm
+da imagem oficial Node Alpine 3.24 fixada por digest. O ECC já está no repositório.
 A configuração em `docker/opencode.json` vale apenas dentro da imagem:
 permite shell para desenvolvimento e subagentes e edição para `tdd-guide`;
 mantém os agentes de planejamento e revisão sem edição. A configuração do host
