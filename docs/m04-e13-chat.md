@@ -38,3 +38,23 @@ ativo; não garante controle de contêineres órfãos após interrupção abrupt
 - **Validação de uma demanda real pelo Chat pendente.** Não há aceite funcional
   do E13 até observar execução, PR e CI de uma demanda solicitada e aprovada
   pelo usuário. Nenhum merge automático é realizado.
+
+### Correção do ambiente de execução
+
+A demanda real de alteração do cabeçalho foi iniciada pelo Chat, mas terminou
+sem PR após duas correções: a imagem não tinha Node.js e npm para testar o Chat.
+Essa tentativa não foi repetida nesta correção.
+
+- Jornadas derivadas da solicitação: disponibilizar Node 22 e npm no mesmo
+  contêiner restrito; executar instalação, testes e build do Chat no CI.
+- TDD: `python3 -m unittest discover -s tests -p 'test_e0[57]*.py' -v`
+  inicialmente falhou por ausência de Node e do CI do Chat; após a alteração,
+  os cinco testes passaram. Eles verificam a configuração, não a execução do CI.
+- `docker build -t pandorinha-e05:local docker` reconstruiu a imagem; com usuário
+  não root, raiz somente leitura e os limites do E08, `node --version` retornou
+  `v22.23.5` e `npm --version` retornou `10.9.9`. A imagem Node de origem e
+  a action do CI estão fixadas por digest e commit, respectivamente.
+- O fluxo autônomo, suas permissões e o volume de credenciais não foram alterados
+  nem revalidados. A verificação de versão não comprova a execução de testes ou
+  build do Chat dentro do contêiner. Os testes estáticos não têm uma métrica de
+  cobertura funcional aplicável; a validação real ponta a ponta continua pendente.
