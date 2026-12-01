@@ -18,6 +18,16 @@ COMMIT_NAME = "Rafael Barbosa"
 COMMIT_EMAIL = "lul.rafaelbarbosa@gmail.com"
 
 
+class HostFailure(RuntimeError):
+    def __init__(self, codigo, message):
+        super().__init__(message)
+        self.codigo = codigo
+
+
+class CITimeout(TimeoutError):
+    codigo = "CI_TIMEOUT"
+
+
 def progress(stage, state="iniciada", round_number=None):
     if os.environ.get("PANDORINHA_CHAT_EVENTS") == "1":
         event = {"etapa": stage, "estado": state}
@@ -118,7 +128,7 @@ def run_staging_git(*args, cwd):
 
 def prepare_base(root, base, remote_url):
     if subprocess.check_output(["git", "status", "--porcelain"], cwd=root).strip():
-        raise RuntimeError("árvore local deve estar limpa")
+        raise HostFailure("LOCAL_CHANGES", "árvore local deve estar limpa")
     ref = "refs/heads/" + base
     local = subprocess.check_output(["git", "rev-parse", "--verify", ref], cwd=root).strip()
     try:
@@ -126,12 +136,14 @@ def prepare_base(root, base, remote_url):
                        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         remote = subprocess.check_output(["git", "rev-parse", "FETCH_HEAD"], cwd=root).strip()
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError("falha ao buscar a base no repositório remoto") from exc
+        raise HostFailure("REMOTE_BASE_FETCH_FAILED", "falha ao buscar a base no repositório remoto") from exc
     if local != remote:
         ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", local, remote],
                                   cwd=root, check=False)
+        if ancestor.returncode == 1:
+            raise HostFailure("BASE_AHEAD_OR_DIVERGED", "base local está à frente ou divergente da remota")
         if ancestor.returncode != 0:
-            raise RuntimeError("base local está à frente ou divergente da remota")
+            raise RuntimeError("falha ao comparar a base local e remota")
         selected = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=root,
                                   capture_output=True).stdout.strip()
         if selected != ref.encode():
@@ -148,9 +160,9 @@ def prepare_base(root, base, remote_url):
             ["git", "ls-remote", remote_url, ref], cwd=root
         ).split()
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError("falha ao confirmar a base remota") from exc
+        raise HostFailure("REMOTE_BASE_CONFIRM_FAILED", "falha ao confirmar a base remota") from exc
     if not advertised or advertised[0] != current or current != remote:
-        raise RuntimeError("base local não corresponde à base remota")
+        raise HostFailure("REMOTE_BASE_CONFIRM_FAILED", "base local não corresponde à base remota")
 
 
 def wait_checks(branch, attempts=60):
@@ -168,7 +180,7 @@ def wait_checks(branch, attempts=60):
             raise RuntimeError(f"Falha ao verificar CI: {output}")
         if attempt + 1 < attempts:
             time.sleep(5)
-    raise TimeoutError("CI não concluiu em cinco minutos")
+    raise CITimeout("CI não concluiu em cinco minutos")
 
 
 def correct_until_ready(execute, initial=None, rounds=0):
@@ -348,6 +360,8 @@ def main():
                 failures.append(failure.copy())
                 result.update(correct_until_ready(execute, failure, result["rodadas_correcao"]))
                 if result["status"] != "sucesso":
+                    if result["etapa"] == "CI" and isinstance(exc, CITimeout):
+                        raise exc
                     raise RuntimeError(result["motivo"])
                 result.update(status="falha", etapa="publicação", motivo="correção não publicada")
                 start("publicação")
@@ -359,6 +373,8 @@ def main():
         finish("falhou")
         result["status"] = "falha"
         result["motivo"] = str(exc) or type(exc).__name__
+        if isinstance(exc, (HostFailure, CITimeout)):
+            result["codigo"] = exc.codigo
         if not failures or failures[-1]["motivo"] != result["motivo"]:
             failures.append({"status": "falha", "etapa": result["etapa"],
                              "motivo": result["motivo"]})
