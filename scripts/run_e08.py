@@ -10,6 +10,7 @@ import stat
 import subprocess
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,65 @@ class HostFailure(RuntimeError):
 
 class CITimeout(TimeoutError):
     codigo = "CI_TIMEOUT"
+
+
+class ReportArchive:
+    """Relatórios privados do host; nunca montados no contêiner."""
+
+    def __init__(self, root, run_id, limit=50):
+        if str(uuid.UUID(run_id)) != run_id:
+            raise ValueError("UUID inválido")
+        root = Path(root)
+        resolved = root.resolve()
+        if any((parent / ".git").exists() or (parent / ".git").is_symlink()
+               for parent in (resolved, *resolved.parents)):
+            raise ValueError("relatórios devem ficar fora de repositórios Git")
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = root.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("diretório de relatórios inseguro")
+        if root.resolve().is_relative_to(ROOT):
+            raise ValueError("relatórios devem ficar fora do repositório")
+        self.directory = root / run_id
+        self.directory.mkdir(mode=0o700)
+        candidates = []
+        for entry in root.iterdir():
+            try:
+                if str(uuid.UUID(entry.name)) != entry.name:
+                    continue
+                metadata = entry.lstat()
+                if entry != self.directory and stat.S_ISDIR(metadata.st_mode) and metadata.st_uid == os.getuid():
+                    candidates.append((metadata.st_mtime_ns, entry))
+            except (ValueError, OSError):
+                continue
+        candidates.sort(key=lambda item: (item[0], item[1].name))
+        for _, old in candidates[:max(0, len(candidates) - limit + 1)]:
+            shutil.rmtree(old)
+
+    def _write(self, name, data):
+        fd = os.open(self.directory / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as target:
+            target.write(data)
+
+    def capture(self, report, number):
+        try:
+            fd = os.open(report, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise ValueError("relatório não é arquivo regular") from exc
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise ValueError("relatório não é arquivo regular")
+        with os.fdopen(fd, "rb") as source:
+            data = source.read(1024 * 1024 + 1)
+        if len(data) > 1024 * 1024:
+            raise ValueError("relatório excede 1 MiB")
+        self._write(f"tentativa-{number}.json", data)
+        return data
+
+    def write_result(self, result):
+        self._write("resultado.json", (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode())
 
 
 def progress(stage, state="iniciada", round_number=None):
@@ -264,6 +324,7 @@ def main():
     lock = None
     active = None
     correction_round = 0
+    archive = None
 
     def start(stage, round_number=None):
         nonlocal active
@@ -288,6 +349,9 @@ def main():
           fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
       except BlockingIOError as exc:
           raise RuntimeError("Já existe uma demanda em andamento") from exc
+      match = re.fullmatch(r"chat/demanda-([0-9a-f-]{36})", args.branch)
+      run_id = match.group(1) if match else str(uuid.uuid4())
+      archive = ReportArchive(Path.home() / ".local/state/pandorinha/e08", run_id)
       prepare_base(ROOT, args.base, "https://github.com/" + REPO + ".git")
       with tempfile.TemporaryDirectory(prefix="pandorinha-e08-") as tmp:
         repo, workspace = Path(tmp) / "repo", Path(tmp) / "workspace"
@@ -317,14 +381,26 @@ def main():
             "--workdir", "/workspace", "pandorinha-e05:local",
             "run", "--standalone", "--model", "openai/gpt-6.1-terra", prompt,
                 )
-                if report.is_symlink():
-                    raise ValueError("relatório não pode ser link simbólico")
-                outcome = validate_container_report(json.loads(report.read_text(encoding="utf-8")))
             except (subprocess.CalledProcessError, OSError, ValueError) as exc:
                 outcome = {"status": "falha", "etapa": "execução",
                            "motivo": f"OpenCode ou relatório inválido: {exc}"}
+            else:
+                outcome = None
             finally:
-                report.unlink(missing_ok=True)
+                try:
+                    saved = archive.capture(report, correction_round)
+                    if outcome is None:
+                        if saved is None:
+                            raise ValueError("relatório ausente")
+                        outcome = validate_container_report(json.loads(saved))
+                except ValueError as exc:
+                    outcome = {"status": "falha", "etapa": "execução",
+                               "motivo": f"Relatório não preservado: {exc}"}
+                finally:
+                    if report.is_dir() and not report.is_symlink():
+                        shutil.rmtree(report)
+                    else:
+                        report.unlink(missing_ok=True)
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
             finish("concluída" if outcome["status"] == "sucesso" else "falhou")
@@ -392,10 +468,21 @@ def main():
                              "motivo": result["motivo"]})
         raise SystemExit(f"Fluxo encerrado: {result['etapa']}: {result['motivo']}") from exc
     finally:
-        if lock is not None:
-            lock.close()
-        result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
-                               encoding="utf-8")
+        archive_error = None
+        try:
+            if archive is not None:
+                archive.write_result(result)
+        except OSError as exc:
+            archive_error = exc
+            result.update(status="falha", codigo="ARCHIVE_FAILED",
+                          motivo="Falha ao preservar o resultado privado")
+        finally:
+            if lock is not None:
+                lock.close()
+            result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                                   encoding="utf-8")
+        if archive_error is not None:
+            raise SystemExit("Falha ao preservar o resultado privado") from archive_error
 
 
 if __name__ == "__main__":

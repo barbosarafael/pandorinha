@@ -34,6 +34,21 @@ O E09 adiciona até duas rodadas de correção para implementação, revisão, t
 ou CI, compartilhadas por toda a execução. O OpenCode informa o resultado em
 JSON; esse relato não é uma comprovação independente de revisão ou testes.
 O host registra o resultado e os motivos em `--result`, fora do repositório.
+O host também preserva os relatórios de cada tentativa existentes em
+`~/.local/state/pandorinha/e08/<uuid>/tentativa-0.json` (inicial),
+`tentativa-1.json` e `tentativa-2.json`, e o resultado do host em
+`resultado.json`. No chat o UUID é o sufixo da branch `chat/demanda-<uuid>`;
+no uso direto é gerado pelo host. Para consultar localmente, liste os diretórios
+por data com `ls -lt ~/.local/state/pandorinha/e08/` e leia os arquivos da
+execução desejada. São dados potencialmente sensíveis: não compartilhe os
+arquivos nem seus motivos. Diretórios e arquivos são privados (0700 e 0600);
+o local não é montado no contêiner nem enviado ao navegador. Não são copiados
+logs brutos. Relatórios não existentes não são inventados, e links, arquivos
+especiais e relatórios maiores que 1 MiB não são arquivados. A retenção é de
+até 50 execuções, removendo as mais antigas ao iniciar uma nova execução;
+não depende do encerramento da demanda. Uma falha de armazenamento impede
+confirmar sucesso. Interrupções abruptas ou erros de I/O ainda podem impedir
+o registro; a retenção não recupera retroativamente arquivos já apagados.
 O relatório do contêiner descreve apenas implementação, revisão e testes
 locais: aceita as etapas `implementação`, `revisão`, `testes` e `execução`.
 Uma pendência de CI remoto não impede o sucesso local; publicação e confirmação
