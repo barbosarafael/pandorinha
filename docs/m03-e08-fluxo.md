@@ -32,11 +32,28 @@ próprio fluxo numa branch de PR, sem pressupor que já tenha sido mergeada.
 
 O E09 adiciona até duas rodadas de correção para implementação, revisão, testes
 ou CI, compartilhadas por toda a execução. O OpenCode informa o resultado em
-JSON; esse relato não é uma comprovação independente de revisão ou testes.
+JSON; esse relato não é uma comprovação independente de revisão. Uma falha
+relatada pelo agente, inclusive na revisão ECC, continua impedindo a publicação.
+Após um relato de sucesso, o host executa sequencialmente no Docker restrito
+`python3 -m unittest discover -s tests`, `npm ci`, `npm test` e `npm run build`
+(os três últimos em `chat/`). O build inclui a verificação TypeScript. Cada
+comando precisa terminar com código zero; a primeira falha interrompe a sequência
+e entra no orçamento de correções. As validações não montam o volume de
+credenciais OpenCode, HOME do host ou socket Docker. `npm ci` requer rede.
+Os demais comandos rodam com rede desativada. As validações usam cópia
+descartável do workspace; alterações em arquivos publicáveis são recusadas.
+A cópia é montada somente para leitura; `node_modules` e `.next` usam áreas
+graváveis separadas e descartáveis.
+A saída não confiável é descartada para impedir falsificação de eventos do chat.
+Cada comando tem limite de 600 segundos; em timeout o host tenta remover o
+contêiner e registra eventuais erros de limpeza.
+Se a remoção falhar, a execução é interrompida e requer inspeção do host.
+O contrato corresponde ao CI atual e precisa ser atualizado se ele mudar.
 O host registra o resultado e os motivos em `--result`, fora do repositório.
 O host também preserva os relatórios de cada tentativa existentes em
 `~/.local/state/pandorinha/e08/<uuid>/tentativa-0.json` (inicial),
-`tentativa-1.json` e `tentativa-2.json`, e o resultado do host em
+`tentativa-1.json` e `tentativa-2.json`, os resultados objetivos em
+`validacoes-<número>.json` para cada tentativa que chegou à validação, e o resultado do host em
 `resultado.json`. No chat o UUID é o sufixo da branch `chat/demanda-<uuid>`;
 no uso direto é gerado pelo host. Para consultar localmente, liste os diretórios
 por data com `ls -lt ~/.local/state/pandorinha/e08/` e leia os arquivos da
@@ -76,7 +93,10 @@ O prompt orienta validações locais sequenciais: testes, TypeScript, build e
 outras verificações aplicáveis devem ocorrer uma por vez, aguardando cada
 execução, inclusive em correções e tarefas delegadas a subagentes ECC. Não se
 deve instruir agentes diferentes a validarem simultaneamente. Essa orientação
-não é imposição técnica. No chat, `experimental.cpus: 1` configura um worker
+não é imposição técnica para as ações do agente; as validações obrigatórias
+do host, por sua vez, são executadas sequencialmente e registram comando,
+diretório, código de saída e duração. Apenas comandos iniciados são registrados;
+um código nulo indica falha ao iniciar o Docker. No chat, `experimental.cpus: 1` configura um worker
 do build do Next.js; esse limite não necessariamente restringe todos os
 processos ou threads.
 
@@ -109,6 +129,30 @@ Naquela validação o fluxo ainda não implementava correção automática. Temp
 foram medidos; esta validação não é uma das três comprovações do E10.
 
 ## Testes do fluxo
+
+### Estabilização: validações determinísticas
+
+As jornadas foram derivadas da demanda de estabilização, sem plano externo:
+não publicar quando o agente declara sucesso mas um comando falha; preservar
+falhas da revisão ECC; registrar evidências privadas; executar o contrato do CI
+sequencialmente sem credenciais. RED: `python3 -m unittest discover -s tests
+-p test_e08_validation.py` falhou pela ausência de `run_validations` e
+`apply_validations`. GREEN: o mesmo comando passou com quatro testes. Uma
+segunda rodada RED identificou ausência de isolamento da cópia, descarte da
+saída e tratamento de timeout; GREEN passou com sete testes. Um RED adicional
+reproduziu falha não detectada na remoção; GREEN passou com oito testes.
+
+Em execução controlada sem modelo, o Docker restrito executou o contrato
+completo: testes Python, `npm ci`, testes Node e build retornaram código 0.
+Um comando sintético retornou 17, foi registrado e impediu o próximo comando.
+Outra execução tentou modificar e restaurar um arquivo entre etapas: a primeira
+gravação foi recusada pelo Docker e a etapa seguinte não foi iniciada. Um timeout
+sintético foi registrado e o contêiner não estava presente após a remoção.
+Os testes simulados também verificam que falhas de revisão e de validação
+impedem publicação e que a cópia de validação não altera o workspace original.
+Cobertura percentual não foi medida: `python3 -m coverage --version` informou
+que o módulo não está instalado. Essas verificações não demonstram segurança
+contra código hostil nem substituem a revisão humana.
 
 As jornadas e testes foram derivados da solicitação E08. RED:
 `python3 -m unittest discover -s tests -p test_e08_flow.py -v` falhou porque

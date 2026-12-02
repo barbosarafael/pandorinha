@@ -2,6 +2,7 @@
 """Executa uma demanda em cópia isolada e publica o resultado no host."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -102,29 +103,60 @@ VALIDATIONS = (
 
 def run_validations(workspace, archive, number):
     """Executa o contrato do CI no Docker, sem montar dados do OpenCode."""
+    with tempfile.TemporaryDirectory(prefix="pandorinha-artifacts-") as tmp:
+        artifacts = Path(tmp)
+        for name in ("node_modules", ".next"):
+            (artifacts / name).mkdir()
+            target = workspace / "chat" / name
+            target.mkdir(parents=True, exist_ok=True)
+            if target.is_symlink():
+                raise ValueError("diretório de artefatos inválido")
+        return _run_validations(workspace, archive, number, artifacts)
+
+
+def _run_validations(workspace, archive, number, artifacts):
     records = []
     try:
         for directory, command in VALIDATIONS:
+            name = "pandorinha-validation-" + uuid.uuid4().hex
             args = [
-                "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+                "docker", "run", "--rm", "--name", name, "--user", f"{os.getuid()}:{os.getgid()}",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                 "--pids-limit", "256", "--memory", "2g", "--read-only",
                 "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
                 "--env", "HOME=/tmp", "--env", "npm_config_cache=/tmp/npm-cache",
-                "--mount", f"type=bind,src={workspace},dst=/workspace",
+                "--env", "PYTHONDONTWRITEBYTECODE=1",
+                "--mount", f"type=bind,src={workspace},dst=/workspace,readonly",
+                "--mount", f"type=bind,src={artifacts / 'node_modules'},dst=/workspace/chat/node_modules",
+                "--mount", f"type=bind,src={artifacts / '.next'},dst=/workspace/chat/.next",
                 "--workdir", directory, "--entrypoint", command[0],
                 "pandorinha-e05:local", *command[1:],
             ]
+            if command != ("npm", "ci"):
+                args[2:2] = ["--network", "none"]
             started = time.monotonic()
             record = {"diretorio": directory, "comando": list(command), "codigo_saida": None}
             try:
-                completed = subprocess.run(args, check=False)
+                completed = subprocess.run(args, check=False, timeout=600,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 record["codigo_saida"] = completed.returncode
+            except subprocess.TimeoutExpired:
+                record["timeout"] = True
+                try:
+                    removed = subprocess.run(["docker", "rm", "-f", name], check=False, timeout=30,
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    if removed.returncode:
+                        record["erro_limpeza"] = f"docker rm retornou {removed.returncode}"
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    record["erro_limpeza"] = str(exc)
             except OSError as exc:
                 record["erro"] = str(exc)
             finally:
                 record["duracao_segundos"] = round(time.monotonic() - started, 3)
                 records.append(record)
+            if "erro_limpeza" in record:
+                raise HostFailure("VALIDATION_CLEANUP_FAILED",
+                                  "Não foi possível remover o contêiner de validação")
             if record["codigo_saida"] != 0:
                 return {"status": "falha", "etapa": "testes",
                         "motivo": f"Validação {command!r} falhou (código {record['codigo_saida']})"}
@@ -133,11 +165,24 @@ def run_validations(workspace, archive, number):
         archive.write_validations(number, records)
 
 
-def apply_validations(outcome, workspace, archive, number):
+def workspace_hashes(workspace, repo):
+    return {str(path): hashlib.sha256(item.read_bytes()).hexdigest()
+            for path, item in files_in(workspace, repo).items()}
+
+
+def apply_validations(outcome, workspace, archive, number, repo=None):
     if outcome["status"] != "sucesso":
         return outcome
-    validation = run_validations(workspace, archive, number)
-    return outcome if validation["status"] == "sucesso" else validation
+    with tempfile.TemporaryDirectory(prefix="pandorinha-validation-") as tmp:
+        snapshot = Path(tmp) / "workspace"
+        shutil.copytree(workspace, snapshot, symlinks=True)
+        validation = run_validations(snapshot, archive, number)
+        if validation["status"] != "sucesso":
+            return validation
+        if repo is not None and workspace_hashes(workspace, repo) != workspace_hashes(snapshot, repo):
+            return {"status": "falha", "etapa": "testes",
+                    "motivo": "Validação alterou arquivos publicáveis"}
+        return outcome
 
 
 def progress(stage, state="iniciada", round_number=None):
@@ -453,7 +498,7 @@ def main():
                         shutil.rmtree(report)
                     else:
                         report.unlink(missing_ok=True)
-            outcome = apply_validations(outcome, workspace, archive, correction_round)
+            outcome = apply_validations(outcome, workspace, archive, correction_round, repo)
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
             finish("concluída" if outcome["status"] == "sucesso" else "falhou")
