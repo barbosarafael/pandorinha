@@ -225,9 +225,23 @@ class ValidationTests(unittest.TestCase):
                     subprocess.CompletedProcess([], 0)]) as run:
                 result = flow.run_validations(root, archive, 0)
             self.assertEqual(result["status"], "falha")
+            self.assertIn("600 segundos", result["motivo"])
+            self.assertIn("600 segundos", flow.container_prompt("demanda", result))
             self.assertEqual(run.call_args.args[0][:3], ["docker", "rm", "-f"])
             records = json.loads((archive.directory / "validacoes-0.json").read_text())
             self.assertTrue(records[0]["timeout"])
+
+    def test_timeout_still_removes_container_when_reader_does_not_stop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = flow.ReportArchive(Path(tmp) / "archive", str(uuid.uuid4()))
+            with patch.object(flow.threading, "Thread") as thread, \
+                 patch.object(flow.subprocess, "run", side_effect=[
+                     subprocess.TimeoutExpired("docker", 600),
+                     subprocess.CompletedProcess([], 0)]) as run:
+                thread.return_value.is_alive.return_value = True
+                result = flow.run_validations(Path(tmp), archive, 0)
+            self.assertEqual(result["status"], "falha")
+            self.assertEqual(run.call_args.args[0][:3], ["docker", "rm", "-f"])
 
     def test_failed_timeout_cleanup_is_recorded(self):
         with tempfile.TemporaryDirectory() as tmp:
