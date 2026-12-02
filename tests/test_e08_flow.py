@@ -179,6 +179,17 @@ class FlowTests(unittest.TestCase):
         self.assertGreater(run.call_args.kwargs["timeout"], 0)
         self.assertLessEqual(run.call_args.kwargs["timeout"], 300)
 
+    @patch("time.sleep")
+    @patch("flow.subprocess.run")
+    def test_pending_exit_eight_is_not_a_query_failure(self, run, sleep):
+        run.side_effect = [
+            CompletedProcess([], 8, "test\tpending\t0\turl\n", ""),
+            CompletedProcess([], 0, "test\tpass\t5s\turl\n", ""),
+        ]
+        flow.wait_checks("feat/test", attempts=2)
+        self.assertEqual(run.call_count, 2)
+        sleep.assert_called_once()
+
     @patch("flow.subprocess.check_output")
     @patch("flow.subprocess.run")
     def test_remote_confirmation_failure_has_host_code(self, run, output):
