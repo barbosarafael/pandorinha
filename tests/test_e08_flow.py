@@ -165,10 +165,41 @@ class FlowTests(unittest.TestCase):
 
     @patch("flow.subprocess.run")
     def test_timeout_ci_has_host_code(self, run):
-        run.return_value = CompletedProcess([], 1, "pending", "")
+        run.return_value = CompletedProcess([], 1, "test\tpending\t0\turl\n", "")
         with self.assertRaises(TimeoutError) as caught:
             flow.wait_checks("feat/test", attempts=1)
         self.assertEqual(caught.exception.codigo, "CI_TIMEOUT")
+
+    @patch("flow.subprocess.run")
+    def test_hung_ci_query_respects_five_minute_deadline(self, run):
+        run.side_effect = subprocess.TimeoutExpired("gh", 300)
+        with self.assertRaises(TimeoutError) as caught:
+            flow.wait_checks("feat/test")
+        self.assertEqual(caught.exception.codigo, "CI_TIMEOUT")
+        self.assertGreater(run.call_args.kwargs["timeout"], 0)
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 300)
+
+    @patch("time.sleep")
+    @patch("flow.subprocess.run")
+    def test_pending_exit_eight_is_not_a_query_failure(self, run, sleep):
+        run.side_effect = [
+            CompletedProcess([], 8, "test\tpending\t0\turl\n", ""),
+            CompletedProcess([], 0, "test\tpass\t5s\turl\n", ""),
+        ]
+        flow.wait_checks("feat/test", attempts=2)
+        self.assertEqual(run.call_count, 2)
+        sleep.assert_called_once()
+
+    @patch("flow.time.monotonic", side_effect=[1000, 1000, 1299, 1300])
+    @patch("flow.time.sleep")
+    @patch("flow.subprocess.run")
+    def test_slow_queries_and_sleep_share_one_deadline(self, run, sleep, clock):
+        run.return_value = CompletedProcess([], 1, "test\tpending\t0\turl\n", "")
+        with self.assertRaises(TimeoutError):
+            flow.wait_checks("feat/test")
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.kwargs["timeout"], 300)
+        sleep.assert_called_once_with(1)
 
     @patch("flow.subprocess.check_output")
     @patch("flow.subprocess.run")

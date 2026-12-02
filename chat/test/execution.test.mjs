@@ -40,6 +40,7 @@ test("motivos reconhecidos são fixos e dados livres ou códigos desconhecidos n
     ["REMOTE_BASE_FETCH_FAILED", "Não foi possível buscar a base remota."],
     ["REMOTE_BASE_CONFIRM_FAILED", "Não foi possível confirmar a base remota."],
     ["CI_TIMEOUT", "O CI não foi concluído dentro do tempo limite."],
+    ["CI_UNCONFIRMED", "O CI não foi confirmado: não foi possível consultar os checks."],
     ["segredo-desconhecido", "A etapa não foi concluída."],
     [undefined, "A etapa não foi concluída."],
     ["toString", "A etapa não foi concluída."],
