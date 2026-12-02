@@ -85,6 +85,35 @@ class FlowTests(unittest.TestCase):
                 if previous:
                     self.assertIn("check falhou", prompt)
 
+    def test_container_prompt_requires_sequential_validation_in_all_rounds(self):
+        for previous in (None, {"status": "falha", "etapa": "testes", "motivo": "falhou"}):
+            with self.subTest(previous=previous):
+                prompt = flow.container_prompt("Demanda", previous)
+                for clause in (
+                    "Execute validações sequenciais: testes, TypeScript, build e demais verificações "
+                    "aplicáveis, uma por vez; aguarde o término de cada execução antes da próxima.",
+                    "Isso vale também para rodadas de correção e tarefas delegadas a subagentes ECC: "
+                    "não instrua agentes diferentes a executar validações simultaneamente.",
+                ):
+                    self.assertIn(clause, prompt)
+
+    def test_container_prompt_explains_docker_and_host_validation_in_all_rounds(self):
+        for demand in ("Confirme o CI remoto.", "Exige validação obrigatória adicional no host."):
+            for previous in (None, {"status": "falha", "etapa": "testes", "motivo": "falhou"}):
+                with self.subTest(demand=demand, previous=previous):
+                    prompt = flow.container_prompt(demand, previous)
+                    for clause in (
+                        "Você já está executando dentro do Docker restrito do Pandorinha.",
+                        "Validações realizadas neste ambiente satisfazem requisitos de execução "
+                        "no Docker quando correspondem ao cenário solicitado.",
+                        "Não inicie contêineres aninhados nem exija acesso ao daemon ou socket Docker.",
+                        "Identifique separadamente validações adicionais que dependam do host; "
+                        "com exceção da confirmação do CI remoto, não declare sucesso se um "
+                        "requisito obrigatório permanecer pendente, não executado, malsucedido "
+                        "ou sem evidência equivalente.",
+                    ):
+                        self.assertIn(clause, prompt)
+
     def test_container_report_accepts_only_local_stages_without_changing_status(self):
         for status in ("sucesso", "falha"):
             for stage in ("implementação", "revisão", "testes", "execução"):

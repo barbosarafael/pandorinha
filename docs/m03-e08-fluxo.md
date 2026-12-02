@@ -57,6 +57,23 @@ substitui revisão humana. O modelo e a imagem seguem os nomes usados no E05.
 O workspace sem Git impede checkpoints TDD no contêiner; o commit de entrega é
 feito no host após a execução.
 
+O prompt orienta validações locais sequenciais: testes, TypeScript, build e
+outras verificações aplicáveis devem ocorrer uma por vez, aguardando cada
+execução, inclusive em correções e tarefas delegadas a subagentes ECC. Não se
+deve instruir agentes diferentes a validarem simultaneamente. Essa orientação
+não é imposição técnica. No chat, `experimental.cpus: 1` configura um worker
+do build do Next.js; esse limite não necessariamente restringe todos os
+processos ou threads.
+
+O agente já executa no Docker restrito do Pandorinha. Uma validação nesse
+ambiente atende ao requisito de execução no Docker quando corresponde ao
+cenário solicitado, sem iniciar contêiner aninhado ou exigir o daemon ou socket.
+Validações adicionais dependentes do host são identificadas separadamente.
+Com exceção da confirmação do CI remoto, requisitos obrigatórios realmente
+pendentes, sem evidência equivalente ou malsucedidos impedem declarar sucesso.
+A confirmação do CI remoto continua sendo responsabilidade do host, conforme o
+contrato acima.
+
 ## Validação real
 
 Foi usada uma única demanda: corrigir a afirmação desatualizada no README de que

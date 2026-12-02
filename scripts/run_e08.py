@@ -201,6 +201,18 @@ def container_prompt(demand, previous=None):
         "o CI remoto é responsabilidade do host, portanto não consulte nem espere checks "
         "remotos. A pendência do CI remoto não impede o sucesso local, mesmo quando "
         "solicitado pela demanda. Execute os testes locais aplicáveis ao CI. "
+        "Execute validações sequenciais: testes, TypeScript, build e demais verificações "
+        "aplicáveis, uma por vez; aguarde o término de cada execução antes da próxima. "
+        "Isso vale também para rodadas de correção e tarefas delegadas a subagentes ECC: "
+        "não instrua agentes diferentes a executar validações simultaneamente. "
+        "Você já está executando dentro do Docker restrito do Pandorinha. "
+        "Validações realizadas neste ambiente satisfazem requisitos de execução "
+        "no Docker quando correspondem ao cenário solicitado. "
+        "Não inicie contêineres aninhados nem exija acesso ao daemon ou socket Docker. "
+        "Identifique separadamente validações adicionais que dependam do host; "
+        "com exceção da confirmação do CI remoto, não declare sucesso se um "
+        "requisito obrigatório permanecer pendente, não executado, malsucedido "
+        "ou sem evidência equivalente. "
         "Ao finalizar, escreva .pandorinha-resultado.json na raiz com JSON contendo "
         'status: "sucesso" ou "falha", etapa: "implementação", "revisão", "testes" '
         'ou "execução", e motivo não vazio. Só declare sucesso após implementação, '
