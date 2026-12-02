@@ -33,6 +33,15 @@ class CITimeout(TimeoutError):
     codigo = "CI_TIMEOUT"
 
 
+class CIUnconfirmed(HostFailure):
+    def __init__(self):
+        super().__init__("CI_UNCONFIRMED", "CI não confirmado: falha ou resposta inválida na consulta ao GitHub")
+
+
+class CICheckFailed(RuntimeError):
+    pass
+
+
 class ReportArchive:
     """Relatórios privados do host; nunca montados no contêiner."""
 
@@ -442,20 +451,34 @@ def prepare_base(root, base, remote_url):
 
 def wait_checks(branch, attempts=60):
     for attempt in range(attempts):
-        result = subprocess.run(
-            ["gh", "pr", "checks", branch, "--repo", REPO],
-            text=True, capture_output=True,
-        )
+        try:
+            result = subprocess.run(
+                ["gh", "pr", "checks", branch, "--repo", REPO],
+                text=True, capture_output=True,
+            )
+        except OSError as exc:
+            raise CIUnconfirmed() from exc
         if os.environ.get("PANDORINHA_CHAT_EVENTS") != "1":
             print(result.stdout, end="", flush=True)
-        if result.returncode == 0 and result.stdout.strip():
-            return
-        output = (result.stdout + result.stderr).lower()
-        if "pending" not in output and "no checks reported" not in output:
-            raise RuntimeError(f"Falha ao verificar CI: {output}")
+        lines = [line.split("\t") for line in result.stdout.splitlines() if line.strip()]
+        missing = not lines and "no checks reported" in result.stderr.lower()
+        if not missing:
+            if result.stderr.strip() or not lines or any(len(line) < 4 for line in lines):
+                raise CIUnconfirmed()
+            states = [line[1].strip().lower() for line in lines]
+            if any(state not in ("pass", "fail", "pending", "skipping") for state in states):
+                raise CIUnconfirmed()
+            if result.returncode == 1 and "fail" in states:
+                raise CICheckFailed("Check de CI com falha confirmada: " + result.stdout.strip())
+            if result.returncode == 0 and "pass" in states and all(
+                state in ("pass", "skipping") for state in states
+            ):
+                return
+            if result.returncode != 1 or "pending" not in states:
+                raise CIUnconfirmed()
         if attempt + 1 < attempts:
             time.sleep(5)
-    raise CITimeout("CI não concluiu em cinco minutos")
+    raise CITimeout("CI não confirmado: checks pendentes ou ausentes após cinco minutos")
 
 
 def correct_until_ready(execute, initial=None, rounds=0):
@@ -677,14 +700,12 @@ def main():
                 finish("concluída")
                 result.update(status="sucesso", etapa="CI", motivo="checks concluídos")
                 break
-            except (RuntimeError, TimeoutError) as exc:
+            except CICheckFailed as exc:
                 finish("falhou")
                 failure = {"status": "falha", "etapa": "CI", "motivo": str(exc)}
                 failures.append(failure.copy())
                 result.update(correct_until_ready(execute, failure, result["rodadas_correcao"]))
                 if result["status"] != "sucesso":
-                    if result["etapa"] == "CI" and isinstance(exc, CITimeout):
-                        raise exc
                     raise RuntimeError(result["motivo"])
                 result.update(status="falha", etapa="publicação", motivo="correção não publicada")
                 start("publicação")

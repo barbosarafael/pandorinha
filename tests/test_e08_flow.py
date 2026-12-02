@@ -165,7 +165,7 @@ class FlowTests(unittest.TestCase):
 
     @patch("flow.subprocess.run")
     def test_timeout_ci_has_host_code(self, run):
-        run.return_value = CompletedProcess([], 1, "pending", "")
+        run.return_value = CompletedProcess([], 1, "test\tpending\t0\turl\n", "")
         with self.assertRaises(TimeoutError) as caught:
             flow.wait_checks("feat/test", attempts=1)
         self.assertEqual(caught.exception.codigo, "CI_TIMEOUT")
