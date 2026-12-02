@@ -124,14 +124,19 @@ def run_validations(workspace, archive, number):
                     pass
                 fd = os.open(name, flags, dir_fd=chat)
                 os.close(fd)
-            fd = os.open("next-env.d.ts", os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW |
-                         os.O_NONBLOCK, 0o600, dir_fd=chat)
+            file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            try:
+                fd = os.open("next-env.d.ts", file_flags | os.O_CREAT | os.O_EXCL,
+                             0o600, dir_fd=chat)
+                stack.callback(os.unlink, "next-env.d.ts", dir_fd=chat)
+            except FileExistsError:
+                fd = os.open("next-env.d.ts", file_flags, dir_fd=chat)
             with os.fdopen(fd, "rb") as source:
                 if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
                     raise ValueError("artefato não é arquivo regular")
                 with (artifacts / "next-env.d.ts").open("wb") as target:
                     shutil.copyfileobj(source, target)
-        return _run_validations(workspace, archive, number, artifacts)
+            return _run_validations(workspace, archive, number, artifacts)
 
 
 def _run_validations(workspace, archive, number, artifacts):
