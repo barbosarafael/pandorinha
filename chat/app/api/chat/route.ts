@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { client, localRequest } from "../../../lib/opencode";
 import { visibleMessages, chatPermissions, identity, trackDelegations } from "../../../lib/messages.mjs";
 import path from "node:path";
+import { resolveChat } from "../../../lib/recovery.mjs";
 
 export const dynamic = "force-dynamic";
 const cookie = "pandorinha_session";
@@ -11,10 +12,10 @@ export async function GET(request: Request) {
   try {
     const api = await client();
     const jar = await cookies();
-    let id = jar.get(cookie)?.value;
-    if (!id) {
-      const session = await api.session.create({ location: { directory: path.resolve(process.cwd(), "..") }, title: "Pandorinha Chat", permissions: chatPermissions });
-      id = session.id;
+    const result = await resolveChat(api, path.resolve(process.cwd(), ".."), jar.get(cookie)?.value);
+    if (result.choices) return Response.json({ choices: result.choices });
+    const id = result.id;
+    if (!jar.get(cookie)?.value) {
       jar.set(cookie, id, { httpOnly: true, sameSite: "strict", path: "/", maxAge: 60 * 60 * 24 * 365 });
     }
     const all = [];
@@ -27,6 +28,22 @@ export async function GET(request: Request) {
     return Response.json(visibleMessages(all));
   } catch {
     return new Response("Não foi possível carregar a conversa no OpenCode.", { status: 502 });
+  }
+}
+
+export async function PUT(request: Request) {
+  if (!localRequest(request) || !request.headers.get("origin")) return new Response("Forbidden", { status: 403 });
+  const input = await request.json().catch(() => null);
+  if (typeof input?.id !== "string" || !input.id) return new Response("Conversa inválida.", { status: 400 });
+  try {
+    const jar = await cookies();
+    if (jar.get(cookie)?.value) return new Response("Conversa já selecionada.", { status: 409 });
+    const api = await client();
+    const result = await resolveChat(api, path.resolve(process.cwd(), ".."), undefined, input.id);
+    jar.set(cookie, result.id, { httpOnly: true, sameSite: "strict", path: "/", maxAge: 60 * 60 * 24 * 365 });
+    return Response.json({ ok: true });
+  } catch {
+    return new Response("Não foi possível selecionar a conversa no OpenCode.", { status: 502 });
   }
 }
 
