@@ -6,6 +6,7 @@ import { Button } from "../components/ui/button";
 import { AssistantMarkdown } from "../components/assistant-markdown.mjs";
 import { ExecutionCard } from "../components/execution-card.mjs";
 import { MessageCopy } from "../components/message-copy.mjs";
+import { ConversationExport } from "../components/conversation-export.mjs";
 
 type Message = { role: "user" | "assistant" | "agent"; text: string };
 type Execution = { id?: string; running: boolean; elapsedMs: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
@@ -119,6 +120,7 @@ export default function Chat() {
     <header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/10 px-5 sm:px-8">
       <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-500/20 text-indigo-300"><Sparkles size={19}/></span>
       <div><h1 className="text-sm font-semibold">Pandorinha 🐈</h1><p className="text-xs text-zinc-500">Seu espaço de conversa</p></div>
+      <ConversationExport messages={messages} busy={busy} Button={Button}/>
     </header>
     <section aria-label="Conversa" className="flex-1 overflow-y-auto px-4 py-8">
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
