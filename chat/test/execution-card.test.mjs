@@ -72,6 +72,28 @@ test("preserva ordem, rodadas, falha e resultado sem inventar CI", () => {
   assert.match(html, /aria-live="polite"/);
 });
 
+test("identifica o número do PR na URL preservando o link", () => {
+  for (const pr of [
+    "https://github.com/owner/repo/pull/123",
+    "https://github.com/owner/repo/pull/123/?view=full#top",
+  ]) {
+    const tree = ExecutionCard({ execution: { running: false, elapsedMs: 0, events: [], result: { status: "sucesso", etapa: "execução", motivo: "Concluído.", pr } } });
+    const footer = tree.props.children.at(-1);
+    const link = footer.props.children[1];
+    assert.equal(link.props.href, pr);
+    assert.equal(link.props.target, "_blank");
+    assert.equal(link.props.rel, "noreferrer");
+    assert.match(render({ running: false, elapsedMs: 0, events: [], result: { status: "sucesso", etapa: "execução", motivo: "Concluído.", pr } }), /Abrir PR #123/);
+  }
+});
+
+test("mantém o link genérico quando a URL não contém número de PR", () => {
+  const pr = "https://example.com/pr";
+  const html = render({ running: false, elapsedMs: 0, events: [], result: { status: "falha", etapa: "execução", motivo: "Falhou.", pr } });
+  assert.match(html, /href="https:\/\/example\.com\/pr"/);
+  assert.match(html, /Abrir PR<\/a>/);
+});
+
 test("destaca evento iniciado e CI confirmado apenas pelo resultado", () => {
   const html = render({ running: true, elapsedMs: 0, events: [{ etapa: "correção", estado: "iniciada", rodada: 2 }], result: null });
   assert.match(html, /Etapa atual: correção — rodada 2/);

@@ -16,6 +16,7 @@ export function ExecutionCard({ execution }) {
   const ci = result?.etapa === "CI" && result.status === "sucesso" ? "aprovado" : "não confirmado";
   const startedRounds = new Set(events.filter((event) => event.etapa === "correção" && event.estado === "iniciada").map((event) => event.rodada));
   const corrections = running ? startedRounds.size : (result?.rodadas_correcao ?? "desconhecido");
+  const prNumber = result?.pr?.match(/\/pull\/(\d+)\/?(?:[?#]|$)/)?.[1];
 
   return h("section", { "aria-live": "polite", className: "min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#191c22] text-sm shadow-lg" },
     h("header", { className: "flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-5" },
@@ -46,6 +47,6 @@ export function ExecutionCard({ execution }) {
       h("p", { className: "break-words" }, `Resultado: ${result.status} — ${result.etapa}: ${result.motivo}`)),
     h("footer", { className: "flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 px-4 py-3 text-xs text-zinc-300 sm:px-5" },
       h("span", null, `CI: ${ci}`),
-      result?.pr && h("a", { className: "text-indigo-300 underline underline-offset-2", href: result.pr, target: "_blank", rel: "noreferrer" }, h(GitPullRequest, { size: 14, className: "mr-1 inline", "aria-hidden": true }), "Abrir PR"),
+      result?.pr && h("a", { className: "text-indigo-300 underline underline-offset-2", href: result.pr, target: "_blank", rel: "noreferrer" }, h(GitPullRequest, { size: 14, className: "mr-1 inline", "aria-hidden": true }), prNumber ? `Abrir PR #${prNumber}` : "Abrir PR"),
       result && h("span", null, "O merge depende de revisão humana.")));
 }
