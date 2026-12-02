@@ -1,5 +1,5 @@
 ---
-description: Enforce TDD workflow with 80%+ coverage
+description: Apply TDD to relevant code changes
 agent: build
 subagent: false
 ---
@@ -11,6 +11,10 @@ Implement the following using strict test-driven development: $ARGUMENTS
 Use the existing `tdd-guide` subagent for guidance when appropriate; the
 primary agent remains responsible for implementation. Load the local
 `tdd-workflow` skill before starting.
+Use only for relevant code changes or explicit TDD requests. Preserve existing
+mandatory project gates and the approved scope. Coverage figures below are
+examples, not additional requirements; enforce thresholds actually required by
+the project or approved demand, without installing tools solely for an example.
 
 ## TDD Cycle (MANDATORY)
 
@@ -48,11 +52,10 @@ RED → GREEN → REFACTOR → REPEAT
 - Run tests - verify they still PASS
 
 ### Step 5: Check Coverage
-- Target: 80% minimum
-- 100% for critical business logic
-- Add more tests if needed
+- Verify any coverage threshold required by the project or approved demand
+- Report unavailable measurements and relevant gaps
 
-## Coverage Requirements
+## Illustrative Coverage Targets (not additional requirements)
 
 | Code Type | Minimum |
 |-----------|---------|

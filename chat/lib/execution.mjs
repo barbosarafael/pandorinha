@@ -46,6 +46,7 @@ export function createExecution(options = {}) {
     async start(session, input) {
       if (!session || input?.approved !== true) throw new Error("É necessária a aprovação explícita.");
       if (typeof input.demand !== "string" || !input.demand.trim() || input.demand.length > 20000) throw new Error("Demanda inválida.");
+      if (input.kind !== "implementacao") throw new Error("Escolha implementação; validação operacional não é suportada por este fluxo.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
       const job = current = { session, running: true, events: [], result: null, startedAt: now(), endedAt: null };
       let files;

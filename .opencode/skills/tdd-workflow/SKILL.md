@@ -1,6 +1,6 @@
 ---
 name: tdd-workflow
-description: "Test-driven development workflow: write a failing test first, watch it fail, implement the smallest change to green, then refactor with 80%+ coverage across unit, integration, and E2E tests. Use when writing a new feature, fixing a bug, refactoring, or when told to write failing tests first."
+description: "Test-driven development workflow: write a failing test first, implement the smallest change to green, and refactor. Use for relevant code changes or when explicitly requested."
 argument-hint: <path/to/*.plan.md>
 metadata:
   origin: ECC
@@ -9,6 +9,13 @@ metadata:
 # Test-Driven Development Workflow
 
 This skill ensures all code development follows TDD principles with comprehensive test coverage.
+
+Apply only to relevant code changes or an explicit request, not to operational
+validation without implementation. Respect the approved scope and existing
+mandatory project gates. Coverage figures below are illustrative, not additional
+requirements; enforce thresholds actually required by the project or approved
+demand. Do not install tools solely to satisfy an example. Report unavailable
+measurements without inventing results.
 
 ## When to Activate
 
@@ -43,8 +50,8 @@ Do not treat the plan as permission to skip TDD. The plan supplies intent and ta
 ### 1. Tests BEFORE Code
 ALWAYS write tests first, then implement code to make tests pass.
 
-### 2. Coverage Requirements
-- Minimum 80% coverage (unit + integration + E2E)
+### 2. Coverage
+- Apply any project or demand coverage requirement
 - All edge cases covered
 - Error scenarios tested
 - Boundary conditions verified
@@ -218,12 +225,12 @@ Recommended commit message format:
 ### Step 7: Verify Coverage
 ```bash
 <coverage>
-# Verify 80%+ coverage achieved
+# Verify coverage when applicable and required; otherwise report the limitation
 ```
 
 ### Step 8: Write a TDD Evidence Report
 
-After GREEN and coverage are validated, write a short human-readable evidence report. The report is not a replacement for test code; it is an index that explains what the test code proves and preserves that proof across session restarts or squash merges.
+After GREEN and applicable checks, write a short human-readable evidence report. The report is not a replacement for test code; it is an index that explains what the test code proves and preserves that proof across session restarts or squash merges.
 
 Recommended path:
 
@@ -467,7 +474,7 @@ jest.mock('@/lib/openai', () => ({
 <coverage>
 ```
 
-### Coverage Thresholds
+### Coverage Thresholds (illustrative only)
 ```json
 {
   "jest": {
@@ -572,7 +579,7 @@ commit SHA and restrict workflow permissions.
 
 ## Success Metrics
 
-- 80%+ code coverage achieved
+- Applicable coverage requirements verified or limitations reported
 - All tests passing (green)
 - No skipped or disabled tests
 - Fast test execution (< 30s for unit tests)

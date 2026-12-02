@@ -82,3 +82,13 @@ test("seleção manual é opcional e aprovação explícita continua obrigatóri
   assert.match(page, /approved: true/);
   assert.match(page, /<textarea id="demand"/);
 });
+
+test("a aprovação exige escolha explícita de implementação e avisa sobre validação operacional", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /validaç[ãa]o operacional[^<]*não (?:é|são) suportad/i);
+  assert.match(page, /kind:\s*executionKind/);
+  assert.match(page, /executionKind !== "implementacao"/);
+  assert.match(page, /<textarea id="demand"[^>]*disabled=\{busy\}[^>]*onChange=\{\(e\) => \{ setDraft\(e\.target\.value\); setExecutionKind\(""\);/);
+  assert.match(page, /<select id="execution-kind"[^>]*disabled=\{busy\}/);
+  assert.match(page, /<button[^>]*disabled=\{busy\}[^>]*onClick=\{\(\) => setDraft\(null\)\}>Cancelar/);
+});

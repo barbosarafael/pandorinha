@@ -17,6 +17,7 @@ export default function Chat() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [choices, setChoices] = useState<{ id: string; title: string; updated: number }[]>([]);
   const [draft, setDraft] = useState<string | null>(null);
+  const [executionKind, setExecutionKind] = useState("");
   const [questions, setQuestions] = useState<string[]>([]);
   const [demandStart, setDemandStart] = useState<number | null>(null);
   const [execution, setExecution] = useState<Execution | null>(null);
@@ -64,10 +65,10 @@ export default function Chat() {
   }, [ready]);
 
   async function approve() {
-    if (!draft?.trim() || execution?.running || busy) return;
+    if (!draft?.trim() || execution?.running || busy || executionKind !== "implementacao") return;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/execution", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demand: draft, approved: true }) });
+      const response = await fetch("/api/execution", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demand: draft, approved: true, kind: executionKind }) });
       if (!response.ok) throw new Error(await response.text());
       setExecution(await response.json());
       setDraft(null);
@@ -103,7 +104,7 @@ export default function Chat() {
     finally { setBusy(false); }
   }
   async function prepare() {
-    setBusy(true); setError(""); setDraft(null); setQuestions([]);
+    setBusy(true); setError(""); setDraft(null); setQuestions([]); setExecutionKind("");
     try {
       const response = await fetch("/api/demand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, start: demandStart, pending: text }) });
       if (!response.ok) throw new Error(await response.text());
@@ -133,9 +134,16 @@ export default function Chat() {
           <p>Revise e ajuste o texto; se houver dúvidas ou demandas misturadas, esclareça na conversa antes de aprovar.</p>
           <p>Esta única aprovação inicia Docker, alterações e publicação de PR. O merge permanece humano.</p>
           <p>A demanda será publicada no PR: não inclua credenciais nem dados privados.</p>
-          <textarea id="demand" value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} maxLength={20000} className="my-3 w-full rounded bg-black/30 p-2" />
-          <Button onClick={approve} disabled={busy || !!execution?.running || !draft.trim()}>Aprovar e executar</Button>
-          <button className="ml-4" onClick={() => setDraft(null)}>Cancelar</button>
+          <textarea id="demand" value={draft} disabled={busy} onChange={(e) => { setDraft(e.target.value); setExecutionKind(""); }} rows={5} maxLength={20000} className="my-3 w-full rounded bg-black/30 p-2" />
+          <p>Validação operacional sem implementação não é suportada por este fluxo; não a envie como implementação.</p>
+          <label htmlFor="execution-kind">Tipo da demanda:</label>{" "}
+          <select id="execution-kind" value={executionKind} disabled={busy} onChange={(e) => setExecutionKind(e.target.value)} className="my-3 rounded bg-[#191c22] p-1">
+            <option value="">Selecione</option>
+            <option value="implementacao">Implementação e publicação de PR</option>
+            <option value="validacao">Somente validação operacional (não suportada)</option>
+          </select>{" "}
+          <Button onClick={approve} disabled={busy || !!execution?.running || !draft.trim() || executionKind !== "implementacao"}>Aprovar e executar</Button>
+          <button className="ml-4" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button>
         </div>}
         {busy && <p role="status" className="animate-pulse text-sm text-zinc-400">Processando...</p>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}

@@ -14,6 +14,11 @@ The commands below are examples, not assumptions about this project's stack.
 Use only checks supported by the project, record unavailable or inapplicable
 phases, and redact sensitive output. The `/verify` command is not included in
 this integration; load this skill directly.
+Use this skill for relevant change verification or an explicit request, not to
+add phases to operational validation without implementation. Preserve approved
+scope and mandatory project gates. The example coverage target is not a new
+requirement; apply thresholds required by the project or approved demand only.
+Do not install dependencies solely to satisfy an example.
 
 Run applicable validations sequentially: start only one test, type check, build,
 lint or other validation at a time and wait for it to finish before starting the
@@ -74,7 +79,7 @@ set -o pipefail
 npm run test -- --coverage 2>&1 | tail -50
 
 # Check coverage threshold
-# Target: 80% minimum
+# Example only: 80%; use the threshold actually required, if any
 ```
 
 Report:

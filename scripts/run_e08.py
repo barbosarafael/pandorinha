@@ -471,6 +471,9 @@ def container_prompt(demand, previous=None):
     prompt = (
         "Implemente a demanda abaixo no workspace, solicite revisão independente ao "
         "code-reviewer do ECC para alterações de código e execute os testes locais relevantes. "
+        "Use os demais agentes e skills ECC apenas quando pertinentes à demanda aprovada; "
+        "metas genéricas de cobertura não criam requisitos adicionais nem justificam instalar "
+        "dependências. Preserve todos os requisitos explícitos e gates obrigatórios do projeto. "
         "Não declare sucesso se a revisão independente estiver pendente ou bloqueada. "
         "Não publique, não faça merge e "
         "não inclua credenciais ou dados operacionais. O workspace não tem Git. "

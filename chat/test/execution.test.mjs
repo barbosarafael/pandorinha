@@ -4,6 +4,19 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { createExecution } from "../lib/execution.mjs";
 
+test("validação operacional ou tipo ausente não inicia preparação nem E08", async () => {
+  let calls = 0;
+  const execution = createExecution({
+    prepare: async () => { calls++; throw new Error("não deve preparar"); },
+    spawn: () => { calls++; throw new Error("não deve iniciar"); },
+  });
+  for (const kind of [undefined, "validacao", "outro"]) {
+    await assert.rejects(execution.start("s", { demand: "Verificar operação", approved: true, kind }), /validaç|tipo/i);
+  }
+  assert.equal(calls, 0);
+  assert.equal(execution.get("s"), null);
+});
+
 test("motivos reconhecidos são fixos e dados livres ou códigos desconhecidos não vazam", async () => {
   const cases = [
     ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
@@ -24,7 +37,7 @@ test("motivos reconhecidos são fixos e dados livres ou códigos desconhecidos n
       prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
       readResult: async () => ({ status: "falha", etapa: "preparação", codigo, motivo: "segredo", falhas: ["segredo"] }),
     });
-    await execution.start("s", { demand: "teste", approved: true });
+    await execution.start("s", { demand: "teste", approved: true, kind: "implementacao" });
     child.emit("close", 1);
     await new Promise((resolve) => setImmediate(resolve));
     const result = execution.get("s").result;
@@ -47,7 +60,7 @@ test("a demanda aprovada aciona somente o E08 com argumentos controlados e mostr
     readResult: async () => ({ status: "sucesso", etapa: "CI", motivo: "checks concluídos", pr: "https://github.com/barbosarafael/pandorinha/pull/99" }),
   });
   await assert.rejects(execution.start("sessão", { demand: "teste" }), /aprovação/);
-  await execution.start("sessão", { demand: "  Uma demanda real\n", approved: true });
+  await execution.start("sessão", { demand: "  Uma demanda real\n", approved: true, kind: "implementacao" });
   assert.equal(approvedText, "  Uma demanda real\n");
   assert.equal(invocation[0], "python3");
   assert.equal(invocation[1][0], "/projeto/scripts/run_e08.py");
@@ -56,7 +69,7 @@ test("a demanda aprovada aciona somente o E08 com argumentos controlados e mostr
   assert.match(id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
   assert.equal(execution.get("sessão").id, id);
   assert.ok(!invocation[1].includes("Uma demanda real"));
-  await assert.rejects(execution.start("outra", { demand: "outra", approved: true }), /andamento/);
+  await assert.rejects(execution.start("outra", { demand: "outra", approved: true, kind: "implementacao" }), /andamento/);
   child.stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"iniciada"}\n');
   assert.equal(execution.get("sessão").events.at(-1).etapa, "execução");
   assert.equal(execution.get("outra"), null);
@@ -76,7 +89,7 @@ test("falha de processo é apresentada sem inventar sucesso ou CI", async () => 
     prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
     readResult: async () => { throw new Error("sem resultado"); },
   });
-  await execution.start("sessão", { demand: "Demanda", approved: true });
+  await execution.start("sessão", { demand: "Demanda", approved: true, kind: "implementacao" });
   child.emit("close", 1);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(execution.get("sessão").result.status, "falha");
@@ -92,7 +105,7 @@ test("um processo que falha não pode apresentar resultado de sucesso", async ()
     prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
     readResult: async () => ({ status: "sucesso", etapa: "CI", motivo: "checks concluídos" }),
   });
-  await execution.start("sessão", { demand: "Demanda", approved: true });
+  await execution.start("sessão", { demand: "Demanda", approved: true, kind: "implementacao" });
   child.emit("close", 1);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(execution.get("sessão").result.status, "falha");
@@ -108,7 +121,7 @@ test("guarda eventos estruturados, rodadas e duração sem copiar dados livres",
     prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
     readResult: async () => ({ status: "falha", etapa: "CI", motivo: "texto livre secreto", rodadas_correcao: 1, agente: "aviso de outro fluxo" }),
   });
-  await execution.start("s", { demand: "teste", approved: true });
+  await execution.start("s", { demand: "teste", approved: true, kind: "implementacao" });
   assert.deepEqual(execution.get("s").events, []);
   now = 3500;
   child.stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"iniciada","texto":"segredo"}\n');
