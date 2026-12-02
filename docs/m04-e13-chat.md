@@ -8,6 +8,13 @@ argumentos fixos, demanda em arquivo temporário privado, branch gerada e base
 correções e publicação sem merge. Um bloqueio impede duas execuções E08
 simultâneas do mesmo usuário no mesmo host.
 
+Antes da aprovação, o usuário deve selecionar explicitamente implementação; o
+backend recusa tipo ausente ou validação operacional antes de preparar arquivos
+ou iniciar o E08. Validação operacional sem implementação não é suportada por
+este fluxo. A escolha é uma declaração do usuário, não uma verificação
+semântica: selecionar implementação para uma demanda apenas de validação não
+é detectado automaticamente. Ao editar o rascunho, a escolha é apagada.
+
 O texto da demanda é incluído no corpo público do PR: não coloque nele segredos
 nem dados operacionais. Não exponha o Chat à rede; ele não tem autenticação
 própria. O fluxo requer árvore Git limpa e base local idêntica à remota.
