@@ -13,6 +13,26 @@ spec.loader.exec_module(flow)
 
 
 class RetentionTests(unittest.TestCase):
+    def test_unavailable_session_stops_and_preserves_host_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            demand, result = root / "demand", root / "result"
+            demand.write_text("teste")
+            def fake_run(*args, cwd=None):
+                if args[:2] == ("git", "clone"):
+                    Path(args[-1]).mkdir()
+            argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
+                    "--demand", str(demand), "--result", str(result)]
+            with patch.object(flow.Path, "home", return_value=root), \
+                 patch.object(flow, "prepare_base"), \
+                 patch.object(flow, "run", side_effect=fake_run), \
+                 patch.object(flow, "run_opencode", side_effect=ValueError("sessão indisponível")) as execute, \
+                 patch("sys.argv", argv):
+                with self.assertRaises(SystemExit):
+                    flow.main()
+            self.assertEqual(execute.call_count, 1)
+            self.assertEqual(json.loads(result.read_text())["codigo"], "SESSION_UNAVAILABLE")
+
     def test_main_retains_reports_after_controlled_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -36,8 +56,14 @@ class RetentionTests(unittest.TestCase):
 
             argv = ["run_e08.py", "--branch", f"chat/demanda-{run_id}", "--title", "Teste",
                     "--demand", str(demand), "--result", str(result)]
+            def fake_opencode(workspace, prompt, session):
+                self.assertEqual(session, "ses_test" if attempts else None)
+                fake_run(*flow.opencode_command(workspace, prompt, session))
+                return "ses_test", 0
+
             with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
-                 patch.object(flow, "run", side_effect=fake_run), patch("sys.argv", argv):
+                 patch.object(flow, "run", side_effect=fake_run), \
+                 patch.object(flow, "run_opencode", side_effect=fake_opencode), patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):
                     flow.main()
             archive = root / ".local/state/pandorinha/e08" / run_id
@@ -68,8 +94,14 @@ class RetentionTests(unittest.TestCase):
                     attempts.append(1)
             argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
                     "--demand", str(demand), "--result", str(root / "result")]
+            def fake_opencode(workspace, prompt, session):
+                self.assertEqual(session, "ses_test" if attempts else None)
+                fake_run(*flow.opencode_command(workspace, prompt, session))
+                return "ses_test", 0
+
             with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
-                 patch.object(flow, "run", side_effect=fake_run), patch("sys.argv", argv):
+                 patch.object(flow, "run", side_effect=fake_run), \
+                 patch.object(flow, "run_opencode", side_effect=fake_opencode), patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):
                     flow.main()
             self.assertEqual(len(attempts), 3)

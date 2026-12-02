@@ -42,6 +42,15 @@ automáticas; requisitos obrigatórios e de segurança continuam bloqueantes, e
 parecer inconclusivo não autoriza publicação. Essas instruções orientam os
 agentes, mas o host não garante deterministicamente que o parecer seja emitido
 ou respeitado. O formato JSON e os gates do host não são alterados por isso.
+O E08 identifica a sessão principal pelos eventos JSON do OpenCode e usa seu ID
+explicitamente nas correções, inclusive após falha de CI. Antes de retomar,
+consulta a API nativa no mesmo volume e workspace; sem identificação ou sessão
+disponível, encerra sem criar outra sessão deliberadamente. O volume persistente
+contém o histórico das sessões e requer proteção; os eventos brutos não são
+publicados nem encaminhados ao chat. A consulta e a retomada são operações
+separadas, não uma transação contra exclusão concorrente da sessão.
+Para limitar memória, eventos acima de 1 MiB posteriores à identificação são
+descartados sem verificar seu conteúdo ou ID; eventos menores são verificados.
 Após um relato de sucesso, o host executa sequencialmente no Docker restrito
 `python3 -m unittest discover -s tests`, `npm ci`, `npm test` e `npm run build`
 (os três últimos em `chat/`). O build inclui a verificação TypeScript. Cada
@@ -155,6 +164,27 @@ A confirmação do CI remoto continua sendo responsabilidade do host, conforme o
 contrato acima.
 
 ## Validação real
+
+### R01 — prova de continuidade
+
+Em OpenCode 2.4.3 na imagem `pandorinha-e05:local`, com volume E05 autenticado,
+workspace descartável e as restrições Docker do E08, uma execução com
+`--format json` criou a sessão `ses_dc787cfcaffeT1bIjCGRsAwRsX` e delegou ao
+`planner` ECC uma avaliação de isolamento. A resposta incluiu o código
+`RIO-AZUL-7384` e o marcador `LAGOA-VERDE-5921`. Outra execução, em novo
+contêiner e com `--session` apontando para esse ID, recuperou ambos, identificou
+o `planner` e resumiu sua recomendação sem consultar arquivos ou ferramentas.
+Uma sessão independente (`ses_dc7877fe2ffei9lz9BzyEaPKdK`) respondeu
+“NÃO HÁ CONTEXTO ANTERIOR”. Esse teste demonstra isolamento de histórico no
+cenário exercitado, não uma fronteira de segurança entre processos com acesso ao
+mesmo volume. Não houve PR experimental. Uma execução adicional da função E08
+retomou o mesmo ID em dois contêineres com código de saída zero.
+
+Os testes `tests/test_e08_session.py` foram executados em RED (funções ainda
+ausentes) e GREEN após a implementação. As jornadas incluem identificação,
+retomada explícita e interrupção sem sessão; os testes de retenção, validação e
+CI verificam também a reutilização do mesmo ID nas correções simuladas. Não foi
+medida cobertura; a prova funcional não substitui os gates obrigatórios.
 
 Foi usada uma única demanda: corrigir a afirmação desatualizada no README de que
 o E04 aguardava revisão, preservando a ressalva do E03. A terceira execução,

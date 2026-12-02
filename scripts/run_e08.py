@@ -42,6 +42,10 @@ class CICheckFailed(RuntimeError):
     pass
 
 
+class OpenCodeStartupError(ValueError):
+    pass
+
+
 class ReportArchive:
     """Relatórios privados do host; nunca montados no contêiner."""
 
@@ -399,6 +403,106 @@ def run(*args, cwd=None):
                    stderr=subprocess.DEVNULL if quiet else None)
 
 
+def docker_opencode(workspace):
+    return [
+        "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--pids-limit", "256", "--memory", "2g", "--read-only",
+        "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
+        "--env", "HOME=/tmp", "--env", "XDG_DATA_HOME=/data",
+        "--mount", "type=volume,src=pandorinha-e05-opencode-data,dst=/data,volume-nocopy",
+        "--mount", f"type=bind,src={workspace},dst=/workspace",
+        "--workdir", "/workspace", "pandorinha-e05:local",
+    ]
+
+
+def opencode_command(workspace, prompt, session):
+    command = docker_opencode(workspace) + [
+        "run", "--standalone", "--model", "openai/gpt-6.1-terra", "--format", "json"
+    ]
+    if session:
+        command += ["--session", session]
+    return command + [prompt]
+
+
+def session_id_from_events(stream):
+    session = None
+    invalid = False
+    startup_error = False
+    oversized = False
+    while True:
+        line = stream.readline(1024 * 1024 + 1)
+        if not line:
+            break
+        if oversized:
+            oversized = not line.endswith(b"\n")
+            continue
+        if len(line) > 1024 * 1024:
+            oversized = not line.endswith(b"\n")
+            if not session:
+                invalid = True
+            continue
+        if not line.endswith(b"\n"):
+            invalid = True
+            continue
+        try:
+            event = json.loads(line)
+            if event.get("type") == "error" and not event.get("sessionID"):
+                startup_error = True
+                continue
+            candidate = event["sessionID"]
+            if not isinstance(candidate, str) or not re.fullmatch(r"ses_[A-Za-z0-9]+", candidate):
+                raise ValueError()
+            if session is not None and candidate != session:
+                raise ValueError()
+            session = candidate
+        except (ValueError, KeyError, TypeError, AttributeError):
+            invalid = True
+    if startup_error:
+        raise OpenCodeStartupError("Falha de inicialização do OpenCode")
+    if invalid or oversized or not session:
+        raise ValueError("Não foi possível identificar a sessão OpenCode")
+    return session
+
+
+def verify_session(workspace, session):
+    # A CLI pode criar uma sessão inexistente com --session. Confirme antes.
+    if not re.fullmatch(r"ses_[A-Za-z0-9]+", session):
+        raise ValueError("Sessão OpenCode inválida")
+    command = docker_opencode(workspace) + [
+        "api", "--standalone", "get", f"/api/session/{session}"
+    ]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+    try:
+        data = json.loads(result.stdout)["data"]
+        if result.returncode or data["id"] != session or data["location"]["directory"] != "/workspace":
+            raise ValueError()
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("Sessão OpenCode indisponível") from None
+
+
+def run_opencode(workspace, prompt, session):
+    if session:
+        verify_session(workspace, session)
+    process = subprocess.Popen(opencode_command(workspace, prompt, session),
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    error = None
+    try:
+        found = session_id_from_events(process.stdout)
+    except ValueError as exc:
+        error = exc
+    finally:
+        process.stdout.close()
+        code = process.wait()
+    if error:
+        if isinstance(error, OpenCodeStartupError) or code:
+            raise OpenCodeStartupError(f"Falha de inicialização ou saída inválida do OpenCode (código {code})") from None
+        raise error
+    if session and found != session:
+        raise ValueError("Sessão OpenCode divergente")
+    return found, code
+
+
 def run_staging_git(*args, cwd):
     # Não permitir que .gitattributes da demanda acione filtros do host.
     env = os.environ.copy()
@@ -632,26 +736,29 @@ def main():
         report = workspace / ".pandorinha-resultado.json"
         finish("concluída")
 
+        session_id = None
+
         def execute(previous):
-            nonlocal correction_round
+            nonlocal correction_round, session_id
             if previous:
                 correction_round += 1
             start("correção" if previous else "execução", correction_round if previous else None)
             report.unlink(missing_ok=True)
             prompt = container_prompt(demand, previous)
+            outcome = None
             try:
-                run(
-            "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
-            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--pids-limit", "256", "--memory", "2g", "--read-only",
-            "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
-            "--env", "HOME=/tmp", "--env", "XDG_DATA_HOME=/data",
-            "--mount", "type=volume,src=pandorinha-e05-opencode-data,dst=/data,volume-nocopy",
-            "--mount", f"type=bind,src={workspace},dst=/workspace",
-            "--workdir", "/workspace", "pandorinha-e05:local",
-            "run", "--standalone", "--model", "openai/gpt-6.1-terra", prompt,
-                )
-            except (subprocess.CalledProcessError, OSError, ValueError) as exc:
+                if previous and not session_id:
+                    raise ValueError("Sessão OpenCode indisponível")
+                session_id, exit_code = run_opencode(workspace, prompt, session_id)
+                if exit_code:
+                    raise subprocess.CalledProcessError(exit_code, "OpenCode")
+            except OpenCodeStartupError as exc:
+                outcome = {"status": "falha", "etapa": "execução", "motivo": str(exc)}
+                raise HostFailure("OPENCODE_START_FAILED", str(exc)) from None
+            except ValueError as exc:
+                outcome = {"status": "falha", "etapa": "execução", "motivo": str(exc)}
+                raise HostFailure("SESSION_UNAVAILABLE", str(exc)) from None
+            except (subprocess.CalledProcessError, OSError) as exc:
                 outcome = {"status": "falha", "etapa": "execução",
                            "motivo": f"OpenCode ou relatório inválido: {exc}"}
             else:
