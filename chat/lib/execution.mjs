@@ -41,7 +41,7 @@ export function createExecution(options = {}) {
 
   return {
     get(session) {
-      return current?.session === session ? { running: current.running, events: current.events, result: current.result, elapsedMs: Math.max(0, (current.endedAt ?? now()) - current.startedAt) } : null;
+      return current?.session === session ? { id: current.id, running: current.running, events: current.events, result: current.result, elapsedMs: Math.max(0, (current.endedAt ?? now()) - current.startedAt) } : null;
     },
     async start(session, input) {
       if (!session || input?.approved !== true) throw new Error("É necessária a aprovação explícita.");
@@ -51,7 +51,8 @@ export function createExecution(options = {}) {
       let files;
       try {
         files = await prepareFiles(input.demand);
-        const branch = `chat/demanda-${randomUUID()}`;
+        job.id = randomUUID();
+        const branch = `chat/demanda-${job.id}`;
         const base = process.env.PANDORINHA_EXECUTION_BASE || "main";
         const child = spawn("python3", [path.join(root, "scripts/run_e08.py"), "--base", base, "--branch", branch,
           "--title", "Demanda solicitada pelo Chat", "--demand", files.demand, "--result", files.result],

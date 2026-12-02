@@ -8,7 +8,7 @@ const styles = {
 };
 
 export function ExecutionCard({ execution }) {
-  const { running, elapsedMs, events, result } = execution;
+  const { id, running, elapsedMs, events, result } = execution;
   const last = events.at(-1);
   const current = running && last?.estado === "iniciada" ? last : null;
   const status = running ? "em andamento" : result ? result.status : "encerrada";
@@ -23,6 +23,13 @@ export function ExecutionCard({ execution }) {
     h("div", { className: "grid grid-cols-1 gap-2 px-4 py-4 min-[380px]:grid-cols-2 sm:px-5" },
       h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-zinc-200" }, h(Clock3, { size: 15, className: "mr-2 inline text-zinc-400", "aria-hidden": true }), `Tempo decorrido: ${Math.floor(elapsedMs / 1000)} s`),
       h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-zinc-200" }, `Correções: ${result?.rodadas_correcao ?? "desconhecido"}`)),
+    id && h("div", { className: "break-all px-4 pb-4 text-zinc-200 sm:px-5" },
+      "UUID dos relatórios: ", h("code", null, id), " ",
+      h("button", { type: "button", "aria-label": "Copiar UUID", className: "text-indigo-300 underline",
+        onClick: async () => {
+          try { await navigator.clipboard.writeText(id); }
+          catch { globalThis.alert?.("Não foi possível copiar. Selecione o UUID para copiá-lo manualmente."); }
+        } }, "Copiar UUID")),
     events.length > 0 && h("div", { className: "px-4 pb-4 sm:px-5" },
       h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Etapas"),
       h("ol", { className: "ml-2 border-l border-white/15" }, events.map((event, i) => {

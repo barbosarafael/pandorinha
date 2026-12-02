@@ -6,6 +6,30 @@ import { ExecutionCard } from "../components/execution-card.mjs";
 
 const render = (execution) => renderToStaticMarkup(createElement(ExecutionCard, { execution }));
 
+test("exibe o UUID existente e oferece cópia sem expor relatórios", async () => {
+  const id = "12345678-1234-4123-8123-123456789abc";
+  const execution = { id, running: false, elapsedMs: 0, events: [], result: null };
+  const html = render(execution);
+  assert.match(html, new RegExp(id));
+  assert.match(html, /Copiar UUID/);
+  assert.doesNotMatch(html, /tentativa-0\.json/);
+  const tree = ExecutionCard({ execution });
+  function find(node) {
+    if (!node || typeof node !== "object") return null;
+    if (node.type === "button" && node.props["aria-label"] === "Copiar UUID") return node;
+    return (Array.isArray(node.props?.children) ? node.props.children : [node.props?.children]).map(find).find(Boolean);
+  }
+  const button = find(tree);
+  let copied;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async (text) => { copied = text; } } } });
+  try {
+    await button.props.onClick();
+    assert.equal(copied, id);
+  } finally {
+    delete globalThis.navigator;
+  }
+});
+
 test("mostra apenas etapa atual confirmada pelo último evento", () => {
   const execution = { running: true, elapsedMs: 2300, result: null, events: [] };
   assert.match(render(execution), /Etapa atual: aguardando evento/);

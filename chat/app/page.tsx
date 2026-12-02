@@ -7,7 +7,7 @@ import { AssistantMarkdown } from "../components/assistant-markdown.mjs";
 import { ExecutionCard } from "../components/execution-card.mjs";
 
 type Message = { role: "user" | "assistant" | "agent"; text: string };
-type Execution = { running: boolean; elapsedMs: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
+type Execution = { id?: string; running: boolean; elapsedMs: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");

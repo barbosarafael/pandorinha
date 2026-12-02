@@ -52,6 +52,9 @@ test("a demanda aprovada aciona somente o E08 com argumentos controlados e mostr
   assert.equal(invocation[0], "python3");
   assert.equal(invocation[1][0], "/projeto/scripts/run_e08.py");
   assert.equal(invocation[2].shell, false);
+  const id = invocation[1][invocation[1].indexOf("--branch") + 1].replace(/^chat\/demanda-/, "");
+  assert.match(id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+  assert.equal(execution.get("sessão").id, id);
   assert.ok(!invocation[1].includes("Uma demanda real"));
   await assert.rejects(execution.start("outra", { demand: "outra", approved: true }), /andamento/);
   child.stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"iniciada"}\n');
@@ -61,6 +64,7 @@ test("a demanda aprovada aciona somente o E08 com argumentos controlados e mostr
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(execution.get("sessão").result.pr, "https://github.com/barbosarafael/pandorinha/pull/99");
   assert.equal(execution.get("sessão").running, false);
+  assert.equal(execution.get("sessão").id, id);
 });
 
 test("falha de processo é apresentada sem inventar sucesso ou CI", async () => {
