@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("retention_flow", Path(__file__).resolve().parents[1] / "scripts/run_e08.py")
 flow = importlib.util.module_from_spec(spec)
@@ -12,6 +13,39 @@ spec.loader.exec_module(flow)
 
 
 class RetentionTests(unittest.TestCase):
+    def test_main_retains_reports_after_controlled_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            demand, result = root / "demand", root / "result"
+            demand.write_text("demanda sintética")
+            run_id = str(uuid.uuid4())
+            attempts = []
+
+            def fake_run(*args, cwd=None):
+                if args[:2] == ("git", "clone"):
+                    Path(args[-1]).mkdir()
+                elif args[0] == "docker":
+                    workspace = Path(next(arg.split("src=", 1)[1].split(",dst=", 1)[0]
+                                          for arg in args if arg.startswith("type=bind,src=")))
+                    n = len(attempts)
+                    attempts.append(n)
+                    (workspace / ".pandorinha-resultado.json").write_text(json.dumps(
+                        {"status": "falha", "etapa": "revisão", "motivo": f"falha {n}"}))
+                elif args[0] == "sh":
+                    self.fail("falha não deve publicar")
+
+            argv = ["run_e08.py", "--branch", f"chat/demanda-{run_id}", "--title", "Teste",
+                    "--demand", str(demand), "--result", str(result)]
+            with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
+                 patch.object(flow, "run", side_effect=fake_run), patch("sys.argv", argv):
+                with self.assertRaises(SystemExit):
+                    flow.main()
+            archive = root / ".local/state/pandorinha/e08" / run_id
+            self.assertEqual(attempts, [0, 1, 2])
+            self.assertEqual([json.loads((archive / f"tentativa-{n}.json").read_text())["motivo"]
+                              for n in attempts], ["falha 0", "falha 1", "falha 2"])
+            self.assertEqual(json.loads((archive / "resultado.json").read_text())["rodadas_correcao"], 2)
+
     def test_controlled_failure_preserves_each_report_and_limits_corrections(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -61,3 +95,10 @@ class RetentionTests(unittest.TestCase):
             (root / "archive").symlink_to(root / "target", target_is_directory=True)
             with self.assertRaises((ValueError, OSError)):
                 flow.ReportArchive(root / "archive", str(uuid.uuid4()))
+
+    def test_refuses_archive_inside_other_git_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            with self.assertRaises(ValueError):
+                flow.ReportArchive(root / "state" / "e08", str(uuid.uuid4()))
