@@ -64,3 +64,28 @@ test("destaca evento iniciado e CI confirmado apenas pelo resultado", () => {
   assert.match(done, /CI: aprovado/);
   assert.match(done, /Correções: 0/);
 });
+
+test("conta apenas rodadas de correção iniciadas distintas enquanto executa", () => {
+  const execution = { running: true, elapsedMs: 0, events: [], result: null };
+  assert.match(render(execution), /Correções: desconhecido/);
+  execution.events = [
+    { etapa: "execução", estado: "iniciada" },
+    { etapa: "correção", estado: "iniciada", rodada: 1 },
+    { etapa: "correção", estado: "iniciada", rodada: 1 },
+    { etapa: "correção", estado: "concluída", rodada: 1 },
+  ];
+  assert.match(render(execution), /Correções: 1/);
+  execution.events.push({ etapa: "correção", estado: "iniciada", rodada: 2 });
+  assert.match(render(execution), /Correções: 2/);
+});
+
+test("após encerramento usa somente o total oficial, inclusive quando ausente", () => {
+  const execution = { running: false, elapsedMs: 0, events: [
+    { etapa: "correção", estado: "iniciada", rodada: 1 },
+  ], result: { status: "falha", etapa: "testes", motivo: "Falhou.", rodadas_correcao: 0 } };
+  assert.match(render(execution), /Correções: 0/);
+  delete execution.result.rodadas_correcao;
+  assert.match(render(execution), /Correções: desconhecido/);
+  execution.result = null;
+  assert.match(render(execution), /Correções: desconhecido/);
+});

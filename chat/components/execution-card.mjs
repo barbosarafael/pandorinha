@@ -13,6 +13,8 @@ export function ExecutionCard({ execution }) {
   const current = running && last?.estado === "iniciada" ? last : null;
   const status = running ? "em andamento" : result ? result.status : "encerrada";
   const ci = result?.etapa === "CI" && result.status === "sucesso" ? "aprovado" : "não confirmado";
+  const startedRounds = new Set(events.filter((event) => event.etapa === "correção" && event.estado === "iniciada").map((event) => event.rodada));
+  const corrections = running ? (startedRounds.size || "desconhecido") : (result?.rodadas_correcao ?? "desconhecido");
 
   return h("section", { "aria-live": "polite", className: "min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#191c22] text-sm shadow-lg" },
     h("header", { className: "flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-5" },
@@ -22,7 +24,7 @@ export function ExecutionCard({ execution }) {
       h("span", { className: `rounded-full px-3 py-1 text-xs font-semibold ${running ? "bg-indigo-400/15 text-indigo-300" : result?.status === "falha" ? "bg-red-400/15 text-red-300" : "bg-emerald-400/15 text-emerald-300"}` }, `Execução ${status}`)),
     h("div", { className: "grid grid-cols-1 gap-2 px-4 py-4 min-[380px]:grid-cols-2 sm:px-5" },
       h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-zinc-200" }, h(Clock3, { size: 15, className: "mr-2 inline text-zinc-400", "aria-hidden": true }), `Tempo decorrido: ${Math.floor(elapsedMs / 1000)} s`),
-      h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-zinc-200" }, `Correções: ${result?.rodadas_correcao ?? "desconhecido"}`)),
+      h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-zinc-200" }, `Correções: ${corrections}`)),
     id && h("div", { className: "break-all px-4 pb-4 text-zinc-200 sm:px-5" },
       "UUID dos relatórios: ", h("code", null, id), " ",
       h("button", { type: "button", "aria-label": "Copiar UUID", className: "text-indigo-300 underline",
