@@ -474,13 +474,17 @@ def wait_checks(branch, attempts=60):
             states = [line[1].strip().lower() for line in lines]
             if any(state not in ("pass", "fail", "pending", "skipping") for state in states):
                 raise CIUnconfirmed()
-            if result.returncode == 1 and "fail" in states:
+            required = [line[1].strip().lower() for line in lines if line[0].strip() == "test"]
+            if result.returncode == 1 and "fail" in states and required:
                 raise CICheckFailed("Check de CI com falha confirmada: " + result.stdout.strip())
-            if result.returncode == 0 and "pass" in states and all(
+            if result.returncode == 0 and all(
                 state in ("pass", "skipping") for state in states
             ):
-                return
-            if result.returncode not in (1, 8) or "pending" not in states:
+                if required and all(state == "pass" for state in required):
+                    return
+            elif not (result.returncode in (1, 8) and "pending" in states) and not (
+                result.returncode == 1 and "fail" in states and not required
+            ):
                 raise CIUnconfirmed()
         if attempt + 1 < attempts:
             remaining = deadline - time.monotonic()
