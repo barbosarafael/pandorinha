@@ -6,6 +6,21 @@ import { ExecutionCard } from "../components/execution-card.mjs";
 
 const render = (execution) => renderToStaticMarkup(createElement(ExecutionCard, { execution }));
 
+test("apresenta o tempo decorrido em minutos e segundos preenchidos", () => {
+  for (const [elapsedMs, expected] of [
+    [0, "0min 00s"],
+    [999, "0min 00s"],
+    [35000, "0min 35s"],
+    [60000, "1min 00s"],
+    [125000, "2min 05s"],
+    [359000, "5min 59s"],
+    [3600000, "60min 00s"],
+  ]) {
+    const html = render({ running: true, elapsedMs, events: [], result: null });
+    assert.ok(html.includes(`Tempo decorrido: ${expected}`), `tempo ${elapsedMs}ms`);
+  }
+});
+
 test("exibe o UUID existente e oferece cópia sem expor relatórios", async () => {
   const id = "12345678-1234-4123-8123-123456789abc";
   const execution = { id, running: false, elapsedMs: 0, events: [], result: null };
