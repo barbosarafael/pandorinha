@@ -103,7 +103,7 @@ class ValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             archive = flow.ReportArchive(root / "archive", str(uuid.uuid4()))
-            with patch.object(flow.select, "select", side_effect=OSError("read error")), \
+            with patch.object(flow.select, "poll", side_effect=OSError("read error")), \
                  patch.object(flow.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
                 result = flow.run_validations(root, archive, 0)
             self.assertEqual(result["status"], "falha")

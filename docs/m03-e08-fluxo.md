@@ -48,7 +48,14 @@ usa um arquivo descartável; se já existir, seu conteúdo inicial é preservado
 Os demais arquivos do projeto, inclusive `tsconfig.json`, permanecem somente
 para leitura: uma alteração automática exigida pelo Next neles causa falha,
 mesmo que fosse possível em um checkout gravável do CI.
-A saída não confiável é descartada para impedir falsificação de eventos do chat.
+A saída não confiável nunca é enviada como evento do chat. Para cada validação
+malsucedida, até 64 KiB (início e fim) são preservados em
+`validacao-<número>.log` no diretório privado da execução (arquivo 0600,
+diretório 0700), sob a mesma política de retenção dos relatórios. Pode conter
+dados sensíveis e não deve ser compartilhada. Apenas classificações fixas e
+códigos de erro TypeScript são encaminhados à rodada seguinte como dados não
+confiáveis, nunca como instruções; a saída bruta não é enviada ao agente nem
+ao navegador. Uma falha sem classificação requer reproduzir o comando.
 Cada comando tem limite de 600 segundos; em timeout o host tenta remover o
 contêiner e registra eventuais erros de limpeza.
 Se a remoção falhar, a execução é interrompida e requer inspeção do host.
@@ -63,8 +70,9 @@ no uso direto é gerado pelo host. Para consultar localmente, liste os diretóri
 por data com `ls -lt ~/.local/state/pandorinha/e08/` e leia os arquivos da
 execução desejada. São dados potencialmente sensíveis: não compartilhe os
 arquivos nem seus motivos. Diretórios e arquivos são privados (0700 e 0600);
-o local não é montado no contêiner nem enviado ao navegador. Não são copiados
-logs brutos. Relatórios não existentes não são inventados, e links, arquivos
+o local não é montado no contêiner nem enviado ao navegador. Além da saída
+limitada das validações malsucedidas, não são copiados logs brutos.
+Relatórios não existentes não são inventados, e links, arquivos
 especiais e relatórios maiores que 1 MiB não são arquivados. A retenção é de
 até 50 execuções, removendo as mais antigas ao iniciar uma nova execução;
 não depende do encerramento da demanda. Uma falha de armazenamento impede

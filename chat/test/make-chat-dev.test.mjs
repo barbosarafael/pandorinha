@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 
 function runMake(failAt) {
   const temp = mkdtempSync(join(tmpdir(), "make-chat-dev-"));
@@ -19,7 +20,7 @@ if [ "$1" = "$FAIL_AT" ]; then exit 1; fi
     for (const command of ["git", "npm"]) {
       writeFileSync(join(temp, command), script, { mode: 0o755 });
     }
-    const result = spawnSync("make", ["chat-dev", `GIT=sh ${join(temp, "git")}`, `NPM=sh ${join(temp, "npm")}`], {
+    const result = spawnSync("make", ["chat-dev", `GIT=sh ${shellQuote(join(temp, "git"))}`, `NPM=sh ${shellQuote(join(temp, "npm"))}`], {
       cwd: root,
       env: { ...process.env, PATH: `${temp}:${process.env.PATH}`, CALL_LOG: log, FAIL_AT: failAt ?? "" },
       encoding: "utf8",
