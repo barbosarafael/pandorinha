@@ -46,6 +46,34 @@ class RetentionTests(unittest.TestCase):
                               for n in attempts], ["falha 0", "falha 1", "falha 2"])
             self.assertEqual(json.loads((archive / "resultado.json").read_text())["rodadas_correcao"], 2)
 
+    def test_invalid_special_reports_do_not_block_corrections(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            demand = root / "demand"
+            demand.write_text("teste")
+            attempts = []
+            def fake_run(*args, cwd=None):
+                if args[:2] == ("git", "clone"):
+                    Path(args[-1]).mkdir()
+                elif args[0] == "docker":
+                    workspace = Path(next(arg.split("src=", 1)[1].split(",dst=", 1)[0]
+                                          for arg in args if arg.startswith("type=bind,src=")))
+                    report = workspace / ".pandorinha-resultado.json"
+                    if not attempts:
+                        os.mkfifo(report)
+                    elif len(attempts) == 1:
+                        report.mkdir()
+                    else:
+                        report.write_bytes(b"x" * (1024 * 1024 + 1))
+                    attempts.append(1)
+            argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
+                    "--demand", str(demand), "--result", str(root / "result")]
+            with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
+                 patch.object(flow, "run", side_effect=fake_run), patch("sys.argv", argv):
+                with self.assertRaises(SystemExit):
+                    flow.main()
+            self.assertEqual(len(attempts), 3)
+
     def test_controlled_failure_preserves_each_report_and_limits_corrections(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

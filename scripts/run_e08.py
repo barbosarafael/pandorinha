@@ -74,13 +74,15 @@ class ReportArchive:
             return
         except OSError as exc:
             raise ValueError("relatório não é arquivo regular") from exc
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise ValueError("relatório não é arquivo regular")
         with os.fdopen(fd, "rb") as source:
-            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
-                raise ValueError("relatório não é arquivo regular")
             data = source.read(1024 * 1024 + 1)
         if len(data) > 1024 * 1024:
             raise ValueError("relatório excede 1 MiB")
         self._write(f"tentativa-{number}.json", data)
+        return data
 
     def write_result(self, result):
         self._write("resultado.json", (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode())
@@ -379,20 +381,26 @@ def main():
             "--workdir", "/workspace", "pandorinha-e05:local",
             "run", "--standalone", "--model", "openai/gpt-6.1-terra", prompt,
                 )
-                if report.is_symlink():
-                    raise ValueError("relatório não pode ser link simbólico")
-                outcome = validate_container_report(json.loads(report.read_text(encoding="utf-8")))
             except (subprocess.CalledProcessError, OSError, ValueError) as exc:
                 outcome = {"status": "falha", "etapa": "execução",
                            "motivo": f"OpenCode ou relatório inválido: {exc}"}
+            else:
+                outcome = None
             finally:
                 try:
-                    archive.capture(report, correction_round)
+                    saved = archive.capture(report, correction_round)
+                    if outcome is None:
+                        if saved is None:
+                            raise ValueError("relatório ausente")
+                        outcome = validate_container_report(json.loads(saved))
                 except ValueError as exc:
                     outcome = {"status": "falha", "etapa": "execução",
                                "motivo": f"Relatório não preservado: {exc}"}
                 finally:
-                    report.unlink(missing_ok=True)
+                    if report.is_dir() and not report.is_symlink():
+                        shutil.rmtree(report)
+                    else:
+                        report.unlink(missing_ok=True)
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
             finish("concluída" if outcome["status"] == "sucesso" else "falhou")
