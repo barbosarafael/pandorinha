@@ -8,8 +8,8 @@ recursos existentes do ECC e do OpenCode.
 | M01 — Fundação | Planejar, integrar e validar o uso seletivo de ECC no OpenCode. | Encerrado com ressalvas do E03; E04 mergeado no PR #4 |
 | M02 — Entrega autônoma | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Encerrado com ressalvas; E07 mergeado no PR #7 |
 | M03 — Confiabilidade | Tornar o fluxo reutilizável, tratar falhas e comprovar autonomia em demandas reais. | Encerrado com ressalvas; E08–E10 publicados |
-| M04 — Assistente pessoal | Disponibilizar um assistente pessoal por chat. | E11 e E12 mergeados; E13 em implementação |
-| M05 | A definir. | Não iniciado |
+| M04 — Assistente pessoal | Disponibilizar um assistente pessoal por chat. | Encerrado funcionalmente com ressalvas; E13 validado no PR #41 |
+| M05 — Autonomia Operacional | Tornar as entregas pelo Chat confiáveis, rastreáveis e eficientes. | Não iniciado |
 
 ## M01 — Fundação
 
@@ -269,4 +269,73 @@ independente descritos em E08 e E09.
   PR #16 mergeado; evidências e limites:
   [E12](docs/m04-e12-assistente.md).
 - **E13 — Demandas pelo Chat:** solicitação, execução e acompanhamento pelo
-  fluxo autônomo existente. Implementação em revisão; validação real pendente.
+  fluxo autônomo existente. Encerrado funcionalmente: no PR #41, o usuário
+  confirmou a implementação funcional, o PR foi publicado e o CI aprovado.
+  Não houve intervenção técnica humana; houve uma rodada de correção e o tempo
+  total foi de 344 segundos. Tokens são desconhecidos e o uso efetivo do ECC
+  não foi comprovado. Não se presume merge. Evidências e limites:
+  [E13](docs/m04-e13-chat.md).
+
+O M04 está encerrado funcionalmente para essa jornada, não como prova de
+autonomia geral. Permanecem os limites anteriores de isolamento e rastreabilidade.
+
+## M05 — Autonomia Operacional
+
+**Objetivo:** comprovar entregas reais repetíveis pelo Chat, com evidência
+auditável do ECC e medidas de eficiência, culminando em melhorias da própria
+Pandorinha. Não implementar os épicos neste planejamento. Priorizar recursos
+nativos do ECC e OpenCode, KISS e YAGNI; preservar isolamento, credenciais
+separadas, até duas rodadas de correção, revisão independente e merge humano.
+Não presumir segurança contra código hostil nem eliminar ressalvas anteriores.
+
+### E14 — Confiabilidade operacional
+
+**Objetivo:** verificar a confiabilidade em demandas reais de complexidades
+distintas e a repetibilidade das entregas.
+
+**Aceite:** executar pelo Chat ao menos três demandas reais distintas,
+classificadas antes da execução como simples, média e complexa, justificando
+a classificação; repetir a jornada em pelo menos duas demandas de cada classe,
+totalizando no mínimo seis execuções de demandas distintas. Registrar para
+cada execução aprovação, resultado, intervenções técnicas humanas, correções,
+revisão independente, testes, PR e CI. Todas devem chegar a PR individual
+com CI aprovado, sem intervenção técnica humana intermediária e dentro do
+limite de correções; falhas e tentativas não podem ser omitidas. Merge humano.
+
+### E15 — Rastreabilidade do ECC
+
+**Objetivo:** comprovar o acionamento e a conclusão dos agentes e skills ECC
+pertinentes, distinguindo observações de declarações do modelo.
+
+**Aceite:** em ao menos uma demanda real, registrar para cada agente e skill
+ECC exigido ou escolhido sua identidade, motivo de uso, acionamento, conclusão
+e resultado, com evidência objetiva verificável do ambiente ou dos eventos
+de execução, vinculada à execução. Declaração do modelo, descoberta ou mera
+disponibilidade não comprovam acionamento ou conclusão; registrar esses casos
+como não comprovados. A revisão independente pelo `code-reviewer` deve estar
+entre os usos comprovados. Não expor credenciais ou dados operacionais.
+
+### E16 — Eficiência operacional
+
+**Objetivo:** medir tempo e tokens quando disponíveis, identificar gargalos e
+desperdícios e buscar demandas simples em até três minutos.
+
+**Aceite:** registrar por execução o tempo total entre aprovação e resultado,
+tempos das etapas disponíveis, correções e tokens quando fornecidos por fonte
+verificável; marcar medições indisponíveis como desconhecidas, sem estimá-las.
+Analisar as execuções do E14, identificar gargalos e desperdícios com base nas
+medições e documentar ações propostas ou a ausência de dados suficientes. Nas
+demandas simples, comparar cada tempo com a meta de 180 segundos; informar
+quantas a atingiram, sem apresentar a meta como garantia ou sacrificar gates.
+
+### E17 — Consolidação da autonomia
+
+**Objetivo:** comprovar melhorias da própria Pandorinha desenvolvidas pelo Chat,
+sem recorrer manualmente ao Plan e ao Build.
+
+**Aceite:** entregar pelo menos uma melhoria real da própria Pandorinha,
+solicitada pelo Chat com uma única aprovação inicial e sem acionamento manual
+do Plan ou Build nem intervenções técnicas humanas intermediárias. Registrar
+evidências da jornada, revisão independente, testes, PR publicado e CI aprovado;
+o merge é humano, nunca automático. A ausência de evidência suficiente não
+comprova autonomia. Preservar os limites de segurança e correção acima.
