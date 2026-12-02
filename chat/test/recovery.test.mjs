@@ -28,6 +28,12 @@ test("sem cookie recupera único candidato e pede escolha em caso de ambiguidade
   assert.equal((await resolveChat(mock([session("one")]).api, directory)).id, "one");
   assert.equal((await resolveChat(mock([session("one"), session("two")]).api, directory)).choices.length, 2);
 });
+test("seleção explícita aceita apenas candidato elegível sem alterar permissões", async () => {
+  const { api, calls } = mock([session("one"), session("two")]);
+  assert.deepEqual(await resolveChat(api, directory, undefined, "two"), { id: "two" });
+  await assert.rejects(resolveChat(api, directory, undefined, "other"), /Conversa inválida/);
+  assert.ok(calls.every((call) => call === "list"));
+});
 test("cria conversa marcada apenas quando não há candidatos", async () => {
   const { api, calls } = mock([]);
   assert.equal((await resolveChat(api, directory)).id, "new");
