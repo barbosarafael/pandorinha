@@ -49,6 +49,8 @@ disponível, encerra sem criar outra sessão deliberadamente. O volume persisten
 contém o histórico das sessões e requer proteção; os eventos brutos não são
 publicados nem encaminhados ao chat. A consulta e a retomada são operações
 separadas, não uma transação contra exclusão concorrente da sessão.
+Para limitar memória, eventos acima de 1 MiB posteriores à identificação são
+descartados sem verificar seu conteúdo ou ID; eventos menores são verificados.
 Após um relato de sucesso, o host executa sequencialmente no Docker restrito
 `python3 -m unittest discover -s tests`, `npm ci`, `npm test` e `npm run build`
 (os três últimos em `chat/`). O build inclui a verificação TypeScript. Cada

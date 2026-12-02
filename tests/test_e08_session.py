@@ -30,8 +30,16 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(flow.session_id_from_events(io.BytesIO(start + tool)), "ses_abc123")
 
     def test_error_event_without_session_reports_startup_failure(self):
-        with self.assertRaisesRegex(ValueError, "inicialização"):
+        with self.assertRaisesRegex(flow.OpenCodeStartupError, "inicialização"):
             flow.session_id_from_events(io.BytesIO(b'{"type":"error","sessionID":""}\n'))
+
+    @patch.object(flow.subprocess, "Popen")
+    def test_nonzero_process_without_events_reports_startup_failure(self, popen):
+        process = popen.return_value
+        process.stdout = io.BytesIO(b"")
+        process.wait.return_value = 1
+        with self.assertRaises(flow.OpenCodeStartupError):
+            flow.run_opencode("/workspace", "demand", None)
 
     def test_resume_command_uses_specific_session_and_never_continue(self):
         initial = flow.opencode_command("/workspace", "demand", None)

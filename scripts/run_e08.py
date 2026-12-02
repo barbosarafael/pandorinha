@@ -42,6 +42,10 @@ class CICheckFailed(RuntimeError):
     pass
 
 
+class OpenCodeStartupError(ValueError):
+    pass
+
+
 class ReportArchive:
     """Relatórios privados do host; nunca montados no contêiner."""
 
@@ -455,7 +459,7 @@ def session_id_from_events(stream):
         except (ValueError, KeyError, TypeError, AttributeError):
             invalid = True
     if startup_error:
-        raise ValueError("Falha de inicialização do OpenCode")
+        raise OpenCodeStartupError("Falha de inicialização do OpenCode")
     if invalid or oversized or not session:
         raise ValueError("Não foi possível identificar a sessão OpenCode")
     return session
@@ -482,11 +486,18 @@ def run_opencode(workspace, prompt, session):
         verify_session(workspace, session)
     process = subprocess.Popen(opencode_command(workspace, prompt, session),
                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    error = None
     try:
         found = session_id_from_events(process.stdout)
+    except ValueError as exc:
+        error = exc
     finally:
         process.stdout.close()
         code = process.wait()
+    if error:
+        if isinstance(error, OpenCodeStartupError) or code:
+            raise OpenCodeStartupError(f"Falha de inicialização ou saída inválida do OpenCode (código {code})") from None
+        raise error
     if session and found != session:
         raise ValueError("Sessão OpenCode divergente")
     return found, code
@@ -741,6 +752,9 @@ def main():
                 session_id, exit_code = run_opencode(workspace, prompt, session_id)
                 if exit_code:
                     raise subprocess.CalledProcessError(exit_code, "OpenCode")
+            except OpenCodeStartupError as exc:
+                outcome = {"status": "falha", "etapa": "execução", "motivo": str(exc)}
+                raise HostFailure("OPENCODE_START_FAILED", str(exc)) from None
             except ValueError as exc:
                 outcome = {"status": "falha", "etapa": "execução", "motivo": str(exc)}
                 raise HostFailure("SESSION_UNAVAILABLE", str(exc)) from None
