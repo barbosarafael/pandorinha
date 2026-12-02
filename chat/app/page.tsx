@@ -134,16 +134,16 @@ export default function Chat() {
           <p>Revise e ajuste o texto; se houver dúvidas ou demandas misturadas, esclareça na conversa antes de aprovar.</p>
           <p>Esta única aprovação inicia Docker, alterações e publicação de PR. O merge permanece humano.</p>
           <p>A demanda será publicada no PR: não inclua credenciais nem dados privados.</p>
-          <textarea id="demand" value={draft} onChange={(e) => { setDraft(e.target.value); setExecutionKind(""); }} rows={5} maxLength={20000} className="my-3 w-full rounded bg-black/30 p-2" />
+          <textarea id="demand" value={draft} disabled={busy} onChange={(e) => { setDraft(e.target.value); setExecutionKind(""); }} rows={5} maxLength={20000} className="my-3 w-full rounded bg-black/30 p-2" />
           <p>Validação operacional sem implementação não é suportada por este fluxo; não a envie como implementação.</p>
           <label htmlFor="execution-kind">Tipo da demanda:</label>{" "}
-          <select id="execution-kind" value={executionKind} onChange={(e) => setExecutionKind(e.target.value)} className="my-3 rounded bg-[#191c22] p-1">
+          <select id="execution-kind" value={executionKind} disabled={busy} onChange={(e) => setExecutionKind(e.target.value)} className="my-3 rounded bg-[#191c22] p-1">
             <option value="">Selecione</option>
             <option value="implementacao">Implementação e publicação de PR</option>
             <option value="validacao">Somente validação operacional (não suportada)</option>
           </select>{" "}
           <Button onClick={approve} disabled={busy || !!execution?.running || !draft.trim() || executionKind !== "implementacao"}>Aprovar e executar</Button>
-          <button className="ml-4" onClick={() => setDraft(null)}>Cancelar</button>
+          <button className="ml-4" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button>
         </div>}
         {busy && <p role="status" className="animate-pulse text-sm text-zinc-400">Processando...</p>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
