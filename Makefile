@@ -1,6 +1,8 @@
 .PHONY: chat-dev
+GIT ?= git
+NPM ?= npm
 
 chat-dev:
-	git switch main
-	git pull --ff-only origin main
-	cd chat && npm run dev
+	$(GIT) switch main
+	$(GIT) pull --ff-only origin main
+	cd chat && $(NPM) run dev

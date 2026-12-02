@@ -19,7 +19,7 @@ if [ "$1" = "$FAIL_AT" ]; then exit 1; fi
     for (const command of ["git", "npm"]) {
       writeFileSync(join(temp, command), script, { mode: 0o755 });
     }
-    const result = spawnSync("make", ["chat-dev"], {
+    const result = spawnSync("make", ["chat-dev", `GIT=sh ${join(temp, "git")}`, `NPM=sh ${join(temp, "npm")}`], {
       cwd: root,
       env: { ...process.env, PATH: `${temp}:${process.env.PATH}`, CALL_LOG: log, FAIL_AT: failAt ?? "" },
       encoding: "utf8",
