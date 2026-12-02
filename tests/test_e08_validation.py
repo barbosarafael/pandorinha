@@ -87,6 +87,20 @@ class ValidationTests(unittest.TestCase):
                 flow.run_validations(root / "workspace", archive, 0)
             self.assertEqual((chat / "next-env.d.ts").read_text(), "conteúdo existente")
 
+    def test_new_placeholder_does_not_become_a_publishable_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspace, repo = root / "workspace", root / "repo"
+            (workspace / "chat").mkdir(parents=True)
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            archive = flow.ReportArchive(root / "archive", str(uuid.uuid4()))
+            agent = {"status": "sucesso", "etapa": "revisão", "motivo": "ok"}
+            with patch.object(flow, "_run_validations", return_value={"status": "sucesso"}):
+                result = flow.apply_validations(agent, workspace, archive, 0, repo)
+            self.assertEqual(result, agent)
+            self.assertFalse((workspace / "chat" / "next-env.d.ts").exists())
+
     def test_failure_and_execution_error_block_success_and_are_preserved(self):
         for failure in (subprocess.CompletedProcess([], 17), OSError("docker indisponível")):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
