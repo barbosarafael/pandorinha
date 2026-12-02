@@ -81,9 +81,18 @@ const apiKey = process.env.API_KEY;  // Good
 
 ## Approval Criteria
 
-- Approve: No CRITICAL or HIGH issues
-- Warning: MEDIUM issues only (can merge with caution)
-- Block: CRITICAL or HIGH issues found
+Conclude every review with exactly one explicit verdict and its supporting findings:
+
+- APROVADO: No CRITICAL or HIGH issues and all mandatory requirements are met.
+- APROVADO_COM_RESSALVAS: Only non-blocking reservations remain; identify them.
+  They must not violate mandatory requirements or security requirements.
+- BLOQUEADO: CRITICAL or HIGH issues, or violations of mandatory requirements
+  or security requirements, require correction.
+- INCONCLUSIVO: Evidence or review scope is insufficient to reach a verdict.
+  It does not authorize publication.
+
+Do not turn non-blocking recommendations automatically into blocking findings.
+Preserve all mandatory project gates; approval does not replace them.
 
 ## Project-Specific Guidelines
 

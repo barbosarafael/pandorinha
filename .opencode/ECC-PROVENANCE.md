@@ -11,7 +11,7 @@ Os hashes abaixo são SHA-256 dos bytes da origem e do destino, respectivamente.
 | `.opencode/prompts/agents/planner.txt` | mesmo caminho | `0d9ae49bce774361af008a9eaa92300a25bc62318f38edc8a71e59dd76a328a5` | `0d9ae49bce774361af008a9eaa92300a25bc62318f38edc8a71e59dd76a328a5` |
 | `.opencode/prompts/agents/architect.txt` | mesmo caminho | `fb610c1345de5ec6d3211300b366f6e248643c4cea7b59449b65d7c88c4a7e78` | `fb610c1345de5ec6d3211300b366f6e248643c4cea7b59449b65d7c88c4a7e78` |
 | `.opencode/prompts/agents/tdd-guide.txt` | mesmo caminho | `4631ecd4a1c7309b1d11d9219679705a0ac7f9d15344254a50c4b0ebca3b3636` | `d07b60cf52a6497a11208cc28ef40a14e2eee8272c3fd30e68f3e3ad9472763e` |
-| `.opencode/prompts/agents/code-reviewer.txt` | mesmo caminho | `0fa7bdae73ac1ac0b8804bfed94c9af414b5e3f8ff3b0e15355298684d244b9d` | `022f293555bdb1e2103d1c57a4fe40eeda9426e66cd8f898a55adc92bfa49a2d` |
+| `.opencode/prompts/agents/code-reviewer.txt` | mesmo caminho | `0fa7bdae73ac1ac0b8804bfed94c9af414b5e3f8ff3b0e15355298684d244b9d` | `3ffa4fb1b44f48d2f340312e77a3a22d4b838f3578be049f4ed40a96712e7760` |
 | `.opencode/commands/plan.md` | mesmo caminho | `27d67051945ddad0f62e8e54b029195f33308e739f29088f8a34af51adf5beb3` | `ab2f78f90452822c435e78cbcf5016bf800c23a62d2c7828aa1074308c4aa148` |
 | `.opencode/commands/tdd.md` | mesmo caminho | `0f57c5163f089e0350b2cf45d0578780bfa5902a878384b568b6d77bc2a23cdb` | `5e04a6368832277c620422f9ea6d3edd2a6a46c47c6534e3a6de04c0dfa9543a` |
 | `.opencode/commands/code-review.md` | mesmo caminho | `0a4687d21a13b848621ca4aeda4c6fd54f7308d12adbf7ceea432a4b7471807f` | `f337dde53d052d572130219665a33cc3d8c8e066fa6d3424a4457b3e7151188f` |
@@ -32,7 +32,8 @@ Os hashes abaixo são SHA-256 dos bytes da origem e do destino, respectivamente.
   exigidos antes da implementação.
 - O prompt `tdd-guide` esclarece que TypeScript e npm são exemplos. O
   `code-reviewer` não solicita modificações durante a revisão. A revisão
-  inclui arquivos não rastreados relevantes.
+  inclui arquivos não rastreados relevantes e explicita quatro vereditos,
+  distinguindo ressalvas não bloqueantes de violações obrigatórias.
 - `tdd-workflow` identifica o runner pelos arquivos do projeto, em vez de
   exigir o detector e dependências de uma instalação ECC externa.
   `verification-loop` explicita que os comandos são exemplos e que `/verify`
