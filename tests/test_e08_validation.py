@@ -43,8 +43,49 @@ class ValidationTests(unittest.TestCase):
                 self.assertNotIn("volume", " ".join(call))
                 self.assertEqual(kwargs["stdout"], subprocess.DEVNULL)
                 self.assertTrue(any(arg.endswith(",dst=/workspace,readonly") for arg in call))
+                self.assertTrue(any(",dst=/workspace/chat/next-env.d.ts" in arg for arg in call))
                 self.assertEqual("--network" in call, record["comando"] != ["npm", "ci"])
             self.assertEqual((archive.directory / "validacoes-0.json").stat().st_mode & 0o777, 0o600)
+
+    def test_artifact_symlinks_and_parent_are_rejected_without_external_writes(self):
+        for part, dangling in (("chat", False), ("chat", True),
+                               ("node_modules", False), ("node_modules", True),
+                               (".next", False), (".next", True),
+                               ("next-env.d.ts", False), ("next-env.d.ts", True)):
+            with self.subTest(part=part, dangling=dangling), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                workspace = root / "workspace"
+                workspace.mkdir()
+                external = root / "external"
+                external.mkdir()
+                link = workspace / "chat" if part == "chat" else workspace / "chat" / part
+                if part != "chat":
+                    link.parent.mkdir()
+                destination = external / "missing" if dangling else external
+                link.symlink_to(destination, target_is_directory=True)
+                archive = flow.ReportArchive(root / "archive", str(uuid.uuid4()))
+                with patch.object(flow, "_run_validations") as run:
+                    with self.assertRaises((ValueError, OSError)):
+                        flow.run_validations(workspace, archive, 0)
+                    run.assert_not_called()
+                self.assertEqual(list(external.iterdir()), [])
+
+    def test_existing_next_env_is_copied_to_disposable_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chat = root / "workspace" / "chat"
+            chat.mkdir(parents=True)
+            (chat / "next-env.d.ts").write_text("conteúdo existente")
+            archive = flow.ReportArchive(root / "archive", str(uuid.uuid4()))
+
+            def inspect(workspace, archive, number, artifacts):
+                self.assertEqual((artifacts / "next-env.d.ts").read_text(), "conteúdo existente")
+                (artifacts / "next-env.d.ts").write_text("gerado")
+                return {"status": "sucesso"}
+
+            with patch.object(flow, "_run_validations", side_effect=inspect):
+                flow.run_validations(root / "workspace", archive, 0)
+            self.assertEqual((chat / "next-env.d.ts").read_text(), "conteúdo existente")
 
     def test_failure_and_execution_error_block_success_and_are_preserved(self):
         for failure in (subprocess.CompletedProcess([], 17), OSError("docker indisponível")):
