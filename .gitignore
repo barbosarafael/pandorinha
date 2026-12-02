@@ -228,4 +228,5 @@ __marimo__/
 chat/node_modules/
 chat/.next/
 /chat/next-env.d.ts
+/chat/tsconfig.tsbuildinfo
 !chat/lib/
