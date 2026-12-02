@@ -87,6 +87,58 @@ class ReportArchive:
     def write_result(self, result):
         self._write("resultado.json", (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode())
 
+    def write_validations(self, number, records):
+        self._write(f"validacoes-{number}.json",
+                    (json.dumps(records, ensure_ascii=False, indent=2) + "\n").encode())
+
+
+VALIDATIONS = (
+    ("/workspace", ("python3", "-m", "unittest", "discover", "-s", "tests")),
+    ("/workspace/chat", ("npm", "ci")),
+    ("/workspace/chat", ("npm", "test")),
+    ("/workspace/chat", ("npm", "run", "build")),
+)
+
+
+def run_validations(workspace, archive, number):
+    """Executa o contrato do CI no Docker, sem montar dados do OpenCode."""
+    records = []
+    try:
+        for directory, command in VALIDATIONS:
+            args = [
+                "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+                "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                "--pids-limit", "256", "--memory", "2g", "--read-only",
+                "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
+                "--env", "HOME=/tmp", "--env", "npm_config_cache=/tmp/npm-cache",
+                "--mount", f"type=bind,src={workspace},dst=/workspace",
+                "--workdir", directory, "--entrypoint", command[0],
+                "pandorinha-e05:local", *command[1:],
+            ]
+            started = time.monotonic()
+            record = {"diretorio": directory, "comando": list(command), "codigo_saida": None}
+            try:
+                completed = subprocess.run(args, check=False)
+                record["codigo_saida"] = completed.returncode
+            except OSError as exc:
+                record["erro"] = str(exc)
+            finally:
+                record["duracao_segundos"] = round(time.monotonic() - started, 3)
+                records.append(record)
+            if record["codigo_saida"] != 0:
+                return {"status": "falha", "etapa": "testes",
+                        "motivo": f"Validação {command!r} falhou (código {record['codigo_saida']})"}
+        return {"status": "sucesso", "etapa": "testes", "motivo": "validações obrigatórias concluídas"}
+    finally:
+        archive.write_validations(number, records)
+
+
+def apply_validations(outcome, workspace, archive, number):
+    if outcome["status"] != "sucesso":
+        return outcome
+    validation = run_validations(workspace, archive, number)
+    return outcome if validation["status"] == "sucesso" else validation
+
 
 def progress(stage, state="iniciada", round_number=None):
     if os.environ.get("PANDORINHA_CHAT_EVENTS") == "1":
@@ -401,6 +453,7 @@ def main():
                         shutil.rmtree(report)
                     else:
                         report.unlink(missing_ok=True)
+            outcome = apply_validations(outcome, workspace, archive, correction_round)
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
             finish("concluída" if outcome["status"] == "sucesso" else "falhou")
