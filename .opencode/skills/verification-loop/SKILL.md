@@ -15,6 +15,12 @@ Use only checks supported by the project, record unavailable or inapplicable
 phases, and redact sensitive output. The `/verify` command is not included in
 this integration; load this skill directly.
 
+Run applicable validations sequentially: start only one test, type check, build,
+lint or other validation at a time and wait for it to finish before starting the
+next. This applies to correction rounds and delegated ECC subagents too; do not
+instruct different agents to run validations simultaneously. This is guidance,
+not a technical enforcement mechanism.
+
 ## When to Use
 
 Invoke this skill:
