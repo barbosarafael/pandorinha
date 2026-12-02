@@ -210,8 +210,9 @@ def container_prompt(demand, previous=None):
         "no Docker quando correspondem ao cenário solicitado. "
         "Não inicie contêineres aninhados nem exija acesso ao daemon ou socket Docker. "
         "Identifique separadamente validações adicionais que dependam do host; "
-        "não declare sucesso se um requisito obrigatório permanecer pendente, "
-        "não executado, malsucedido ou sem evidência equivalente. "
+        "com exceção da confirmação do CI remoto, não declare sucesso se um "
+        "requisito obrigatório permanecer pendente, não executado, malsucedido "
+        "ou sem evidência equivalente. "
         "Ao finalizar, escreva .pandorinha-resultado.json na raiz com JSON contendo "
         'status: "sucesso" ou "falha", etapa: "implementação", "revisão", "testes" '
         'ou "execução", e motivo não vazio. Só declare sucesso após implementação, '
