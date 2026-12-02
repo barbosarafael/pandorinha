@@ -5,6 +5,7 @@ import { ArrowUp, Sparkles } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { AssistantMarkdown } from "../components/assistant-markdown.mjs";
 import { ExecutionCard } from "../components/execution-card.mjs";
+import { MessageCopy } from "../components/message-copy.mjs";
 
 type Message = { role: "user" | "assistant" | "agent"; text: string };
 type Execution = { id?: string; running: boolean; elapsedMs: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
@@ -123,7 +124,7 @@ export default function Chat() {
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
         {choices.length > 0 && <div><h2>Escolha uma conversa para recuperar</h2>{choices.map((choice) => <button key={choice.id} disabled={busy} className="my-2 block rounded border border-white/10 p-3 text-left" onClick={() => choose(choice.id)}>{choice.title} — {new Date(choice.updated).toLocaleString()}</button>)}</div>}
         {messages.length === 0 && <div className="mt-24 text-center"><Sparkles className="mx-auto mb-5 text-indigo-400" size={32}/><h2 className="text-2xl font-semibold">Olá, como posso ajudar?</h2><p className="mt-2 text-sm text-zinc-500">Comece uma conversa com o OpenCode.</p></div>}
-        {messages.map((message, i) => message.text && (message.role === "agent" ? <p key={i} className="text-xs text-indigo-300">Agente acionado: {message.text}</p> : <div key={i} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-indigo-500/20 px-4 py-3" : "min-w-0 max-w-[95%] px-1 py-2"}><p className="mb-2 text-xs font-semibold text-zinc-400">{message.role === "user" ? "Você" : "Pandorinha 🐈"}</p>{message.role === "user" ? <p className="whitespace-pre-wrap break-words text-sm leading-7">{message.text}</p> : <AssistantMarkdown text={message.text}/>}</div>))}
+        {messages.map((message, i) => message.text && (message.role === "agent" ? <p key={i} className="text-xs text-indigo-300">Agente acionado: {message.text}</p> : <div key={i} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-indigo-500/20 px-4 py-3" : "min-w-0 max-w-[95%] px-1 py-2"}><p className="mb-2 text-xs font-semibold text-zinc-400">{message.role === "user" ? "Você" : "Pandorinha 🐈"}{message.role === "assistant" && <MessageCopy text={message.text} Button={Button}/>}</p>{message.role === "user" ? <p className="whitespace-pre-wrap break-words text-sm leading-7">{message.text}</p> : <AssistantMarkdown text={message.text}/>}</div>))}
         {execution && <ExecutionCard execution={execution}/>}
         {questions.length > 0 && <div role="status" className="rounded-xl border border-white/10 p-4 text-sm">
           <p>Esclareça na conversa antes de preparar novamente:</p>
