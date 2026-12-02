@@ -68,6 +68,7 @@ class CIObservationTests(unittest.TestCase):
             "pending": [subprocess.CompletedProcess([], 1, "test\tpending\t0\turl\n", "")] * 60,
             "missing": [subprocess.CompletedProcess([], 1, "", "no checks reported")] * 60,
             "required_absent": [subprocess.CompletedProcess([], 0, "GitGuardian Security Checks\tpass\t1s\turl\n", "")] * 60,
+            "required_absent_other_failure": [subprocess.CompletedProcess([], 1, "GitGuardian\tfail\t1s\turl\n", "")] * 60,
             "required_skipped": [subprocess.CompletedProcess([], 0, "test\tskipping\t0\turl\nGitGuardian\tpass\t1s\turl\n", "")] * 60,
             "query_error": [subprocess.CompletedProcess([], 1, "", "API unavailable")],
             "missing_cli": [FileNotFoundError("gh")],
@@ -76,7 +77,7 @@ class CIObservationTests(unittest.TestCase):
             "error_with_failure_text": [subprocess.CompletedProcess([], 1, "", "failed to query GitHub")],
             "partial_response_with_error": [subprocess.CompletedProcess([], 1, "test\tfail\t10s\turl\n", "API error")],
             "unrecognized_status": [subprocess.CompletedProcess([], 0, "test\tcancelled\t10s\turl\n", "")],
-            "only_skipped": [subprocess.CompletedProcess([], 0, "test\tskipping\t0\turl\n", "")],
+            "only_skipped": [subprocess.CompletedProcess([], 0, "test\tskipping\t0\turl\n", "")] * 60,
             "inconsistent_exit": [subprocess.CompletedProcess([], 0, "test\tfail\t10s\turl\n", "")],
         }
         for name, checks in scenarios.items():
