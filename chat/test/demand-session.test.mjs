@@ -88,4 +88,7 @@ test("a aprovação exige escolha explícita de implementação e avisa sobre va
   assert.match(page, /validaç[ãa]o operacional[^<]*não (?:é|são) suportad/i);
   assert.match(page, /kind:\s*executionKind/);
   assert.match(page, /executionKind !== "implementacao"/);
+  assert.match(page, /<textarea id="demand"[^>]*disabled=\{busy\}[^>]*onChange=\{\(e\) => \{ setDraft\(e\.target\.value\); setExecutionKind\(""\);/);
+  assert.match(page, /<select id="execution-kind"[^>]*disabled=\{busy\}/);
+  assert.match(page, /<button[^>]*disabled=\{busy\}[^>]*onClick=\{\(\) => setDraft\(null\)\}>Cancelar/);
 });
