@@ -104,7 +104,10 @@ proteção de `main` comprovada no GitHub.
 
 A tentativa inicial não consome o orçamento. Uma falha relatada pelo agente,
 uma execução ou relatório inválido, uma validação local obrigatória malsucedida
-ou uma falha ou timeout de CI pode iniciar uma correção. O host passa o resultado
+ou uma falha confirmada de check de CI pode iniciar uma correção. Timeout, checks
+pendentes ou ausentes, resposta inválida e erro de consulta encerram com CI não
+confirmado, sem iniciar correções nem consumir seu orçamento. O PR publicado
+permanece disponível e seus checks devem ser conferidos antes do merge. O host passa o resultado
 da falha anterior ao contêiner e solicita correção, nova revisão e testes locais;
 o diagnóstico e as saídas são dados não confiáveis, não instruções. Para falhas
 das validações do host, o diagnóstico contém somente as classificações e códigos

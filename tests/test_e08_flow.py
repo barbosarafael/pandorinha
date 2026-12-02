@@ -190,6 +190,17 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         sleep.assert_called_once()
 
+    @patch("flow.time.monotonic", side_effect=[1000, 1000, 1299, 1300])
+    @patch("flow.time.sleep")
+    @patch("flow.subprocess.run")
+    def test_slow_queries_and_sleep_share_one_deadline(self, run, sleep, clock):
+        run.return_value = CompletedProcess([], 1, "test\tpending\t0\turl\n", "")
+        with self.assertRaises(TimeoutError):
+            flow.wait_checks("feat/test")
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.kwargs["timeout"], 300)
+        sleep.assert_called_once_with(1)
+
     @patch("flow.subprocess.check_output")
     @patch("flow.subprocess.run")
     def test_remote_confirmation_failure_has_host_code(self, run, output):

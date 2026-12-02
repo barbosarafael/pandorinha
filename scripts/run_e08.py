@@ -450,12 +450,18 @@ def prepare_base(root, base, remote_url):
 
 
 def wait_checks(branch, attempts=60):
+    deadline = time.monotonic() + 300
     for attempt in range(attempts):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
         try:
             result = subprocess.run(
                 ["gh", "pr", "checks", branch, "--repo", REPO],
-                text=True, capture_output=True,
+                text=True, capture_output=True, timeout=remaining,
             )
+        except subprocess.TimeoutExpired as exc:
+            raise CITimeout("CI não confirmado: consulta excedeu cinco minutos") from exc
         except OSError as exc:
             raise CIUnconfirmed() from exc
         if os.environ.get("PANDORINHA_CHAT_EVENTS") != "1":
@@ -474,10 +480,13 @@ def wait_checks(branch, attempts=60):
                 state in ("pass", "skipping") for state in states
             ):
                 return
-            if result.returncode != 1 or "pending" not in states:
+            if result.returncode not in (1, 8) or "pending" not in states:
                 raise CIUnconfirmed()
         if attempt + 1 < attempts:
-            time.sleep(5)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(5, remaining))
     raise CITimeout("CI não confirmado: checks pendentes ou ausentes após cinco minutos")
 
 

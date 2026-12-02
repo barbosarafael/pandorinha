@@ -69,8 +69,13 @@ class CIObservationTests(unittest.TestCase):
             "missing": [subprocess.CompletedProcess([], 1, "", "no checks reported")] * 60,
             "query_error": [subprocess.CompletedProcess([], 1, "", "API unavailable")],
             "missing_cli": [FileNotFoundError("gh")],
+            "query_timeout": [subprocess.TimeoutExpired("gh", 300)],
             "ambiguous_success": [subprocess.CompletedProcess([], 0, "unexpected response", "")],
             "error_with_failure_text": [subprocess.CompletedProcess([], 1, "", "failed to query GitHub")],
+            "partial_response_with_error": [subprocess.CompletedProcess([], 1, "test\tfail\t10s\turl\n", "API error")],
+            "unrecognized_status": [subprocess.CompletedProcess([], 0, "test\tcancelled\t10s\turl\n", "")],
+            "only_skipped": [subprocess.CompletedProcess([], 0, "test\tskipping\t0\turl\n", "")],
+            "inconsistent_exit": [subprocess.CompletedProcess([], 0, "test\tfail\t10s\turl\n", "")],
         }
         for name, checks in scenarios.items():
             with self.subTest(name=name):
@@ -83,6 +88,13 @@ class CIObservationTests(unittest.TestCase):
                 self.assertEqual(publications, 1)
                 self.assertEqual(result["pr"], "https://github.com/barbosarafael/pandorinha/pull/123")
                 self.assertFalse(any(call.args[0] == "push" for call in staging))
+
+    def test_confirmed_success_requires_pass_and_all_other_checks_complete(self):
+        passed = subprocess.CompletedProcess([], 0, "test\tpass\t10s\turl\nlint\tskipping\t0\turl\n", "")
+        result, executions, _, _ = self.run_flow([passed])
+        self.assertEqual(result["status"], "sucesso")
+        self.assertEqual(result["rodadas_correcao"], 0)
+        self.assertEqual(executions, 1)
 
     def test_confirmed_failed_check_alone_can_trigger_correction(self):
         checks = [
