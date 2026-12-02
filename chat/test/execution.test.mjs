@@ -4,6 +4,19 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { createExecution } from "../lib/execution.mjs";
 
+test("validação operacional ou tipo ausente não inicia preparação nem E08", async () => {
+  let calls = 0;
+  const execution = createExecution({
+    prepare: async () => { calls++; throw new Error("não deve preparar"); },
+    spawn: () => { calls++; throw new Error("não deve iniciar"); },
+  });
+  for (const kind of [undefined, "validacao", "outro"]) {
+    await assert.rejects(execution.start("s", { demand: "Verificar operação", approved: true, kind }), /validaç|tipo/i);
+  }
+  assert.equal(calls, 0);
+  assert.equal(execution.get("s"), null);
+});
+
 test("motivos reconhecidos são fixos e dados livres ou códigos desconhecidos não vazam", async () => {
   const cases = [
     ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
