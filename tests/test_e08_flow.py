@@ -170,6 +170,15 @@ class FlowTests(unittest.TestCase):
             flow.wait_checks("feat/test", attempts=1)
         self.assertEqual(caught.exception.codigo, "CI_TIMEOUT")
 
+    @patch("flow.subprocess.run")
+    def test_hung_ci_query_respects_five_minute_deadline(self, run):
+        run.side_effect = subprocess.TimeoutExpired("gh", 300)
+        with self.assertRaises(TimeoutError) as caught:
+            flow.wait_checks("feat/test")
+        self.assertEqual(caught.exception.codigo, "CI_TIMEOUT")
+        self.assertGreater(run.call_args.kwargs["timeout"], 0)
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 300)
+
     @patch("flow.subprocess.check_output")
     @patch("flow.subprocess.run")
     def test_remote_confirmation_failure_has_host_code(self, run, output):
