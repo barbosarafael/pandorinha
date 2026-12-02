@@ -297,8 +297,14 @@ class ValidationTests(unittest.TestCase):
             argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
                     "--demand", str(demand), "--result", str(root / "result")]
             failed = {"status": "falha", "etapa": "testes", "motivo": "exit 17"}
+            def fake_opencode(workspace, prompt, session):
+                self.assertEqual(session, "ses_test" if attempts else None)
+                fake_run(*flow.opencode_command(workspace, prompt, session))
+                return "ses_test", 0
+
             with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
                  patch.object(flow, "run", side_effect=fake_run), \
+                 patch.object(flow, "run_opencode", side_effect=fake_opencode), \
                  patch.object(flow, "run_validations", return_value=failed) as validations, \
                  patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):

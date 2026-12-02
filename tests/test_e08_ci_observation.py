@@ -50,8 +50,14 @@ class CIObservationTests(unittest.TestCase):
 
             argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
                     "--demand", str(demand), "--result", str(result)]
+            def fake_opencode(workspace, prompt, session):
+                self.assertEqual(session, "ses_test" if executions else None)
+                fake_run(*flow.opencode_command(workspace, prompt, session))
+                return "ses_test", 0
+
             with patch.object(flow.Path, "home", return_value=root), \
                  patch.object(flow, "prepare_base"), patch.object(flow, "run", side_effect=fake_run), \
+                 patch.object(flow, "run_opencode", side_effect=fake_opencode), \
                  patch.object(flow, "run_staging_git") as staging, \
                  patch.object(flow, "sync_workspace"), \
                  patch.object(flow, "apply_validations", side_effect=lambda outcome, *args: outcome), \

@@ -23,9 +23,15 @@ class SessionTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 flow.session_id_from_events(io.BytesIO(data))
 
-    def test_stream_rejects_oversized_event(self):
-        with self.assertRaises(ValueError):
-            flow.session_id_from_events(io.BytesIO(b"x" * (1024 * 1024 + 2)))
+    def test_stream_skips_oversized_tool_event_after_identifying_session(self):
+        start = b'{"type":"step_start","sessionID":"ses_abc123"}\n'
+        tool = json.dumps({"type": "tool_use", "sessionID": "ses_abc123",
+                           "part": {"output": "x" * (1024 * 1024 + 2)}}).encode() + b"\n"
+        self.assertEqual(flow.session_id_from_events(io.BytesIO(start + tool)), "ses_abc123")
+
+    def test_error_event_without_session_reports_startup_failure(self):
+        with self.assertRaisesRegex(ValueError, "inicialização"):
+            flow.session_id_from_events(io.BytesIO(b'{"type":"error","sessionID":""}\n'))
 
     def test_resume_command_uses_specific_session_and_never_continue(self):
         initial = flow.opencode_command("/workspace", "demand", None)

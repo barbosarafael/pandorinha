@@ -424,24 +424,39 @@ def opencode_command(workspace, prompt, session):
 def session_id_from_events(stream):
     session = None
     invalid = False
+    startup_error = False
+    oversized = False
     while True:
         line = stream.readline(1024 * 1024 + 1)
         if not line:
             break
-        if len(line) > 1024 * 1024 or not line.endswith(b"\n"):
+        if oversized:
+            oversized = not line.endswith(b"\n")
+            continue
+        if len(line) > 1024 * 1024:
+            oversized = not line.endswith(b"\n")
+            if not session:
+                invalid = True
+            continue
+        if not line.endswith(b"\n"):
             invalid = True
             continue
         try:
             event = json.loads(line)
+            if event.get("type") == "error" and not event.get("sessionID"):
+                startup_error = True
+                continue
             candidate = event["sessionID"]
             if not isinstance(candidate, str) or not re.fullmatch(r"ses_[A-Za-z0-9]+", candidate):
                 raise ValueError()
             if session is not None and candidate != session:
                 raise ValueError()
             session = candidate
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             invalid = True
-    if invalid or not session:
+    if startup_error:
+        raise ValueError("Falha de inicialização do OpenCode")
+    if invalid or oversized or not session:
         raise ValueError("Não foi possível identificar a sessão OpenCode")
     return session
 
@@ -719,6 +734,7 @@ def main():
             start("correção" if previous else "execução", correction_round if previous else None)
             report.unlink(missing_ok=True)
             prompt = container_prompt(demand, previous)
+            outcome = None
             try:
                 if previous and not session_id:
                     raise ValueError("Sessão OpenCode indisponível")
@@ -726,6 +742,7 @@ def main():
                 if exit_code:
                     raise subprocess.CalledProcessError(exit_code, "OpenCode")
             except ValueError as exc:
+                outcome = {"status": "falha", "etapa": "execução", "motivo": str(exc)}
                 raise HostFailure("SESSION_UNAVAILABLE", str(exc)) from None
             except (subprocess.CalledProcessError, OSError) as exc:
                 outcome = {"status": "falha", "etapa": "execução",
