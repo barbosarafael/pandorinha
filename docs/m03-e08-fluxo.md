@@ -31,8 +31,10 @@ próprio fluxo numa branch de PR, sem pressupor que já tenha sido mergeada.
 ## Limites
 
 O E09 adiciona até duas rodadas de correção para implementação, revisão, testes
-ou CI, compartilhadas por toda a execução. O OpenCode informa o resultado em
-JSON; esse relato não é uma comprovação independente de revisão. Uma falha
+ou CI, compartilhadas por toda a execução. O prompt exige revisão independente
+do `code-reviewer` ECC para mudanças de código. O OpenCode informa o resultado
+em JSON; esse relato não é uma comprovação independente de que a revisão ocorreu:
+o host não verifica a chamada ou a conclusão do revisor. Uma falha
 relatada pelo agente, inclusive na revisão ECC, continua impedindo a publicação.
 Após um relato de sucesso, o host executa sequencialmente no Docker restrito
 `python3 -m unittest discover -s tests`, `npm ci`, `npm test` e `npm run build`

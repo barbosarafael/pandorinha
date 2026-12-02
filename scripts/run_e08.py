@@ -158,8 +158,8 @@ def run_with_bounded_output(args):
         os.close(write_fd)
         stop.set()
         reader.join(timeout=1)
-        if reader.is_alive():
-            raise RuntimeError("Falha ao encerrar captura da validação")
+        if reader.is_alive() and error is None:
+            error = OSError("falha ao encerrar captura da validação")
     if capture_errors and error is None:
         error = OSError("falha na captura da saída de validação")
     return completed, bytes(first + last), error
@@ -270,7 +270,9 @@ def _run_validations(workspace, archive, number, artifacts):
                                   "Não foi possível remover o contêiner de validação")
             if record["codigo_saida"] != 0:
                 archive.write_validation_output(number, output)
-                reason = (f"Falha na captura ou execução: {record['erro']}"
+                reason = (f"Validação {command!r} excedeu 600 segundos"
+                          if record.get("timeout") else
+                          f"Falha na captura ou execução: {record['erro']}"
                           if "erro" in record else
                           f"Validação {command!r} falhou (código {record['codigo_saida']})")
                 return {"status": "falha", "etapa": "testes",
