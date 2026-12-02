@@ -82,7 +82,9 @@ test("destaca evento iniciado e CI confirmado apenas pelo resultado", () => {
 
 test("conta apenas rodadas de correção iniciadas distintas enquanto executa", () => {
   const execution = { running: true, elapsedMs: 0, events: [], result: null };
-  assert.match(render(execution), /Correções: desconhecido/);
+  assert.match(render(execution), /Correções: 0/);
+  execution.events = [{ etapa: "execução", estado: "iniciada" }, { etapa: "correção", estado: "concluída", rodada: 1 }];
+  assert.match(render(execution), /Correções: 0/);
   execution.events = [
     { etapa: "execução", estado: "iniciada" },
     { etapa: "correção", estado: "iniciada", rodada: 1 },
