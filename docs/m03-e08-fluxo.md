@@ -43,7 +43,11 @@ credenciais OpenCode, HOME do host ou socket Docker. `npm ci` requer rede.
 Os demais comandos rodam com rede desativada. As validações usam cópia
 descartável do workspace; alterações em arquivos publicáveis são recusadas.
 A cópia é montada somente para leitura; `node_modules` e `.next` usam áreas
-graváveis separadas e descartáveis.
+graváveis separadas e descartáveis. O arquivo gerado `next-env.d.ts` também
+usa um arquivo descartável; se já existir, seu conteúdo inicial é preservado.
+Os demais arquivos do projeto, inclusive `tsconfig.json`, permanecem somente
+para leitura: uma alteração automática exigida pelo Next neles causa falha,
+mesmo que fosse possível em um checkout gravável do CI.
 A saída não confiável é descartada para impedir falsificação de eventos do chat.
 Cada comando tem limite de 600 segundos; em timeout o host tenta remover o
 contêiner e registra eventuais erros de limpeza.
@@ -153,6 +157,15 @@ impedem publicação e que a cópia de validação não altera o workspace origi
 Cobertura percentual não foi medida: `python3 -m coverage --version` informou
 que o módulo não está instalado. Essas verificações não demonstram segurança
 contra código hostil nem substituem a revisão humana.
+
+Verificações finais do PR #32: os testes reproduziram RED para links simbólicos
+nos destinos e no diretório pai, para o arquivo gerado ausente e para o falso
+bloqueio de um placeholder não ignorado; GREEN passou com 11 testes via
+`python3 -m unittest discover -s tests -p test_e08_validation.py`. Antes da
+correção, em cópia limpa sem `next-env.d.ts`, `node_modules` ou `.next`, o build
+retornou 1 com erro `EROFS` em `next-env.d.ts`. Após a correção, o mesmo fluxo
+completo em Docker retornou 0 em cada um dos quatro comandos. Links para
+diretórios externos e destinos inexistentes foram testados sem criação externa.
 
 As jornadas e testes foram derivados da solicitação E08. RED:
 `python3 -m unittest discover -s tests -p test_e08_flow.py -v` falhou porque
