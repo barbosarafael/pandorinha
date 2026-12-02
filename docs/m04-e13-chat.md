@@ -42,9 +42,13 @@ ativo; não garante controle de contêineres órfãos após interrupção abrupt
   bloqueio entre processos. `npm run build` compilou a interface e as rotas.
 - A cobertura do módulo de execução é parcial; interface visual e isolamento
   contra código hostil não estão comprovados.
-- **Validação de uma demanda real pelo Chat pendente.** Não há aceite funcional
-  do E13 até observar execução, PR e CI de uma demanda solicitada e aprovada
-  pelo usuário. Nenhum merge automático é realizado.
+- **Encerramento funcional:** no [PR #41](https://github.com/barbosarafael/pandorinha/pull/41),
+  o usuário confirmou a implementação funcional; o PR foi publicado e o CI
+  aprovado. Não houve intervenções técnicas humanas, houve uma rodada de
+  correção e o tempo total foi de 344 segundos. O consumo de tokens é
+  desconhecido e a utilização efetiva do ECC ainda não foi comprovada. Não se
+  presume merge; nenhum merge automático é realizado. Essa jornada não prova
+  repetibilidade nem elimina os limites anteriores.
 
 ### Correção do ambiente de execução
 
@@ -64,4 +68,5 @@ Essa tentativa não foi repetida nesta correção.
 - O fluxo autônomo, suas permissões e o volume de credenciais não foram alterados
   nem revalidados. A verificação de versão não comprova a execução de testes ou
   build do Chat dentro do contêiner. Os testes estáticos não têm uma métrica de
-  cobertura funcional aplicável; a validação real ponta a ponta continua pendente.
+  cobertura funcional aplicável; naquela tentativa a validação real ponta a
+  ponta ainda estava pendente, posteriormente exercitada no PR #41 acima.
