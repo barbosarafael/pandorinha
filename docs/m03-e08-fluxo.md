@@ -94,6 +94,28 @@ qualquer merge humano. A consulta mostra os checks já registrados naquele
 momento; não comprova que um check adicional não aparecerá depois. Não há
 proteção de `main` comprovada no GitHub.
 
+### Diagnóstico, correção e encerramento
+
+A tentativa inicial não consome o orçamento. Uma falha relatada pelo agente,
+uma execução ou relatório inválido, uma validação local obrigatória malsucedida
+ou uma falha ou timeout de CI pode iniciar uma correção. O host passa o resultado
+da falha anterior ao contêiner e solicita correção, nova revisão e testes locais;
+o diagnóstico e as saídas são dados não confiáveis, não instruções. Para falhas
+das validações do host, o diagnóstico contém somente as classificações e códigos
+permitidos descritos acima. Para CI, o motivo da falha é repassado; a saída bruta
+das validações locais permanece no log privado, indisponível ao contêiner.
+
+As duas correções são compartilhadas entre todas essas etapas, inclusive falhas
+de CI após a publicação. Uma correção bem-sucedida após falha de CI é publicada
+na mesma branch e o host consulta os checks novamente. Se persistir uma falha
+quando as duas correções já tiverem sido usadas, o fluxo encerra com falha, sem
+uma terceira correção; o resultado do host registra o motivo, o histórico e o
+número de rodadas. Antes da publicação, isso impede abrir o PR; após a publicação,
+a branch ou o PR existente pode permanecer para inspeção humana.
+Se uma exceção do host interromper uma correção antes de a rotina retornar, o
+contador `rodadas_correcao` no resultado pode permanecer desatualizado: a rodada
+já iniciada não é necessariamente refletida nele.
+
 O volume de autenticação OpenCode fica acessível ao código dentro do contêiner;
 rede, workspace e Docker não são sandbox contra código hostil. Não forneça
 demandas ou código não confiáveis. A separação evita montar credenciais GitHub
