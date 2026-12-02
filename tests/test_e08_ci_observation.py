@@ -67,6 +67,8 @@ class CIObservationTests(unittest.TestCase):
         scenarios = {
             "pending": [subprocess.CompletedProcess([], 1, "test\tpending\t0\turl\n", "")] * 60,
             "missing": [subprocess.CompletedProcess([], 1, "", "no checks reported")] * 60,
+            "required_absent": [subprocess.CompletedProcess([], 0, "GitGuardian Security Checks\tpass\t1s\turl\n", "")] * 60,
+            "required_skipped": [subprocess.CompletedProcess([], 0, "test\tskipping\t0\turl\nGitGuardian\tpass\t1s\turl\n", "")] * 60,
             "query_error": [subprocess.CompletedProcess([], 1, "", "API unavailable")],
             "missing_cli": [FileNotFoundError("gh")],
             "query_timeout": [subprocess.TimeoutExpired("gh", 300)],
@@ -95,6 +97,17 @@ class CIObservationTests(unittest.TestCase):
         self.assertEqual(result["status"], "sucesso")
         self.assertEqual(result["rodadas_correcao"], 0)
         self.assertEqual(executions, 1)
+
+    def test_waits_until_required_test_check_is_approved(self):
+        checks = [
+            subprocess.CompletedProcess([], 0, "GitGuardian\tpass\t1s\turl\n", ""),
+            subprocess.CompletedProcess([], 0, "GitGuardian\tpass\t1s\turl\ntest\tpass\t10s\turl\n", ""),
+        ]
+        with patch.object(flow.subprocess, "run", side_effect=checks) as run, \
+             patch.object(flow.time, "sleep") as sleep:
+            flow.wait_checks("chat/teste", attempts=2)
+        self.assertEqual(run.call_count, 2)
+        sleep.assert_called_once()
 
     def test_confirmed_failed_check_alone_can_trigger_correction(self):
         checks = [
