@@ -15,6 +15,15 @@ test("prepara contexto delimitado e solicita consolidação e esclarecimentos", 
   assert.match(prompt, /Sem animações/);
   assert.match(prompt, /ambiguidades/i);
   assert.match(prompt, /JSON/);
+  assert.match(prompt, /título.*português/i);
+});
+
+test("preparação inclui título contextual válido na mesma resposta", () => {
+  assert.deepEqual(parsePreparation('{"demanda":"Criar tela azul","titulo":"Criar tela azul","perguntas":[]}'),
+    { demanda: "Criar tela azul", titulo: "Criar tela azul", perguntas: [] });
+  for (const titulo of ["", "  ", "x".repeat(81), "a\nb", "a\rb", "a\0b"]) {
+    assert.throws(() => parsePreparation(JSON.stringify({ demanda: "Algo", titulo, perguntas: [] })), /resposta/i);
+  }
 });
 
 test("aceita identificação automática e rejeita início manual inválido", () => {
@@ -44,7 +53,7 @@ test("contexto excessivo ou insuficiente gera pergunta sem truncamento", () => {
 });
 
 test("aceita demanda consolidada ou perguntas, mas não resposta inválida", () => {
-  assert.deepEqual(parsePreparation('{"demanda":"Criar tela azul, sem animações.","perguntas":[]}'), { demanda: "Criar tela azul, sem animações.", perguntas: [] });
+  assert.deepEqual(parsePreparation('{"demanda":"Criar tela azul, sem animações.","titulo":"Criar tela azul","perguntas":[]}'), { demanda: "Criar tela azul, sem animações.", titulo: "Criar tela azul", perguntas: [] });
   assert.deepEqual(parsePreparation('{"demanda":"","perguntas":["Qual cor?"]}'), { demanda: "", perguntas: ["Qual cor?"] });
   assert.throws(() => parsePreparation('{"demanda":"Algo","perguntas":["Qual cor?"]}'), /resposta/i);
   assert.throws(() => parsePreparation("texto livre"), /resposta/i);

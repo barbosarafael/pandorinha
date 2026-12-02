@@ -7,6 +7,7 @@ import { AssistantMarkdown } from "../components/assistant-markdown.mjs";
 import { ExecutionCard } from "../components/execution-card.mjs";
 import { MessageCopy } from "../components/message-copy.mjs";
 import { ConversationExport } from "../components/conversation-export.mjs";
+import { validTitle } from "../lib/title.mjs";
 
 type Message = { role: "user" | "assistant" | "agent"; text: string };
 type Execution = { id?: string; running: boolean; elapsedMs: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
@@ -19,6 +20,7 @@ export default function Chat() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [choices, setChoices] = useState<{ id: string; title: string; updated: number }[]>([]);
   const [draft, setDraft] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
   const [executionKind, setExecutionKind] = useState("");
   const [questions, setQuestions] = useState<string[]>([]);
   const [demandStart, setDemandStart] = useState<number | null>(null);
@@ -67,10 +69,10 @@ export default function Chat() {
   }, [ready]);
 
   async function approve() {
-    if (!draft?.trim() || execution?.running || busy || executionKind !== "implementacao") return;
+    if (!draft?.trim() || !validTitle(title) || execution?.running || busy || executionKind !== "implementacao") return;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/execution", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demand: draft, approved: true, kind: executionKind }) });
+      const response = await fetch("/api/execution", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demand: draft, title, approved: true, kind: executionKind }) });
       if (!response.ok) throw new Error(await response.text());
       setExecution(await response.json());
       setDraft(null);
@@ -112,7 +114,7 @@ export default function Chat() {
       if (!response.ok) throw new Error(await response.text());
       const result = await response.json();
       if (result.perguntas.length) setQuestions(result.perguntas);
-      else setDraft(result.demanda);
+      else { setDraft(result.demanda); setTitle(result.titulo); }
     } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível preparar a demanda."); }
     finally { setBusy(false); }
   }
@@ -137,6 +139,9 @@ export default function Chat() {
           <p>Revise e ajuste o texto; se houver dúvidas ou demandas misturadas, esclareça na conversa antes de aprovar.</p>
           <p>Esta única aprovação inicia Docker, alterações e publicação de PR. O merge permanece humano.</p>
           <p>A demanda será publicada no PR: não inclua credenciais nem dados privados.</p>
+          <label htmlFor="pr-title" className="block font-semibold">Título do PR</label>
+          <input id="pr-title" value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} maxLength={80} className="my-3 w-full rounded bg-black/30 p-2" />
+          {!validTitle(title) && <p role="alert">Informe um título em uma linha, com até 80 caracteres.</p>}
           <textarea id="demand" value={draft} disabled={busy} onChange={(e) => { setDraft(e.target.value); setExecutionKind(""); }} rows={5} maxLength={20000} className="my-3 w-full rounded bg-black/30 p-2" />
           <p>Validação operacional sem implementação não é suportada por este fluxo; não a envie como implementação.</p>
           <label htmlFor="execution-kind">Tipo da demanda:</label>{" "}
@@ -145,7 +150,7 @@ export default function Chat() {
             <option value="implementacao">Implementação e publicação de PR</option>
             <option value="validacao">Somente validação operacional (não suportada)</option>
           </select>{" "}
-          <Button onClick={approve} disabled={busy || !!execution?.running || !draft.trim() || executionKind !== "implementacao"}>Aprovar e executar</Button>
+          <Button onClick={approve} disabled={busy || !!execution?.running || !draft.trim() || !validTitle(title) || executionKind !== "implementacao"}>Aprovar e executar</Button>
           <button className="ml-4" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button>
         </div>}
         {busy && <p role="status" className="animate-pulse text-sm text-zinc-400">Processando...</p>}

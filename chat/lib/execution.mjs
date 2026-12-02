@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { validTitle } from "./title.mjs";
 
 const failureMessages = new Map([
   ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
@@ -47,6 +48,7 @@ export function createExecution(options = {}) {
       if (!session || input?.approved !== true) throw new Error("É necessária a aprovação explícita.");
       if (typeof input.demand !== "string" || !input.demand.trim() || input.demand.length > 20000) throw new Error("Demanda inválida.");
       if (input.kind !== "implementacao") throw new Error("Escolha implementação; validação operacional não é suportada por este fluxo.");
+      if (!validTitle(input.title)) throw new Error("Título inválido: use até 80 caracteres em uma linha.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
       const job = current = { session, running: true, events: [], result: null, startedAt: now(), endedAt: null };
       let files;
@@ -56,7 +58,7 @@ export function createExecution(options = {}) {
         const branch = `chat/demanda-${job.id}`;
         const base = process.env.PANDORINHA_EXECUTION_BASE || "main";
         const child = spawn("python3", [path.join(root, "scripts/run_e08.py"), "--base", base, "--branch", branch,
-          "--title", "Demanda solicitada pelo Chat", "--demand", files.demand, "--result", files.result],
+          `--title=${input.title}`, "--demand", files.demand, "--result", files.result],
         { cwd: root, shell: false, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONUNBUFFERED: "1", PANDORINHA_CHAT_EVENTS: "1" } });
         let buffer = "";
         child.stdout.setEncoding("utf8");
