@@ -70,7 +70,8 @@ Para executar, converse e defina uma demanda, selecione a mensagem que marca
 seu início e escolha **Preparar execução**. O assistente consolida a conversa
 desde esse ponto e o eventual texto ainda não enviado; se encontrar ambiguidades,
 apresenta perguntas para esclarecimento. Confira e ajuste o rascunho editável
-antes de clicar em **Aprovar e executar**. Selecione novamente o início para
+e o título contextual do PR antes de clicar em **Aprovar e executar**. O título
+deve ter até 80 caracteres e uma única linha. Selecione novamente o início para
 cada demanda. Escolha explicitamente implementação para continuar: validação
 operacional sem implementação não é suportada por esse fluxo. A escolha depende
 do usuário, não é uma classificação semântica automática do texto.
