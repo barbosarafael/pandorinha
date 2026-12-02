@@ -99,6 +99,16 @@ class ValidationTests(unittest.TestCase):
         completed = subprocess.run([os.sys.executable, "-c", code], timeout=3)
         self.assertEqual(completed.returncode, 0)
 
+    def test_reader_failure_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = flow.ReportArchive(root / "archive", str(uuid.uuid4()))
+            with patch.object(flow.select, "select", side_effect=OSError("read error")), \
+                 patch.object(flow.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+                result = flow.run_validations(root, archive, 0)
+            self.assertEqual(result["status"], "falha")
+            self.assertIn("captura", result["motivo"])
+
     def test_make_and_scripts_have_same_restricted_prerequisites(self):
         root = Path(__file__).resolve().parents[1]
         dockerfile = (root / "docker/Dockerfile").read_text()
