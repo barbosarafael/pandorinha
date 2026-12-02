@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Executa uma demanda em cópia isolada e publica o resultado no host."""
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -105,12 +106,31 @@ def run_validations(workspace, archive, number):
     """Executa o contrato do CI no Docker, sem montar dados do OpenCode."""
     with tempfile.TemporaryDirectory(prefix="pandorinha-artifacts-") as tmp:
         artifacts = Path(tmp)
-        for name in ("node_modules", ".next"):
-            (artifacts / name).mkdir()
-            target = workspace / "chat" / name
-            target.mkdir(parents=True, exist_ok=True)
-            if target.is_symlink():
-                raise ValueError("diretório de artefatos inválido")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        with contextlib.ExitStack() as stack:
+            root = os.open(workspace, flags)
+            stack.callback(os.close, root)
+            try:
+                os.mkdir("chat", dir_fd=root)
+            except FileExistsError:
+                pass
+            chat = os.open("chat", flags, dir_fd=root)
+            stack.callback(os.close, chat)
+            for name in ("node_modules", ".next"):
+                (artifacts / name).mkdir()
+                try:
+                    os.mkdir(name, dir_fd=chat)
+                except FileExistsError:
+                    pass
+                fd = os.open(name, flags, dir_fd=chat)
+                os.close(fd)
+            fd = os.open("next-env.d.ts", os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW |
+                         os.O_NONBLOCK, 0o600, dir_fd=chat)
+            with os.fdopen(fd, "rb") as source:
+                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                    raise ValueError("artefato não é arquivo regular")
+                with (artifacts / "next-env.d.ts").open("wb") as target:
+                    shutil.copyfileobj(source, target)
         return _run_validations(workspace, archive, number, artifacts)
 
 
@@ -129,6 +149,7 @@ def _run_validations(workspace, archive, number, artifacts):
                 "--mount", f"type=bind,src={workspace},dst=/workspace,readonly",
                 "--mount", f"type=bind,src={artifacts / 'node_modules'},dst=/workspace/chat/node_modules",
                 "--mount", f"type=bind,src={artifacts / '.next'},dst=/workspace/chat/.next",
+                "--mount", f"type=bind,src={artifacts / 'next-env.d.ts'},dst=/workspace/chat/next-env.d.ts",
                 "--workdir", directory, "--entrypoint", command[0],
                 "pandorinha-e05:local", *command[1:],
             ]
