@@ -15,7 +15,7 @@ export function ExecutionCard({ execution }) {
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
   const ci = result?.etapa === "CI" && result.status === "sucesso" ? "aprovado" : "não confirmado";
   const startedRounds = new Set(events.filter((event) => event.etapa === "correção" && event.estado === "iniciada").map((event) => event.rodada));
-  const corrections = running ? (startedRounds.size || "desconhecido") : (result?.rodadas_correcao ?? "desconhecido");
+  const corrections = running ? startedRounds.size : (result?.rodadas_correcao ?? "desconhecido");
 
   return h("section", { "aria-live": "polite", className: "min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#191c22] text-sm shadow-lg" },
     h("header", { className: "flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-5" },
