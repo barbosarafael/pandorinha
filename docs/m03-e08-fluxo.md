@@ -36,6 +36,12 @@ do `code-reviewer` ECC para mudanças de código. O OpenCode informa o resultado
 em JSON; esse relato não é uma comprovação independente de que a revisão ocorreu:
 o host não verifica a chamada ou a conclusão do revisor. Uma falha
 relatada pelo agente, inclusive na revisão ECC, continua impedindo a publicação.
+As instruções pedem os pareceres `APROVADO`, `APROVADO_COM_RESSALVAS`,
+`BLOQUEADO` ou `INCONCLUSIVO`: ressalvas não bloqueantes não são falhas
+automáticas; requisitos obrigatórios e de segurança continuam bloqueantes, e
+parecer inconclusivo não autoriza publicação. Essas instruções orientam os
+agentes, mas o host não garante deterministicamente que o parecer seja emitido
+ou respeitado. O formato JSON e os gates do host não são alterados por isso.
 Após um relato de sucesso, o host executa sequencialmente no Docker restrito
 `python3 -m unittest discover -s tests`, `npm ci`, `npm test` e `npm run build`
 (os três últimos em `chat/`). O build inclui a verificação TypeScript. Cada
