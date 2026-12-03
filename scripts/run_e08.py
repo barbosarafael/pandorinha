@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -325,7 +326,14 @@ def progress(stage, state="iniciada", round_number=None):
         print("PANDORINHA_EVENT " + json.dumps(event), flush=True)
 
 
-def normalize_observation(event):
+def observation_timestamp():
+    try:
+        return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    except Exception:
+        return None
+
+
+def normalize_observation(event, run_id=None, round_number=None, received_at=None):
     """Constrói apenas fatos com semântica conhecida; nunca copia conteúdo livre."""
     if not isinstance(event, dict) or event.get("type") != "tool_use":
         return None
@@ -350,6 +358,17 @@ def normalize_observation(event):
         result["agente"] = agent
         # Conclusão da chamada de ferramenta não comprova conclusão do agente.
         result["estado"] = "chamada_concluida"
+    try:
+        activity_id = str(uuid.uuid4())
+    except Exception:
+        activity_id = None
+    try:
+        execution_id = str(uuid.UUID(run_id)) if run_id is not None else None
+    except (ValueError, TypeError, AttributeError):
+        execution_id = None
+    result.update(execucao_id=execution_id, atividade_id=activity_id,
+                  recebido_em=received_at,
+                  rodada=round_number if type(round_number) is int and round_number >= 0 else None)
     return result
 
 
@@ -367,8 +386,8 @@ class ObservationEmitter:
             except OSError:
                 pass
 
-    def __call__(self, event):
-        observation = normalize_observation(event)
+    def __call__(self, event, run_id=None, round_number=None, received_at=None):
+        observation = normalize_observation(event, run_id, round_number, received_at)
         if observation is None:
             return
         line = ("PANDORINHA_EVENT " + json.dumps(observation) + "\n").encode()
@@ -494,7 +513,7 @@ def opencode_command(workspace, prompt, session):
     return command + [prompt]
 
 
-def session_id_from_events(stream, observer=None):
+def session_id_from_events(stream, observer=None, timestamped_observer=None):
     session = None
     invalid = False
     startup_error = False
@@ -503,6 +522,7 @@ def session_id_from_events(stream, observer=None):
         line = stream.readline(1024 * 1024 + 1)
         if not line:
             break
+        received_at = observation_timestamp() if timestamped_observer is not None else None
         if oversized:
             oversized = not line.endswith(b"\n")
             continue
@@ -530,6 +550,11 @@ def session_id_from_events(stream, observer=None):
                     observer(event)
                 except Exception:
                     pass
+            if timestamped_observer is not None:
+                try:
+                    timestamped_observer(event, received_at)
+                except Exception:
+                    pass
         except (ValueError, KeyError, TypeError, AttributeError):
             invalid = True
     if startup_error:
@@ -555,14 +580,16 @@ def verify_session(workspace, session):
         raise ValueError("Sessão OpenCode indisponível") from None
 
 
-def run_opencode(workspace, prompt, session):
+def run_opencode(workspace, prompt, session, run_id=None, round_number=None):
     if session:
         verify_session(workspace, session)
     process = subprocess.Popen(opencode_command(workspace, prompt, session),
                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     error = None
     try:
-        found = session_id_from_events(process.stdout, observation_emitter())
+        emitter = observation_emitter()
+        observer = (lambda event, timestamp: emitter(event, run_id, round_number, timestamp)) if emitter else None
+        found = session_id_from_events(process.stdout, timestamped_observer=observer)
     except ValueError as exc:
         error = exc
     finally:
@@ -823,7 +850,7 @@ def main():
             try:
                 if previous and not session_id:
                     raise ValueError("Sessão OpenCode indisponível")
-                session_id, exit_code = run_opencode(workspace, prompt, session_id)
+                session_id, exit_code = run_opencode(workspace, prompt, session_id, run_id, correction_round)
                 if exit_code:
                     raise subprocess.CalledProcessError(exit_code, "OpenCode")
             except OpenCodeStartupError as exc:
