@@ -40,6 +40,7 @@ class RetentionTests(unittest.TestCase):
             demand.write_text("demanda sintética")
             run_id = str(uuid.uuid4())
             attempts = []
+            contexts = []
 
             def fake_run(*args, cwd=None):
                 if args[:2] == ("git", "clone"):
@@ -56,8 +57,11 @@ class RetentionTests(unittest.TestCase):
 
             argv = ["run_e08.py", "--branch", f"chat/demanda-{run_id}", "--title", "Teste",
                     "--demand", str(demand), "--result", str(result)]
-            def fake_opencode(workspace, prompt, session):
+            def fake_opencode(workspace, prompt, session, execution_id, round_number, observation_context):
                 self.assertEqual(session, "ses_test" if attempts else None)
+                self.assertEqual(execution_id, run_id)
+                self.assertEqual(round_number, len(attempts))
+                contexts.append(observation_context)
                 fake_run(*flow.opencode_command(workspace, prompt, session))
                 return "ses_test", 0
 
@@ -68,6 +72,7 @@ class RetentionTests(unittest.TestCase):
                     flow.main()
             archive = root / ".local/state/pandorinha/e08" / run_id
             self.assertEqual(attempts, [0, 1, 2])
+            self.assertTrue(all(context is contexts[0] for context in contexts))
             self.assertEqual([json.loads((archive / f"tentativa-{n}.json").read_text())["motivo"]
                               for n in attempts], ["falha 0", "falha 1", "falha 2"])
             self.assertEqual(json.loads((archive / "resultado.json").read_text())["rodadas_correcao"], 2)
@@ -94,8 +99,9 @@ class RetentionTests(unittest.TestCase):
                     attempts.append(1)
             argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
                     "--demand", str(demand), "--result", str(root / "result")]
-            def fake_opencode(workspace, prompt, session):
+            def fake_opencode(workspace, prompt, session, execution_id, round_number, observation_context):
                 self.assertEqual(session, "ses_test" if attempts else None)
+                self.assertEqual(round_number, len(attempts))
                 fake_run(*flow.opencode_command(workspace, prompt, session))
                 return "ses_test", 0
 

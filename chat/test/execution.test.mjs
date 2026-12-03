@@ -141,6 +141,7 @@ test("guarda eventos estruturados, rodadas e duração sem copiar dados livres",
   await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
   assert.deepEqual(execution.get("s").events, []);
   now = 3500;
+  child.stdout.write('PANDORINHA_EVENT {"tipo":"observacao","versao":1,"atividade":"shell","estado":"concluida","execucao_id":"f6a183f6-6a50-423c-9bcb-a8d4fbb2fd77","atividade_id":"50f2d2ed-6f4f-44b3-8326-b0d577d8d8fd","recebido_em":"2026-12-03T12:00:00Z","rodada":0}\n');
   child.stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"iniciada","texto":"segredo"}\n');
   child.stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"falhou"}\n');
   child.stdout.write('PANDORINHA_EVENT {"etapa":"correção","estado":"iniciada","rodada":1}\n');

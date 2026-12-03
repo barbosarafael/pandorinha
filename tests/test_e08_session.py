@@ -57,6 +57,16 @@ class SessionTests(unittest.TestCase):
             flow.run_opencode("/workspace", "correction", "ses_abc123")
         subprocess.Popen.assert_not_called()
 
+    @patch.object(flow, "verify_session")
+    @patch.object(flow.subprocess, "Popen")
+    def test_divergent_resumed_session_with_nonzero_exit_keeps_session_error(self, popen, verify):
+        popen.return_value.stdout = io.BytesIO(
+            b'{"type":"step_start","sessionID":"ses_other"}\n')
+        popen.return_value.wait.return_value = 1
+        with self.assertRaisesRegex(ValueError, "Sessão OpenCode divergente") as raised:
+            flow.run_opencode("/workspace", "correction", "ses_abc123")
+        self.assertNotIsInstance(raised.exception, flow.OpenCodeStartupError)
+
 
 if __name__ == "__main__":
     unittest.main()
