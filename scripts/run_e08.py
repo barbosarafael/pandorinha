@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import queue
@@ -21,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "barbosarafael/pandorinha"
+OBSERVATION_ID_LIMIT = 4096
 COMMIT_NAME = "Rafael Barbosa"
 COMMIT_EMAIL = "lul.rafaelbarbosa@gmail.com"
 
@@ -333,7 +335,7 @@ def observation_timestamp():
         return None
 
 
-def normalize_observation(event, run_id=None, round_number=None, received_at=None):
+def normalize_observation(event, run_id=None, round_number=None, received_at=None, context=None):
     """Constrói apenas fatos com semântica conhecida; nunca copia conteúdo livre."""
     if not isinstance(event, dict) or event.get("type") != "tool_use":
         return None
@@ -358,10 +360,7 @@ def normalize_observation(event, run_id=None, round_number=None, received_at=Non
         result["agente"] = agent
         # Conclusão da chamada de ferramenta não comprova conclusão do agente.
         result["estado"] = "chamada_concluida"
-    try:
-        activity_id = str(uuid.uuid4())
-    except Exception:
-        activity_id = None
+    activity_id = context.activity_id(event) if context is not None else None
     try:
         execution_id = str(uuid.UUID(run_id)) if run_id is not None else None
     except (ValueError, TypeError, AttributeError):
@@ -370,6 +369,30 @@ def normalize_observation(event, run_id=None, round_number=None, received_at=Non
                   recebido_em=received_at,
                   rodada=round_number if type(round_number) is int and round_number >= 0 else None)
     return result
+
+
+class ObservationContext:
+    """Identidade e deduplicação efêmeras, isoladas por execução E08."""
+    def __init__(self):
+        try:
+            self.key = os.urandom(32)
+        except Exception:
+            self.key = None
+        self.seen = set()
+
+    def activity_id(self, event):
+        part = event.get("part", {})
+        values = (event.get("sessionID"), part.get("messageID"), part.get("id"))
+        if (not self.key or part.get("sessionID") != values[0]
+                or any(not isinstance(value, str) or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{1,256}", value) for value in values)):
+            return None
+        try:
+            payload = json.dumps(values, separators=(",", ":"), ensure_ascii=True).encode()
+            digest = hmac.new(self.key, payload, hashlib.sha256).digest()
+            return str(uuid.UUID(bytes=digest[:16], version=4))
+        except Exception:
+            return None
 
 
 class ObservationEmitter:
@@ -386,13 +409,26 @@ class ObservationEmitter:
             except OSError:
                 pass
 
-    def __call__(self, event, run_id=None, round_number=None, received_at=None):
-        observation = normalize_observation(event, run_id, round_number, received_at)
+    def __call__(self, event, run_id=None, round_number=None, received_at=None, context=None):
+        if context is not None and len(context.seen) >= OBSERVATION_ID_LIMIT:
+            return
+        part = event.get("part", {}) if isinstance(event, dict) else {}
+        if isinstance(part, dict) and "sessionID" in part and part["sessionID"] != event.get("sessionID"):
+            return
+        if context is not None and (not isinstance(part, dict) or part.get("sessionID") != event.get("sessionID")
+                                    or not part.get("sessionID")):
+            return
+        observation = normalize_observation(event, run_id, round_number, received_at, context)
         if observation is None:
+            return
+        activity_id = observation["atividade_id"]
+        if context is not None and activity_id is not None and activity_id in context.seen:
             return
         line = ("PANDORINHA_EVENT " + json.dumps(observation) + "\n").encode()
         try:
             self.events.put_nowait(line)
+            if context is not None and activity_id is not None:
+                context.seen.add(activity_id)
         except queue.Full:
             pass
 
@@ -513,7 +549,7 @@ def opencode_command(workspace, prompt, session):
     return command + [prompt]
 
 
-def session_id_from_events(stream, observer=None, timestamped_observer=None):
+def session_id_from_events(stream, observer=None, timestamped_observer=None, expected_session=None):
     session = None
     invalid = False
     startup_error = False
@@ -545,6 +581,8 @@ def session_id_from_events(stream, observer=None, timestamped_observer=None):
             if session is not None and candidate != session:
                 raise ValueError()
             session = candidate
+            if expected_session is not None and candidate != expected_session:
+                continue
             if observer is not None:
                 try:
                     observer(event)
@@ -561,6 +599,8 @@ def session_id_from_events(stream, observer=None, timestamped_observer=None):
         raise OpenCodeStartupError("Falha de inicialização do OpenCode")
     if invalid or oversized or not session:
         raise ValueError("Não foi possível identificar a sessão OpenCode")
+    if expected_session is not None and session != expected_session:
+        raise ValueError("Sessão OpenCode divergente")
     return session
 
 
@@ -580,7 +620,7 @@ def verify_session(workspace, session):
         raise ValueError("Sessão OpenCode indisponível") from None
 
 
-def run_opencode(workspace, prompt, session, run_id=None, round_number=None):
+def run_opencode(workspace, prompt, session, run_id=None, round_number=None, observation_context=None):
     if session:
         verify_session(workspace, session)
     process = subprocess.Popen(opencode_command(workspace, prompt, session),
@@ -588,8 +628,9 @@ def run_opencode(workspace, prompt, session, run_id=None, round_number=None):
     error = None
     try:
         emitter = observation_emitter()
-        observer = (lambda event, timestamp: emitter(event, run_id, round_number, timestamp)) if emitter else None
-        found = session_id_from_events(process.stdout, timestamped_observer=observer)
+        observer = (lambda event, timestamp: emitter(event, run_id, round_number, timestamp, observation_context)) if emitter else None
+        found = session_id_from_events(process.stdout, timestamped_observer=observer,
+                                       expected_session=session)
     except ValueError as exc:
         error = exc
     finally:
@@ -826,6 +867,7 @@ def main():
           raise RuntimeError("Já existe uma demanda em andamento") from exc
       match = re.fullmatch(r"chat/demanda-([0-9a-f-]{36})", args.branch)
       run_id = match.group(1) if match else str(uuid.uuid4())
+      observation_context = ObservationContext()
       archive = ReportArchive(Path.home() / ".local/state/pandorinha/e08", run_id)
       prepare_base(ROOT, args.base, "https://github.com/" + REPO + ".git")
       with tempfile.TemporaryDirectory(prefix="pandorinha-e08-") as tmp:
@@ -850,7 +892,8 @@ def main():
             try:
                 if previous and not session_id:
                     raise ValueError("Sessão OpenCode indisponível")
-                session_id, exit_code = run_opencode(workspace, prompt, session_id, run_id, correction_round)
+                session_id, exit_code = run_opencode(workspace, prompt, session_id, run_id, correction_round,
+                                                      observation_context)
                 if exit_code:
                     raise subprocess.CalledProcessError(exit_code, "OpenCode")
             except OpenCodeStartupError as exc:
