@@ -5,7 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
 import { createExecutionStore, validateCard } from "./execution-store.mjs";
-import { observation } from "./observation.mjs";
+import { observation, ObservationDedup } from "./observation.mjs";
 import { emptySummary, progress, recordProgress } from "./execution-summary.mjs";
 
 const failureMessages = new Map([
@@ -87,7 +87,7 @@ export function createExecution(options = {}) {
       if (input.kind !== "implementacao") throw new Error("Escolha implementação; validação operacional não é suportada por este fluxo.");
       if (!validTitle(input.title)) throw new Error("Título inválido: use até 80 caracteres em uma linha.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
-      const job = current = { id: randomUUID(), session, title: input.title, running: true, events: [], seen: new Set(), summary: emptySummary(), result: null, startedAt: now(), endedAt: null };
+      const job = current = { id: randomUUID(), session, title: input.title, running: true, events: [], seen: new ObservationDedup(), summary: emptySummary(), result: null, startedAt: now(), endedAt: null };
       let files;
       try {
         await persist(job);
@@ -113,14 +113,11 @@ export function createExecution(options = {}) {
               let clean = observation(event);
               if (clean && (clean.execucao_id === null || clean.execucao_id === job.id)) {
                 job.summary.lastObservationAt = clean.recebido_em;
-                if (clean.atividade_id !== null && job.seen.has(clean.atividade_id)) { persistLater(job); continue; }
+                if (clean.atividade_id !== null && !job.seen.add(clean.atividade_id)) { persistLater(job); continue; }
               } else if (event.tipo === "observacao") continue;
               else clean = progress(event);
               if (clean) {
-                if (clean.tipo === "observacao" && clean.atividade_id !== null) {
-                  job.seen.add(clean.atividade_id);
-                  if (job.seen.size > 10000) job.seen.delete(job.seen.values().next().value);
-                } else if (clean.tipo !== "observacao") recordProgress(job.summary, clean);
+                if (clean.tipo !== "observacao") recordProgress(job.summary, clean);
                 if (job.events.length >= 10000) {
                   job.truncated = true;
                   if (clean.tipo === "observacao") { persistLater(job); continue; }
