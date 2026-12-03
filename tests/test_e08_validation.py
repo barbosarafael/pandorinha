@@ -297,7 +297,7 @@ class ValidationTests(unittest.TestCase):
             argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
                     "--demand", str(demand), "--result", str(root / "result")]
             failed = {"status": "falha", "etapa": "testes", "motivo": "exit 17"}
-            def fake_opencode(workspace, prompt, session):
+            def fake_opencode(workspace, prompt, session, execution_id, round_number):
                 self.assertEqual(session, "ses_test" if attempts else None)
                 fake_run(*flow.opencode_command(workspace, prompt, session))
                 return "ses_test", 0

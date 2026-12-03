@@ -56,8 +56,10 @@ class RetentionTests(unittest.TestCase):
 
             argv = ["run_e08.py", "--branch", f"chat/demanda-{run_id}", "--title", "Teste",
                     "--demand", str(demand), "--result", str(result)]
-            def fake_opencode(workspace, prompt, session):
+            def fake_opencode(workspace, prompt, session, execution_id, round_number):
                 self.assertEqual(session, "ses_test" if attempts else None)
+                self.assertEqual(execution_id, run_id)
+                self.assertEqual(round_number, len(attempts))
                 fake_run(*flow.opencode_command(workspace, prompt, session))
                 return "ses_test", 0
 
@@ -94,8 +96,9 @@ class RetentionTests(unittest.TestCase):
                     attempts.append(1)
             argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
                     "--demand", str(demand), "--result", str(root / "result")]
-            def fake_opencode(workspace, prompt, session):
+            def fake_opencode(workspace, prompt, session, execution_id, round_number):
                 self.assertEqual(session, "ses_test" if attempts else None)
+                self.assertEqual(round_number, len(attempts))
                 fake_run(*flow.opencode_command(workspace, prompt, session))
                 return "ses_test", 0
 

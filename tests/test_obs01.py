@@ -57,6 +57,40 @@ class ObservationTests(unittest.TestCase):
                 "ses_abc")
         self.assertEqual(seen, ["2026-12-03T12:34:56Z"])
 
+    def test_run_opencode_delivers_context_and_timestamp_through_queue(self):
+        run_id = str(uuid.uuid4())
+        emitter = object.__new__(flow.ObservationEmitter)
+        emitter.events = flow.queue.Queue(maxsize=4)
+        event = {"type": "tool_use", "sessionID": "ses_abc",
+                 "part": {"type": "tool", "tool": "shell",
+                          "state": {"status": "completed", "output": "SECRET"}}}
+        data = (json.dumps(event) + "\n").encode() * 2
+        with patch.object(flow, "observation_emitter", return_value=emitter), \
+             patch.object(flow, "observation_timestamp", return_value="2026-12-03T12:34:56Z"), \
+             patch.object(flow, "verify_session") as verify, \
+             patch.object(flow.subprocess, "Popen") as popen:
+            popen.return_value.stdout = io.BytesIO(data)
+            popen.return_value.wait.return_value = 0
+            self.assertEqual(flow.run_opencode("/workspace", "prompt", "ses_abc", run_id, 1),
+                             ("ses_abc", 0))
+        verify.assert_called_once_with("/workspace", "ses_abc")
+        first, second = (json.loads(emitter.events.get_nowait().decode().split(" ", 1)[1])
+                         for _ in range(2))
+        self.assertEqual((first["execucao_id"], first["rodada"], first["recebido_em"]),
+                         (run_id, 1, "2026-12-03T12:34:56Z"))
+        self.assertNotEqual(first["atividade_id"], second["atividade_id"])
+        self.assertNotIn("SECRET", json.dumps(first))
+
+    def test_timestamp_failure_does_not_interrupt_session(self):
+        with patch.object(flow, "datetime") as clock:
+            clock.now.side_effect = OSError()
+            self.assertIsNone(flow.observation_timestamp())
+            seen = []
+            self.assertEqual(flow.session_id_from_events(
+                io.BytesIO(b'{"type":"step_start","sessionID":"ses_abc"}\n'),
+                timestamped_observer=lambda event, timestamp: seen.append(timestamp)), "ses_abc")
+            self.assertEqual(seen, [None])
+
     def test_observer_failure_does_not_change_session_validation(self):
         data = json.dumps({"type": "step_start", "sessionID": "ses_abc"}).encode() + b"\n"
         def broken(_event):
