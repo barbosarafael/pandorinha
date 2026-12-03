@@ -5,7 +5,8 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
 import { createExecutionStore, validateCard } from "./execution-store.mjs";
-import { observation } from "./observation.mjs";
+import { observation, ObservationDedup } from "./observation.mjs";
+import { emptySummary, progress, recordProgress } from "./execution-summary.mjs";
 
 const failureMessages = new Map([
   ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
@@ -45,7 +46,7 @@ export function createExecution(options = {}) {
   let current = null;
   const jobs = new Map();
   const writes = new Map();
-  const snapshot = (job) => ({ id: job.id, running: job.running, events: job.events.map((event) => ({ ...event })), result: job.result && { ...job.result }, elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(job.truncated ? { truncated: true } : {}) });
+  const snapshot = (job) => ({ id: job.id, running: job.running, title: job.title, events: job.events.map((event) => ({ ...event })), summary: structuredClone(job.summary), result: job.result && { ...job.result }, elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(job.truncated ? { truncated: true } : {}) });
   const persist = (job) => {
     if (!store) return Promise.resolve();
     let state = writes.get(job.session);
@@ -86,7 +87,7 @@ export function createExecution(options = {}) {
       if (input.kind !== "implementacao") throw new Error("Escolha implementação; validação operacional não é suportada por este fluxo.");
       if (!validTitle(input.title)) throw new Error("Título inválido: use até 80 caracteres em uma linha.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
-      const job = current = { id: randomUUID(), session, running: true, events: [], seen: new Set(), result: null, startedAt: now(), endedAt: null };
+      const job = current = { id: randomUUID(), session, title: input.title, running: true, events: [], seen: new ObservationDedup(), summary: emptySummary(), result: null, startedAt: now(), endedAt: null };
       let files;
       try {
         await persist(job);
@@ -111,15 +112,18 @@ export function createExecution(options = {}) {
               const event = JSON.parse(line.slice(17));
               let clean = observation(event);
               if (clean && (clean.execucao_id === null || clean.execucao_id === job.id)) {
-                if (clean.atividade_id !== null && job.seen.has(clean.atividade_id)) continue;
+                job.summary.lastObservationAt = clean.recebido_em;
+                if (clean.atividade_id !== null && !job.seen.add(clean.atividade_id)) { persistLater(job); continue; }
               } else if (event.tipo === "observacao") continue;
-              else if (["preparação", "execução", "correção", "publicação", "CI"].includes(event.etapa) &&
-                  ["iniciada", "concluída", "falhou"].includes(event.estado) &&
-                  (event.etapa !== "correção" || (Number.isInteger(event.rodada) && event.rodada > 0 && event.rodada <= 2)))
-                clean = { etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) };
+              else clean = progress(event);
               if (clean) {
-                if (job.events.length >= 10000) { if (!job.truncated) { job.truncated = true; persistLater(job); } continue; }
-                if (clean.tipo === "observacao" && clean.atividade_id !== null) job.seen.add(clean.atividade_id);
+                if (clean.tipo !== "observacao") recordProgress(job.summary, clean);
+                if (job.events.length >= 10000) {
+                  job.truncated = true;
+                  if (clean.tipo === "observacao") { persistLater(job); continue; }
+                  const oldestObservation = job.events.findIndex((item) => item.tipo === "observacao");
+                  job.events.splice(oldestObservation < 0 ? 0 : oldestObservation, 1);
+                }
                 job.events.push(clean);
                 persistLater(job);
               }

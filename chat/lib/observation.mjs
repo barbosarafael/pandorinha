@@ -1,6 +1,17 @@
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const agents = ["planner", "architect", "code-reviewer", "tdd-guide", "explore", "general"];
 
+export class ObservationDedup {
+  #seen = new Set();
+  get size() { return this.#seen.size; }
+  add(id) {
+    if (this.#seen.has(id)) return false;
+    this.#seen.add(id);
+    if (this.#seen.size > 10000) this.#seen.delete(this.#seen.values().next().value);
+    return true;
+  }
+}
+
 export function observation(value) {
   if (!value || value.tipo !== "observacao" || value.versao !== 1 ||
       !(value.atividade === "shell" && value.estado === "concluida" && value.agente === undefined ||

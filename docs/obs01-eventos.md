@@ -64,9 +64,14 @@ aceito. Identidades de atividade conhecidas são deduplicadas por execução;
 identidades desconhecidas não são deduplicadas. Observações são associadas
 somente ao processo e à conversa que as receberam.
 
-O cartão armazena no máximo 10.000 eventos, mantendo os primeiros e sinalizando
-truncamento no cartão e no Markdown. Esse aviso não representa todas as perdas
-possíveis na origem. Cartões históricos v1 continuam legíveis; registros v1
+O cartão armazena no máximo 10.000 eventos. Ao atingir o limite, observações
+adicionais são descartadas; progresso entra removendo a observação mais antiga
+ou, se não houver, o progresso mais antigo. O truncamento é sinalizado no cartão
+e no Markdown. Esse aviso não representa todas as perdas possíveis na origem.
+O Chat deduplica no máximo 10.000 identidades em memória, em FIFO: uma identidade
+evicta pode reaparecer e identidades nulas não são deduplicadas. O resumo limitado
+registra as últimas transições, falhas e horário da última observação validada,
+inclusive duplicada ou descartada. Cartões históricos v1 continuam legíveis; registros v1
 novos com observações podem não ser legíveis por versões antigas do Chat.
 Gravações por sessão são coalescidas: uma gravação em andamento pode ser seguida
 pelo estado mais recente, inclusive final. Uma falha de disco é sinalizada e
