@@ -8,6 +8,7 @@ import { ExecutionCard } from "../components/execution-card.mjs";
 import { executionMarkdown } from "../components/execution-export.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ObservationDedup } from "../lib/observation.mjs";
 
 test("progresso posterior ao limite substitui observação e mantém resumo", async () => {
   let child;
@@ -144,4 +145,14 @@ test("progresso substitui oficial mais antigo quando não há observações", as
   assert.equal(card.events.length, 10000);
   assert.equal(card.events.at(-1).etapa, "CI");
   assert.equal(card.summary.failures["execução"].estado, "falhou");
+});
+
+test("deduplicação FIFO limita 10000 identidades e esquece a mais antiga", () => {
+  const seen = new ObservationDedup();
+  for (let i = 0; i < 10000; i++) assert.equal(seen.add(`id-${i}`), true);
+  assert.equal(seen.add("id-0"), false);
+  assert.equal(seen.add("id-10000"), true);
+  assert.equal(seen.add("id-0"), true);
+  assert.equal(seen.add("id-9999"), false);
+  assert.equal(seen.size, 10000);
 });
