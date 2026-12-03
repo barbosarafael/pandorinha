@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
 import { createExecutionStore, validateCard } from "./execution-store.mjs";
+import { observation } from "./observation.mjs";
 
 const failureMessages = new Map([
   ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
@@ -44,14 +45,25 @@ export function createExecution(options = {}) {
   let current = null;
   const jobs = new Map();
   const writes = new Map();
-  const snapshot = (job) => ({ id: job.id, running: job.running, events: job.events.map((event) => ({ ...event })), result: job.result && { ...job.result }, elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt) });
+  const snapshot = (job) => ({ id: job.id, running: job.running, events: job.events.map((event) => ({ ...event })), result: job.result && { ...job.result }, elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(job.truncated ? { truncated: true } : {}) });
   const persist = (job) => {
     if (!store) return Promise.resolve();
-    const card = snapshot(job);
-    const pending = (writes.get(job.session) ?? Promise.resolve()).catch(() => {}).then(() => store.save(job.session, card));
-    writes.set(job.session, pending);
-    pending.finally(() => { if (writes.get(job.session) === pending) writes.delete(job.session); }).catch(() => {});
-    return pending;
+    let state = writes.get(job.session);
+    if (state) { state.next = job; return state.done; }
+    state = { next: job, done: null };
+    writes.set(job.session, state);
+    state.done = (async () => {
+      let error;
+      while (state.next) {
+        const target = state.next;
+        state.next = null;
+        try { await store.save(target.session, snapshot(target)); }
+        catch (e) { target.persistenceError = true; error = e; }
+      }
+      writes.delete(job.session);
+      if (error) throw error;
+    })();
+    return state.done;
   };
   const persistLater = (job) => { persist(job).catch(() => { job.persistenceError = true; }); };
   const view = (job) => ({ ...snapshot(job), ...(job.persistenceError ? { persistenceError: true } : {}) });
@@ -74,7 +86,7 @@ export function createExecution(options = {}) {
       if (input.kind !== "implementacao") throw new Error("Escolha implementação; validação operacional não é suportada por este fluxo.");
       if (!validTitle(input.title)) throw new Error("Título inválido: use até 80 caracteres em uma linha.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
-      const job = current = { id: randomUUID(), session, running: true, events: [], result: null, startedAt: now(), endedAt: null };
+      const job = current = { id: randomUUID(), session, running: true, events: [], seen: new Set(), result: null, startedAt: now(), endedAt: null };
       let files;
       try {
         await persist(job);
@@ -94,13 +106,23 @@ export function createExecution(options = {}) {
           const lines = buffer.split("\n");
           buffer = lines.pop().slice(-4096);
           for (const line of lines) {
-            if (!line.startsWith("PANDORINHA_EVENT ")) continue;
+            if (line.length > 4096 || !line.startsWith("PANDORINHA_EVENT ")) continue;
             try {
               const event = JSON.parse(line.slice(17));
-              if (["preparação", "execução", "correção", "publicação", "CI"].includes(event.etapa) &&
+              let clean = observation(event);
+              if (clean && (clean.execucao_id === null || clean.execucao_id === job.id)) {
+                if (clean.atividade_id !== null && job.seen.has(clean.atividade_id)) continue;
+              } else if (event.tipo === "observacao") continue;
+              else if (["preparação", "execução", "correção", "publicação", "CI"].includes(event.etapa) &&
                   ["iniciada", "concluída", "falhou"].includes(event.estado) &&
                   (event.etapa !== "correção" || (Number.isInteger(event.rodada) && event.rodada > 0 && event.rodada <= 2)))
-                { job.events.push({ etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) }); persistLater(job); }
+                clean = { etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) };
+              if (clean) {
+                if (job.events.length >= 10000) { if (!job.truncated) { job.truncated = true; persistLater(job); } continue; }
+                if (clean.tipo === "observacao" && clean.atividade_id !== null) job.seen.add(clean.atividade_id);
+                job.events.push(clean);
+                persistLater(job);
+              }
             } catch { /* Ignore output that is not a valid progress event. */ }
           }
         });
