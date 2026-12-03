@@ -37,8 +37,10 @@ export function ExecutionCard({ execution, now }) {
     else grouped.push(item);
   }
   for (const [etapa, label] of [["publicação", "Publicação — não observada"], ["CI", "CI — não observado"]]) {
-    if (!events.some((event) => event.etapa === etapa) && !execution.summary?.transitions?.[etapa])
-      grouped.push({ missing: label });
+    if (!events.some((event) => event.etapa === etapa)) {
+      const transition = execution.summary?.transitions?.[etapa];
+      grouped.push({ missing: transition ? `${etapa}: ${transition.estado} — evidência do resumo, posição cronológica desconhecida` : label });
+    }
   }
   const renderItem = (item, i) => {
     if (item.shell) return h("li", { key: i, className: "pb-4 pl-6" },
@@ -79,7 +81,7 @@ export function ExecutionCard({ execution, now }) {
       h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Etapas"),
       h("ol", { className: "ml-2 border-l border-white/15" }, grouped.map((item, i) => item.completed
         ? h("li", { key: i, className: "pb-4 pl-6" }, h("details", { open: true },
-          h("summary", { className: "cursor-pointer text-zinc-200" }, `${item.items.length} ${item.items.length === 1 ? "entrada concluída" : "etapas concluídas"} — Recolher`),
+          h("summary", { className: "cursor-pointer text-zinc-200" }, `${item.items.length} ${item.items.length === 1 ? "registro" : "registros"} de progresso e chamadas — Recolher`),
           h("ol", null, item.items.map(renderItem))))
         : renderItem(item, i)))),
     result && h("div", { className: "mx-4 mb-4 rounded-xl border border-white/10 bg-white/5 p-3 text-zinc-200 sm:mx-5" },
