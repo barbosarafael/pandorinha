@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { createExecution } from "../lib/execution.mjs";
+import { validateCard } from "../lib/execution-store.mjs";
+import { ExecutionCard } from "../components/execution-card.mjs";
+import { executionMarkdown } from "../components/execution-export.mjs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 test("progresso posterior ao limite substitui observação e mantém resumo", async () => {
   let child;
@@ -26,4 +31,32 @@ test("progresso posterior ao limite substitui observação e mantém resumo", as
   assert.equal(card.truncated, true);
   assert.equal(card.summary.lastProgress.etapa, "CI");
   assert.equal(card.summary.lastObservationAt, obs.recebido_em);
+});
+
+test("histórico truncado com resumo inválido não comprova etapa atual", () => {
+  const card = validateCard({ id: "12345678-1234-4123-8123-123456789abc", running: true,
+    events: [{ etapa: "execução", estado: "iniciada" }], truncated: true,
+    summary: { lastProgress: { etapa: "execução", estado: "iniciada" }, transitions: { inesperado: {} }, failures: {}, lastObservationAt: null },
+    result: null, elapsedMs: 2000 });
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: card }));
+  assert.doesNotMatch(html, /Etapa atual: execução/);
+  assert.match(html, /não confirmad/i);
+});
+
+test("cartão e exportação apresentam título, agentes, falhas, correções e publicação sem inventar sucesso", () => {
+  const card = { id: "12345678-1234-4123-8123-123456789abc", title: "Mudança segura", running: false,
+    elapsedMs: 62000, result: { status: "falha", etapa: "CI", motivo: "A etapa não foi concluída.", pr: "https://github.com/barbosarafael/pandorinha/pull/42" },
+    events: [{ etapa: "execução", estado: "falhou" }, { etapa: "correção", estado: "iniciada", rodada: 1 },
+      { tipo: "observacao", versao: 1, atividade: "subagent", estado: "chamada_concluida", agente: "planner", execucao_id: null, atividade_id: null, recebido_em: null, rodada: 1 },
+      { etapa: "CI", estado: "falhou" }] };
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: card }));
+  const md = executionMarkdown(card);
+  assert.match(html, /Mudança segura/);
+  assert.match(html, /planner/);
+  assert.match(html, /chamada concluída/i);
+  assert.match(html, /rodada 1/i);
+  assert.match(html, /PR #42/);
+  assert.match(md, /Mudança segura/);
+  assert.match(md, /execução: falhou/);
+  assert.match(md, /planner/);
 });
