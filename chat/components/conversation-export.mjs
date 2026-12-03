@@ -1,5 +1,6 @@
 import { createElement as h } from "react";
 import { Download } from "lucide-react";
+import { downloadMarkdown } from "./markdown-download.mjs";
 
 function exportable(messages) {
   return messages.filter((message) =>
@@ -25,12 +26,7 @@ export function ConversationExport({ messages, busy, Button }) {
     className: "ml-auto rounded bg-transparent p-2 text-zinc-400 hover:bg-white/10 hover:text-zinc-200",
     onClick: () => {
       if (disabled) return;
-      const url = URL.createObjectURL(new Blob([conversationMarkdown(messages)], { type: "text/markdown;charset=utf-8" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "conversa-pandorinha.md";
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadMarkdown(conversationMarkdown(messages), "conversa-pandorinha.md");
     },
   }, h(Download, { size: 18, "aria-hidden": true }));
 }
