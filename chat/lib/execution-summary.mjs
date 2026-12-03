@@ -32,6 +32,10 @@ export function validateSummary(value) {
       target[name] = event;
     }
   }
+  if (lastProgress) {
+    const latest = transitions[key(lastProgress)];
+    if (!latest || latest.estado !== lastProgress.estado) return null;
+  } else if (Object.keys(transitions).length) return null;
   const timestamp = value.lastObservationAt;
   if (!observation({ tipo: "observacao", versao: 1, atividade: "shell", estado: "concluida", execucao_id: null, atividade_id: null, recebido_em: timestamp, rodada: null })) return null;
   return { lastProgress, transitions, failures, lastObservationAt: timestamp };
