@@ -35,6 +35,31 @@ class EngineeringProcessContractTests(unittest.TestCase):
             with self.subTest(clause=clause):
                 self.assertIn(clause, text)
 
+    def test_process_requires_independent_review_and_testable_behaviors(self):
+        text = self.read("AGENTS.md")
+        for clause in (
+            "revisão independente final em toda demanda simples",
+            "tdd-guide", "apoio incremental", "comprovar hipóteses críticas",
+            "concorrência", "persistência", "consistência", "cancelamento",
+            "recuperação", "comportamentos verificáveis",
+            "não enfraqueça testes", "coerência entre código, testes e documentação",
+            "gates → PR → CI",
+        ):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, text)
+
+    def test_discovery_evidence_is_scoped_and_not_behavioral_proof(self):
+        text = self.read("docs/m03-e08-fluxo.md")
+        for clause in (
+            "git archive", "marcador sintético", "sem ferramentas",
+            "controle negativo", "AUSENTE", "outro contêiner",
+            "code-reviewer", "INCONCLUSIVO", "plano insuficiente",
+            "standalone", "não garante obediência", "compactação",
+            "teste comportamental completo por categoria",
+        ):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, text)
+
     def test_reviewer_handles_preimplementation_and_git_absence(self):
         text = self.read(".opencode/prompts/agents/code-reviewer.txt")
         for clause in (
