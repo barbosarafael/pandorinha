@@ -77,3 +77,25 @@ test("idade da observação usa somente recebido_em válido e não aceita futuro
   assert.match(render("2026-12-03T12:00:00Z", Date.parse("2026-12-03T11:59:00Z")), /Última observação: desconhecida/);
   assert.match(render(null, Date.parse("2026-12-03T12:00:30Z")), /Última observação: desconhecida/);
 });
+
+test("resultado validado prevalece sobre código de saída do processo", async () => {
+  let child;
+  const execution = createExecution({
+    prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
+    readResult: async () => ({ status: "sucesso", etapa: "CI" }),
+    spawn: () => { child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); return child; },
+  });
+  await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
+  child.emit("close", 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(execution.get("s").result.status, "sucesso");
+});
+
+test("falha preservada no resumo é visível quando removida da timeline", () => {
+  const card = { running: false, elapsedMs: 0, events: [], truncated: true,
+    summary: { lastProgress: { etapa: "CI", estado: "concluída" }, transitions: {}, failures: { execução: { etapa: "execução", estado: "falhou" } }, lastObservationAt: null },
+    result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído." } };
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: card }));
+  assert.match(html, /execução.*falhou/);
+  assert.match(executionMarkdown(card), /execução.*falhou/);
+});
