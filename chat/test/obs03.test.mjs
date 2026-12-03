@@ -78,6 +78,15 @@ test("idade da observação usa somente recebido_em válido e não aceita futuro
   assert.match(render(null, Date.parse("2026-12-03T12:00:30Z")), /Última observação: desconhecida/);
 });
 
+test("timestamp nulo da última observação não reaproveita registro anterior", () => {
+  const old = { tipo: "observacao", versao: 1, atividade: "shell", estado: "concluida", execucao_id: null, atividade_id: null, recebido_em: "2026-12-03T12:00:00Z", rodada: 0 };
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { now: Date.parse("2026-12-03T12:00:30Z"),
+    execution: { running: true, elapsedMs: 0, result: null, events: [old],
+      summary: { lastObservationAt: null, lastProgress: null } } }));
+  assert.match(html, /Última observação: desconhecida/);
+  assert.doesNotMatch(html, /recebida há/);
+});
+
 test("resultado validado prevalece sobre código de saída do processo", async () => {
   let child;
   const execution = createExecution({
