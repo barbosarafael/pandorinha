@@ -34,9 +34,11 @@ export function validateCard(card) {
     result = { status: r.status, etapa: r.etapa, motivo: r.motivo, ...(r.rodadas_correcao !== undefined ? { rodadas_correcao: r.rodadas_correcao } : {}), ...(r.pr ? { pr: r.pr } : {}) };
   }
   if (card.running && result || !card.running && !result) throw Error("Snapshot de execução corrompido.");
+  if (card.endedAt !== undefined && (card.running || !Number.isInteger(card.endedAt) || Math.abs(card.endedAt) > 8640000000000000)) throw Error("Snapshot de execução corrompido.");
   if (card.truncated !== undefined && typeof card.truncated !== "boolean") throw Error("Snapshot de execução corrompido.");
   const summary = validateSummary(card.summary);
   return { id: card.id, running: card.running, events, result, elapsedMs: card.elapsedMs,
+    ...(card.endedAt !== undefined ? { endedAt: card.endedAt } : {}),
     ...(validTitle(card.title) ? { title: card.title } : {}),
     ...(summary ? { summary } : {}),
     ...((card.summary !== undefined && !summary || card.summaryUnconfirmed === true) ? { summaryUnconfirmed: true } : {}),

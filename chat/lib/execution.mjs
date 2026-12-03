@@ -46,7 +46,7 @@ export function createExecution(options = {}) {
   let current = null;
   const jobs = new Map();
   const writes = new Map();
-  const snapshot = (job) => ({ id: job.id, running: job.running, title: job.title, events: job.events.map((event) => ({ ...event })), summary: structuredClone(job.summary), result: job.result && { ...job.result }, elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(job.truncated ? { truncated: true } : {}) });
+  const snapshot = (job) => ({ id: job.id, running: job.running, title: job.title, events: job.events.map((event) => ({ ...event })), summary: structuredClone(job.summary), result: job.result && { ...job.result }, elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(!job.running && Number.isInteger(job.endedAt) && Math.abs(job.endedAt) <= 8640000000000000 ? { endedAt: job.endedAt } : {}), ...(job.truncated ? { truncated: true } : {}) });
   const persist = (job) => {
     if (!store) return Promise.resolve();
     let state = writes.get(job.session);
