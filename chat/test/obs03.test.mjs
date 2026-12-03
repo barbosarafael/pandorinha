@@ -53,6 +53,14 @@ test("resumo inconsistente não afirma progresso corrente e não invalida histó
   assert.equal(card.events.length, 1);
 });
 
+test("resumo explícito sem progresso não promove evento antigo a etapa atual", () => {
+  const card = { running: true, elapsedMs: 0, result: null, events: [{ etapa: "execução", estado: "iniciada" }],
+    summary: { lastProgress: null, transitions: {}, failures: {}, lastObservationAt: null } };
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: card }));
+  assert.doesNotMatch(html, /Etapa atual: execução/);
+  assert.match(html, /Etapa atual não confirmada/);
+});
+
 test("cartão e exportação apresentam título, agentes, falhas, correções e publicação sem inventar sucesso", () => {
   const card = { id: "12345678-1234-4123-8123-123456789abc", title: "Mudança segura", running: false,
     elapsedMs: 62000, result: { status: "falha", etapa: "CI", motivo: "A etapa não foi concluída.", pr: "https://github.com/barbosarafael/pandorinha/pull/42" },
