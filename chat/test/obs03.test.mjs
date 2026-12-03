@@ -60,3 +60,20 @@ test("cartão e exportação apresentam título, agentes, falhas, correções e 
   assert.match(md, /execução: falhou/);
   assert.match(md, /planner/);
 });
+
+test("shell consecutivo é agrupado e concluídas são recolhíveis sem esconder falhas", () => {
+  const obs = { tipo: "observacao", versao: 1, atividade: "shell", estado: "concluida", execucao_id: null, atividade_id: null, recebido_em: null, rodada: 0 };
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: true, elapsedMs: 1000, result: null,
+    events: [{ etapa: "preparação", estado: "concluída" }, obs, obs, { etapa: "execução", estado: "falhou" }] } }));
+  assert.match(html, /<details/);
+  assert.match(html, /2 chamadas shell/);
+  assert.match(html, /falhou/);
+});
+
+test("idade da observação usa somente recebido_em válido e não aceita futuro", () => {
+  const render = (timestamp, now) => renderToStaticMarkup(createElement(ExecutionCard, { now, execution: {
+    running: true, elapsedMs: 0, result: null, events: [], summary: { lastObservationAt: timestamp, lastProgress: null } } }));
+  assert.match(render("2026-12-03T12:00:00Z", Date.parse("2026-12-03T12:00:30Z")), /Última observação recebida há 30s/);
+  assert.match(render("2026-12-03T12:00:00Z", Date.parse("2026-12-03T11:59:00Z")), /Última observação: desconhecida/);
+  assert.match(render(null, Date.parse("2026-12-03T12:00:30Z")), /Última observação: desconhecida/);
+});
