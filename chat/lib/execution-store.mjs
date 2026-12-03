@@ -39,6 +39,7 @@ export function validateCard(card) {
   return { id: card.id, running: card.running, events, result, elapsedMs: card.elapsedMs,
     ...(validTitle(card.title) ? { title: card.title } : {}),
     ...(summary ? { summary } : {}),
+    ...(card.summary !== undefined && !summary ? { summaryUnconfirmed: true } : {}),
     ...(card.truncated ? { truncated: true } : {}) };
 }
 

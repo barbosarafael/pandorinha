@@ -19,7 +19,8 @@ export function executionMarkdown(execution) {
     return event && stages.includes(event.etapa) && states.includes(event.estado) &&
       (event.etapa !== "correção" || [1, 2].includes(event.rodada)) ? [event] : [];
   }) : [];
-  const lines = ["# Resultado da execução", "", `UUID: ${uuid}`, `Status: ${status}`, `Tempo decorrido: ${elapsed}`, `Correções: ${corrections}`, "", "## Etapas", ""];
+  const title = typeof execution.title === "string" ? execution.title.replace(/[\r\n]/g, " ") : null;
+  const lines = ["# Resultado da execução", "", ...(title ? [`Título: ${title}`] : []), `UUID: ${uuid}`, `Status: ${status}`, `Tempo decorrido: ${elapsed}`, `Correções: ${corrections}`, "", "## Etapas", ""];
   lines.push(...(events.length ? events.map((event) =>
     event.tipo === "observacao"
       ? `- Observação: ${event.atividade}${event.agente ? ` (${event.agente})` : ""} — ${event.estado}; rodada ${event.rodada ?? "desconhecida"}; recebido em ${event.recebido_em ?? "desconhecido"}; execução ${event.execucao_id ?? "desconhecida"}; atividade ${event.atividade_id ?? "desconhecida"}`
