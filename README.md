@@ -87,6 +87,10 @@ sincronizada com a remota. O último cartão é persistido por conversa, com as
 limitações de recuperação descritas abaixo. Veja [E13](docs/m04-e13-chat.md)
 e [M03 E08](docs/m03-e08-fluxo.md).
 
+O cartão permite exportar em Markdown o resumo estruturado da execução encerrada,
+inclusive após reinício, sem demanda, motivos ou logs. Uma execução recuperada
+sem resultado é identificada como não confirmada e pode ainda estar ativa.
+
 Para verificar referências literais a arquivos nos valores de um JSON:
 
 ```sh

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConversationExport, conversationMarkdown } from "../components/conversation-export.mjs";
+import { downloadMarkdown } from "../components/markdown-download.mjs";
 
 const Button = ({ children, ...props }) => createElement("button", props, children);
 
@@ -15,6 +16,22 @@ test("isola mensagens originais em ordem, mesmo com cercas e referências incomp
   ]);
   assert.equal(markdown, `## Você\n\n\`\`\`\`\`\n${text}\n\`\`\`\`\`\n\n## Pandorinha\n\n\`\`\`\`\n${long}\n\`\`\`\`\n`);
   assert.doesNotMatch(markdown, /privado|metadados/);
+});
+
+test("libera URL temporária mesmo quando o clique falha", () => {
+  const doc = globalThis.document, create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+  let revoked;
+  globalThis.document = { createElement: () => ({ click() { throw Error("clique"); } }) };
+  URL.createObjectURL = () => "blob:falha";
+  URL.revokeObjectURL = (value) => { revoked = value; };
+  try {
+    assert.throws(() => downloadMarkdown("texto", "x.md"), /clique/);
+    assert.equal(revoked, "blob:falha");
+  } finally {
+    globalThis.document = doc;
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = revoke;
+  }
 });
 
 test("botão acessível desabilita quando vazio ou ocupado", () => {

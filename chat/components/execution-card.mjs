@@ -1,5 +1,7 @@
 import { createElement as h } from "react";
 import { CheckCircle2, Circle, Clock3, GitPullRequest, XCircle } from "lucide-react";
+import { canExportExecution, executionMarkdown } from "./execution-export.mjs";
+import { downloadMarkdown } from "./markdown-download.mjs";
 
 const styles = {
   iniciada: ["text-indigo-300", Circle],
@@ -49,5 +51,9 @@ export function ExecutionCard({ execution }) {
     h("footer", { className: "flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 px-4 py-3 text-xs text-zinc-300 sm:px-5" },
       h("span", null, `CI: ${ci}`),
       result?.pr && h("a", { className: "text-indigo-300 underline underline-offset-2", href: result.pr, target: "_blank", rel: "noreferrer" }, h(GitPullRequest, { size: 14, className: "mr-1 inline", "aria-hidden": true }), prNumber ? `Abrir PR #${prNumber}` : "Abrir PR"),
-      result && h("span", null, "O merge depende de revisão humana.")));
+      result && h("span", null, "O merge depende de revisão humana."),
+      h("button", { type: "button", "aria-label": "Exportar execução em Markdown", disabled: !canExportExecution(execution),
+        className: "text-indigo-300 underline underline-offset-2 disabled:opacity-50",
+        onClick: () => { if (canExportExecution(execution)) downloadMarkdown(executionMarkdown(execution), "execucao-pandorinha.md"); },
+      }, "Exportar Markdown")));
 }

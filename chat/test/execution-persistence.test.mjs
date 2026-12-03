@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { createExecution } from "../lib/execution.mjs";
 import { createExecutionStore } from "../lib/execution-store.mjs";
+import { executionMarkdown } from "../components/execution-export.mjs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -69,6 +70,10 @@ test("recupera o último cartão de cada conversa após reinício, sem expor a d
   assert.deepEqual(a.events, [{ etapa: "correção", estado: "concluída", rodada: 2 }]);
   assert.equal(b.result.status, "falha");
   assert.equal(b.result.rodadas_correcao, 1);
+  assert.match(executionMarkdown(a), /Status: sucesso/);
+  assert.match(executionMarkdown(a), /pull\/42/);
+  assert.match(executionMarkdown(b), /Status: falha/);
+  assert.doesNotMatch(executionMarkdown(b), /tempo limite|Demanda privada/);
   assert.match(b.result.motivo, /tempo limite/);
   assert.notEqual(a.id, b.id);
   assert.doesNotMatch(JSON.stringify([a, b]), /Demanda privada/);
@@ -85,6 +90,7 @@ test("reinício durante execução não confirma sucesso nem mantém execução 
   assert.equal(card.id, id);
   assert.equal(card.running, false);
   assert.notEqual(card.result?.status, "sucesso");
+  assert.match(executionMarkdown(card), /Status: não confirmada/);
 });
 
 test("falha de persistência não converte falha do E08 em sucesso nem perde cartão em memória", async () => {
