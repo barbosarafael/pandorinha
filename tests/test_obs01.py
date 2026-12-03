@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import unittest
+import uuid
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,11 +19,43 @@ class ObservationTests(unittest.TestCase):
         event = {"type": "tool_use", "sessionID": "ses_abc",
                  "part": {"type": "tool", "tool": "shell",
                           "state": {"status": "completed", "output": "SECRET"}}}
-        self.assertEqual(flow.normalize_observation(event),
+        observation = flow.normalize_observation(event)
+        self.assertEqual({key: observation[key] for key in ("tipo", "versao", "atividade", "estado")},
                          {"tipo": "observacao", "versao": 1, "atividade": "shell",
                           "estado": "concluida"})
+        self.assertIsNone(observation["execucao_id"])
+        self.assertIsNone(observation["recebido_em"])
+        self.assertIsNone(observation["rodada"])
+        uuid.UUID(observation["atividade_id"])
         event["part"]["tool"] = "SECRET"
         self.assertIsNone(flow.normalize_observation(event))
+
+    def test_context_and_repeated_activities(self):
+        event = {"type": "tool_use", "part": {"type": "tool", "tool": "shell",
+                 "state": {"status": "completed", "output": "SECRET"}}}
+        run_id = str(uuid.uuid4())
+        first = flow.normalize_observation(event, run_id, 0, "2026-12-03T12:34:56Z")
+        second = flow.normalize_observation(event, run_id, 2, "2026-12-03T12:34:57Z")
+        self.assertEqual((first["execucao_id"], first["rodada"], first["recebido_em"]),
+                         (run_id, 0, "2026-12-03T12:34:56Z"))
+        self.assertEqual(second["rodada"], 2)
+        self.assertNotEqual(first["atividade_id"], second["atividade_id"])
+        self.assertNotIn("SECRET", json.dumps(first))
+
+    def test_activity_id_failure_is_unknown(self):
+        event = {"type": "tool_use", "part": {"type": "tool", "tool": "shell",
+                 "state": {"status": "completed"}}}
+        with patch.object(flow.uuid, "uuid4", side_effect=OSError):
+            self.assertIsNone(flow.normalize_observation(event)["atividade_id"])
+
+    def test_reader_passes_receive_timestamp_to_observer(self):
+        seen = []
+        data = b'{"type":"step_start","sessionID":"ses_abc"}\n'
+        with patch.object(flow, "observation_timestamp", return_value="2026-12-03T12:34:56Z"):
+            self.assertEqual(flow.session_id_from_events(
+                io.BytesIO(data), timestamped_observer=lambda event, timestamp: seen.append(timestamp)),
+                "ses_abc")
+        self.assertEqual(seen, ["2026-12-03T12:34:56Z"])
 
     def test_observer_failure_does_not_change_session_validation(self):
         data = json.dumps({"type": "step_start", "sessionID": "ses_abc"}).encode() + b"\n"
