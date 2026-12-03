@@ -113,7 +113,7 @@ test("falha de processo é apresentada sem inventar sucesso ou CI", async () => 
   assert.notEqual(execution.get("sessão").result.etapa, "CI aprovado");
 });
 
-test("resultado validado prevalece sobre código de saída divergente", async () => {
+test("saída divergente impede confirmação de sucesso", async () => {
   const child = new EventEmitter();
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
@@ -125,7 +125,7 @@ test("resultado validado prevalece sobre código de saída divergente", async ()
   await execution.start("sessão", { demand: "Demanda", title: "Demanda", approved: true, kind: "implementacao" });
   child.emit("close", 1);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(execution.get("sessão").result.status, "sucesso");
+  assert.equal(execution.get("sessão").result.status, "falha");
   assert.equal(execution.get("sessão").result.etapa, "CI");
 });
 

@@ -135,8 +135,22 @@ test("publicação e CI não observados aparecem na linha do tempo sem contador 
 test("etapas concluídas consecutivas são recolhidas conjuntamente sem ocultar falha", () => {
   const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: false, elapsedMs: 0, result: null,
     events: [{ etapa: "preparação", estado: "concluída" }, { etapa: "execução", estado: "concluída" }, { etapa: "CI", estado: "falhou" }] } }));
-  assert.match(html, /2 etapas concluídas/);
+  assert.match(html, /2 registros de progresso e chamadas/);
   assert.match(html, /<\/details>.*CI.*falhou/);
+});
+
+test("chamadas agrupadas não afirmam conclusão de etapas ou agentes", () => {
+  const agent = { tipo: "observacao", atividade: "subagent", agente: "planner", rodada: null, recebido_em: null };
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: true, elapsedMs: 0, result: null, events: [agent, agent] } }));
+  assert.match(html, /2 registros de progresso e chamadas/);
+  assert.doesNotMatch(html, /etapas concluídas/i);
+});
+
+test("publicação e CI removidos da cronologia aparecem como evidência no resumo", () => {
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: false, elapsedMs: 0, result: null, events: [], truncated: true,
+    summary: { lastProgress: null, transitions: { publicação: { etapa: "publicação", estado: "concluída" }, CI: { etapa: "CI", estado: "falhou" } }, failures: {} } } }));
+  assert.match(html, /publicação.*concluída.*resumo/i);
+  assert.match(html, /CI.*falhou.*resumo/i);
 });
 
 test("falha preservada no resumo é visível quando removida da timeline", () => {
