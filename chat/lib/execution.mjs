@@ -138,6 +138,8 @@ export function createExecution(options = {}) {
           job.endedAt = now();
           try { job.result = safeResult(await readResult(files.result)); }
           catch { job.result = { status: "falha", etapa: "execução", motivo: "Processo terminou sem resultado válido." }; }
+          if (code !== 0 && job.result?.status === "sucesso")
+            job.result = { ...job.result, status: "falha", motivo: "O processo terminou com erro; sucesso não confirmado." };
           job.running = false;
           persistLater(job);
           await files.cleanup().catch(() => {});

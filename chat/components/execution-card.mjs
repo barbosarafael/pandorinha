@@ -12,12 +12,10 @@ const styles = {
 export function ExecutionCard({ execution, now }) {
   const { id, running, unconfirmed, elapsedMs, events, result } = execution;
   const last = execution.summary ? execution.summary.lastProgress : (!execution.truncated && !execution.summaryUnconfirmed ? events.filter((event) => event.etapa).at(-1) : null);
-  const current = running && last?.estado === "iniciada" ? last : null;
+  const current = running && !unconfirmed && last?.estado === "iniciada" ? last : null;
   const status = running ? "em andamento" : unconfirmed ? "não confirmada" : result ? result.status : "encerrada";
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
   const ci = result?.etapa === "CI" && result.status === "sucesso" ? "aprovado" : "não confirmado";
-  const startedRounds = new Set(events.filter((event) => event.etapa === "correção" && event.estado === "iniciada").map((event) => event.rodada));
-  const corrections = running ? startedRounds.size : (result?.rodadas_correcao ?? "desconhecido");
   const prNumber = result?.pr?.match(/\/pull\/(\d+)\/?(?:[?#]|$)/)?.[1];
   const observedAt = execution.summary?.lastObservationAt ?? null;
   const observationTime = typeof observedAt === "string" ? Date.parse(observedAt) : NaN;
@@ -30,6 +28,32 @@ export function ExecutionCard({ execution, now }) {
     else if (event.tipo === "observacao" && event.atividade === "shell") timeline.push({ shell: true, events: [event] });
     else timeline.push({ event });
   }
+  const grouped = [];
+  for (const item of timeline) {
+    const completed = item.event?.estado === "concluída" || item.event?.atividade === "subagent" || item.shell;
+    const previous = grouped.at(-1);
+    if (completed && previous?.completed) previous.items.push(item);
+    else if (completed) grouped.push({ completed: true, items: [item] });
+    else grouped.push(item);
+  }
+  for (const [etapa, label] of [["publicação", "Publicação — não observada"], ["CI", "CI — não observado"]]) {
+    if (!events.some((event) => event.etapa === etapa) && !execution.summary?.transitions?.[etapa])
+      grouped.push({ missing: label });
+  }
+  const renderItem = (item, i) => {
+    if (item.shell) return h("li", { key: i, className: "pb-4 pl-6" },
+      h("details", null, h("summary", { className: "cursor-pointer text-zinc-200" }, `${item.events.length} ${item.events.length === 1 ? "chamada" : "chamadas"} shell concluída${item.events.length === 1 ? "" : "s"} — rodada ${item.events[0].rodada ?? "desconhecida"}`),
+        h("ul", null, item.events.map((event, index) => h("li", { key: index }, `Recebido em ${event.recebido_em ?? "desconhecido"}`)))));
+    if (item.missing) return h("li", { key: i, className: "pb-4 pl-6 text-zinc-400" }, `○ ${item.missing}`);
+    const event = item.event;
+    if (event.tipo === "observacao") return h("li", { key: i, className: "relative pb-4 pl-6 last:pb-0" },
+      h("p", { className: "break-words text-zinc-100" }, `Agente ${event.agente} — chamada concluída; rodada ${event.rodada ?? "desconhecida"}; recebido em ${event.recebido_em ?? "desconhecido"}`));
+    const [color, Icon] = styles[event.estado] ?? ["text-zinc-300", Circle];
+    return h("li", { key: i, className: "relative pb-4 pl-6 last:pb-0" },
+      h(Icon, { size: 16, className: `absolute -left-2 top-0.5 bg-[#191c22] ${color}`, "aria-hidden": true }),
+      h("p", { className: "break-words text-zinc-100" }, `${event.etapa}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}: `, h("span", { className: color }, event.estado)),
+      current && event === lastEvent && event.etapa === current.etapa && event.estado === current.estado && event.rodada === current.rodada && h("p", { className: "mt-1 text-xs font-medium text-indigo-300" }, "Etapa atual"));
+  };
 
   return h("section", { "aria-live": "polite", className: "min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#191c22] text-sm shadow-lg" },
     h("header", { className: "flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-5" },
@@ -37,9 +61,8 @@ export function ExecutionCard({ execution, now }) {
         h("h2", { className: "font-semibold text-zinc-100" }, execution.title || "Acompanhamento da execução"),
         h("p", { className: "mt-1 text-xs text-zinc-400" }, running ? (current ? `Etapa atual: ${current.etapa}${current.rodada != null ? ` — rodada ${current.rodada}` : ""}` : "Etapa atual não confirmada") : unconfirmed ? "Resultado não confirmado; o processo pode ainda estar ativo." : "Execução encerrada")),
       h("span", { className: `rounded-full px-3 py-1 text-xs font-semibold ${running ? "bg-indigo-400/15 text-indigo-300" : unconfirmed ? "bg-zinc-400/15 text-zinc-300" : result?.status === "falha" ? "bg-red-400/15 text-red-300" : "bg-emerald-400/15 text-emerald-300"}` }, `Execução ${status}`)),
-    h("div", { className: "grid grid-cols-1 gap-2 px-4 py-4 min-[380px]:grid-cols-2 sm:px-5" },
-      h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-xl font-semibold text-zinc-200" }, h(Clock3, { size: 15, className: "mr-2 inline text-zinc-400", "aria-hidden": true }), `Tempo decorrido: ${Math.floor(elapsedSeconds / 60)}min ${String(elapsedSeconds % 60).padStart(2, "0")}s`),
-      h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-zinc-200" }, `Correções: ${corrections}`)),
+    h("div", { className: "px-4 py-4 sm:px-5" },
+      h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-xl font-semibold text-zinc-200" }, h(Clock3, { size: 15, className: "mr-2 inline text-zinc-400", "aria-hidden": true }), `Tempo decorrido: ${Math.floor(elapsedSeconds / 60)}min ${String(elapsedSeconds % 60).padStart(2, "0")}s`)),
     h("p", { className: "px-4 pb-4 text-xs text-zinc-400" }, age === null ? "Última observação: desconhecida" : `Última observação recebida há ${age}s`),
     execution.persistenceError && h("p", { className: "px-4 pb-4 text-amber-300" }, "Não foi possível salvar o acompanhamento; ele pode ser perdido ao reiniciar."),
     id && h("div", { className: "break-all px-4 pb-4 text-zinc-200 sm:px-5" },
@@ -52,23 +75,13 @@ export function ExecutionCard({ execution, now }) {
     execution.truncated && h("p", { className: "px-4 pb-4 text-amber-300" }, "Linha do tempo incompleta: limite de eventos atingido."),
     execution.truncated && Object.values(execution.summary?.failures ?? {}).map((failure, i) =>
       h("p", { key: i, className: "px-4 pb-2 text-red-300" }, `Falha registrada: ${failure.etapa}${failure.rodada != null ? ` — rodada ${failure.rodada}` : ""}: falhou`)),
-    events.length > 0 && h("div", { className: "px-4 pb-4 sm:px-5" },
+    h("div", { className: "px-4 pb-4 sm:px-5" },
       h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Etapas"),
-      h("ol", { className: "ml-2 border-l border-white/15" }, timeline.map((item, i) => {
-        if (item.shell) return h("li", { key: i, className: "pb-4 pl-6" },
-          h("details", null, h("summary", { className: "cursor-pointer text-zinc-200" }, `${item.events.length} ${item.events.length === 1 ? "chamada" : "chamadas"} shell concluída${item.events.length === 1 ? "" : "s"} — rodada ${item.events[0].rodada ?? "desconhecida"}`),
-            h("ul", null, item.events.map((event, index) => h("li", { key: index }, `Recebido em ${event.recebido_em ?? "desconhecido"}`)))));
-        const event = item.event;
-        if (event.tipo === "observacao") return h("li", { key: i, className: "relative pb-4 pl-6 last:pb-0" },
-          h("p", { className: "break-words text-zinc-100" }, event.atividade === "subagent" ? `Agente ${event.agente} — chamada concluída; rodada ${event.rodada ?? "desconhecida"}; recebido em ${event.recebido_em ?? "desconhecido"}` : `Observação: shell — chamada concluída; rodada ${event.rodada ?? "desconhecida"}; recebido em ${event.recebido_em ?? "desconhecido"}`));
-        const [color, Icon] = styles[event.estado] ?? ["text-zinc-300", Circle];
-        return h("li", { key: i, className: "relative pb-4 pl-6 last:pb-0" },
-          h(Icon, { size: 16, className: `absolute -left-2 top-0.5 bg-[#191c22] ${color}`, "aria-hidden": true }),
-          event.estado === "concluída"
-            ? h("details", null, h("summary", { className: "cursor-pointer break-words text-zinc-100" }, `${event.etapa}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}: concluída`), h("p", { className: "text-zinc-400" }, "Transição de progresso concluída."))
-            : h("p", { className: "break-words text-zinc-100" }, `${event.etapa}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}: `, h("span", { className: color }, event.estado)),
-          current && event === lastEvent && event.etapa === current.etapa && event.estado === current.estado && event.rodada === current.rodada && h("p", { className: "mt-1 text-xs font-medium text-indigo-300" }, "Etapa atual"));
-      }))),
+      h("ol", { className: "ml-2 border-l border-white/15" }, grouped.map((item, i) => item.completed
+        ? h("li", { key: i, className: "pb-4 pl-6" }, h("details", { open: true },
+          h("summary", { className: "cursor-pointer text-zinc-200" }, `${item.items.length} ${item.items.length === 1 ? "entrada concluída" : "etapas concluídas"} — Recolher`),
+          h("ol", null, item.items.map(renderItem))))
+        : renderItem(item, i)))),
     result && h("div", { className: "mx-4 mb-4 rounded-xl border border-white/10 bg-white/5 p-3 text-zinc-200 sm:mx-5" },
       h("p", { className: "break-words" }, `Resultado: ${result.status} — ${result.etapa}: ${result.motivo}`)),
     h("footer", { className: "flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 px-4 py-3 text-xs text-zinc-300 sm:px-5" },
