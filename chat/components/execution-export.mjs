@@ -26,6 +26,12 @@ export function executionMarkdown(execution) {
       ? `- Observação: ${event.atividade}${event.agente ? ` (${event.agente})` : ""} — ${event.estado}; rodada ${event.rodada ?? "desconhecida"}; recebido em ${event.recebido_em ?? "desconhecido"}; execução ${event.execucao_id ?? "desconhecida"}; atividade ${event.atividade_id ?? "desconhecida"}`
       : `- ${event.etapa}${event.etapa === "correção" ? ` — rodada ${event.rodada}` : ""}: ${event.estado}`) : ["Não disponíveis."]));
   if (execution.truncated === true) lines.push("", "Linha do tempo incompleta: limite de eventos atingido.");
+  if (execution.truncated === true && execution.summary?.failures) {
+    for (const event of Object.values(execution.summary.failures)) {
+      if (event && stages.includes(event.etapa) && event.estado === "falhou" && (event.etapa !== "correção" || [1, 2].includes(event.rodada)))
+        lines.push(`Falha registrada: ${event.etapa}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}: falhou`);
+    }
+  }
   if (typeof result?.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr))
     lines.push("", `PR: ${result.pr}`);
   return `${lines.join("\n")}\n`;

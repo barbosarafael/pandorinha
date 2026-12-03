@@ -50,6 +50,8 @@ export function ExecutionCard({ execution, now }) {
           catch { globalThis.alert?.("Não foi possível copiar. Selecione o UUID para copiá-lo manualmente."); }
         } }, "Copiar UUID")),
     execution.truncated && h("p", { className: "px-4 pb-4 text-amber-300" }, "Linha do tempo incompleta: limite de eventos atingido."),
+    execution.truncated && Object.values(execution.summary?.failures ?? {}).map((failure, i) =>
+      h("p", { key: i, className: "px-4 pb-2 text-red-300" }, `Falha registrada: ${failure.etapa}${failure.rodada != null ? ` — rodada ${failure.rodada}` : ""}: falhou`)),
     events.length > 0 && h("div", { className: "px-4 pb-4 sm:px-5" },
       h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Etapas"),
       h("ol", { className: "ml-2 border-l border-white/15" }, timeline.map((item, i) => {
