@@ -112,7 +112,7 @@ test("histórico sem resumo não comprova horário da última observação receb
   assert.match(html, /Última observação: desconhecida/);
 });
 
-test("resultado validado prevalece sobre código de saída do processo", async () => {
+test("saída com erro impede confirmação de sucesso", async () => {
   let child;
   const execution = createExecution({
     prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
@@ -122,7 +122,21 @@ test("resultado validado prevalece sobre código de saída do processo", async (
   await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
   child.emit("close", 1);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(execution.get("s").result.status, "sucesso");
+  assert.equal(execution.get("s").result.status, "falha");
+});
+
+test("publicação e CI não observados aparecem na linha do tempo sem contador isolado", () => {
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: true, elapsedMs: 0, result: null, events: [] } }));
+  assert.match(html, /Publicação.*não observada/i);
+  assert.match(html, /CI.*não observado/i);
+  assert.doesNotMatch(html, /Correções:/);
+});
+
+test("etapas concluídas consecutivas são recolhidas conjuntamente sem ocultar falha", () => {
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: false, elapsedMs: 0, result: null,
+    events: [{ etapa: "preparação", estado: "concluída" }, { etapa: "execução", estado: "concluída" }, { etapa: "CI", estado: "falhou" }] } }));
+  assert.match(html, /2 etapas concluídas/);
+  assert.match(html, /<\/details>.*CI.*falhou/);
 });
 
 test("falha preservada no resumo é visível quando removida da timeline", () => {
