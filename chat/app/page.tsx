@@ -8,9 +8,10 @@ import { ExecutionCard } from "../components/execution-card.mjs";
 import { MessageCopy } from "../components/message-copy.mjs";
 import { ConversationExport } from "../components/conversation-export.mjs";
 import { validTitle } from "../lib/title.mjs";
+import { createExecutionRequests } from "../lib/execution-requests.mjs";
 
 type Message = { role: "user" | "assistant" | "agent"; text: string };
-type Execution = { id?: string; running: boolean; unconfirmed?: boolean; persistenceError?: boolean; elapsedMs: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
+type Execution = { id?: string; running: boolean; unconfirmed?: boolean; persistenceError?: boolean; elapsedMs: number; endedAt?: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
@@ -27,6 +28,7 @@ export default function Chat() {
   const [execution, setExecution] = useState<Execution | null>(null);
   const [executionObservedAt, setExecutionObservedAt] = useState<number | undefined>();
   const end = useRef<HTMLDivElement>(null);
+  const executionRequests = useRef<ReturnType<typeof createExecutionRequests> | null>(null);
   async function loadHistory() {
     setBusy(true); setError(""); setLoadFailed(false);
     try {
@@ -56,26 +58,33 @@ export default function Chat() {
   useEffect(() => {
     if (!ready) return;
     let stopped = false;
+    const requests = createExecutionRequests((data: Execution | null) => { setExecution(data); setExecutionObservedAt(Date.now()); });
+    executionRequests.current = requests;
     async function update() {
       try {
-        const response = await fetch("/api/execution", { cache: "no-store" });
-        if (!response.ok) throw new Error(await response.text());
-        const data = await response.json();
-        if (!stopped) { setExecution(data); setExecutionObservedAt(Date.now()); }
+        await requests.update(async () => {
+          const response = await fetch("/api/execution", { cache: "no-store" });
+          if (!response.ok) throw new Error(await response.text());
+          return response.json();
+        });
       } catch (error) { if (!stopped) setError(error instanceof Error ? error.message : "Não foi possível acompanhar a execução."); }
     }
     update();
     const timer = setInterval(update, 2000);
-    return () => { stopped = true; clearInterval(timer); };
+    return () => { stopped = true; requests.stop(); if (executionRequests.current === requests) executionRequests.current = null; clearInterval(timer); };
   }, [ready]);
 
   async function approve() {
     if (!draft?.trim() || !validTitle(title) || execution?.running || busy || executionKind !== "implementacao") return;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/execution", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demand: draft, title, approved: true, kind: executionKind }) });
-      if (!response.ok) throw new Error(await response.text());
-      setExecution(await response.json());
+      const requests = executionRequests.current;
+      if (!requests) throw new Error("Acompanhamento indisponível.");
+      await requests.start(async () => {
+        const response = await fetch("/api/execution", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demand: draft, title, approved: true, kind: executionKind }) });
+        if (!response.ok) throw new Error(await response.text());
+        return response.json();
+      });
       setDraft(null);
       setDemandStart(null);
     } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível iniciar."); }

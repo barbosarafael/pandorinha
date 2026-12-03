@@ -64,11 +64,13 @@ test("recupera o último cartão de cada conversa após reinício, sem expor a d
   assert.equal(a.id, id);
   assert.equal(a.running, false);
   assert.equal(a.elapsedMs, 2500);
+  assert.equal(a.endedAt, 3500);
   assert.equal(a.result.status, "sucesso");
   assert.equal(a.result.rodadas_correcao, 2);
   assert.equal(a.result.pr, success.pr);
   assert.deepEqual(a.events, [{ etapa: "correção", estado: "concluída", rodada: 2 }]);
   assert.equal(b.result.status, "falha");
+  assert.equal(b.endedAt, 4500);
   assert.equal(b.result.rodadas_correcao, 1);
   assert.match(executionMarkdown(a), /Status: sucesso/);
   assert.match(executionMarkdown(a), /pull\/42/);
@@ -89,6 +91,7 @@ test("reinício durante execução não confirma sucesso nem mantém execução 
   const card = await harness(store, success).execution.get("a");
   assert.equal(card.id, id);
   assert.equal(card.running, false);
+  assert.equal(card.endedAt, undefined);
   assert.notEqual(card.result?.status, "sucesso");
   assert.match(executionMarkdown(card), /Status: não confirmada/);
 });
@@ -198,11 +201,33 @@ test("eventos recebidos após início de finish não alteram o cartão nem o sna
   await execution.start("a", input);
   children[0].stdout.write('PANDORINHA_EVENT {"etapa":"execução","estado":"iniciada"}\n');
   children[0].emit("close", 0);
+  assert.equal((await execution.get("a")).endedAt, undefined);
   children[0].stdout.write('PANDORINHA_EVENT {"etapa":"CI","estado":"concluída"}\n');
   releaseResult(success);
   await tick();
   assert.deepEqual((await execution.get("a")).events, [{ etapa: "execução", estado: "iniciada" }]);
   assert.deepEqual((await harness(store, success).execution.get("a")).events, [{ etapa: "execução", estado: "iniciada" }]);
+});
+
+test("instante é preservado no armazenamento real e histórico não ganha data", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "execution-ended-test-"));
+  try {
+    const store = createExecutionStore(dir);
+    const clock = { now: 1000 };
+    const { execution, children } = harness(store, success, clock);
+    await execution.start("a", input);
+    clock.now = 123456789;
+    children[0].emit("close", 0);
+    await tick();
+    assert.equal((await harness(store, success).execution.get("a")).endedAt, 123456789);
+    const legacy = { id: "12345678-1234-1234-1234-123456789abc", running: false, events: [], result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído." }, elapsedMs: 0 };
+    await store.save("legacy", legacy);
+    assert.equal((await store.load("legacy")).endedAt, undefined);
+    for (const endedAt of [NaN, Infinity, -8640000000000001, 8640000000000001, 1.5, "0", null]) {
+      assert.throws(() => store.save("bad", { ...legacy, endedAt }), /corrompido/);
+    }
+    assert.throws(() => store.save("bad", { ...legacy, running: true, result: null, endedAt: 0 }), /corrompido/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
 test("snapshot v1 em andamento recupera estado não confirmado e tempo congelado sem inventar resultado", async () => {

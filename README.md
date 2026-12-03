@@ -90,6 +90,9 @@ e [M03 E08](docs/m03-e08-fluxo.md).
 O cartão permite exportar em Markdown o resumo estruturado da execução encerrada,
 inclusive após reinício, sem demanda, motivos ou logs. Uma execução recuperada
 sem resultado é identificada como não confirmada e pode ainda estar ativa.
+Quando conhecido, o cartão encerrado mostra o horário local de encerramento
+observado pelo servidor; cartões antigos sem essa informação não recebem uma
+data estimada. Uma falha de gravação pode impedir sua recuperação.
 
 Para verificar referências literais a arquivos nos valores de um JSON:
 

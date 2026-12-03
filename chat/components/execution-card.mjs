@@ -1,4 +1,4 @@
-import { createElement as h } from "react";
+import { createElement as h, useEffect, useState } from "react";
 import { CheckCircle2, Circle, Clock3, GitPullRequest, XCircle } from "lucide-react";
 import { canExportExecution, executionMarkdown } from "./execution-export.mjs";
 import { downloadMarkdown } from "./markdown-download.mjs";
@@ -8,6 +8,22 @@ const styles = {
   concluída: ["text-emerald-300", CheckCircle2],
   falhou: ["text-red-300", XCircle],
 };
+
+export function formatEndedAt(value) {
+  if (!Number.isInteger(value) || Math.abs(value) > 8640000000000000) return null;
+  const date = new Date(value);
+  const year = date.getFullYear();
+  if (year < 0 || year > 9999) return null;
+  const two = (n) => String(n).padStart(2, "0");
+  return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${String(year).padStart(4, "0")} às ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
+}
+
+function EndedAt({ value }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  const formatted = mounted ? formatEndedAt(value) : null;
+  return formatted && h("p", { className: "px-4 pb-4 text-xs text-zinc-400" }, `Encerrada em: ${formatted}`);
+}
 
 export function ExecutionCard({ execution, now }) {
   const { id, running, unconfirmed, elapsedMs, events, result } = execution;
@@ -65,6 +81,7 @@ export function ExecutionCard({ execution, now }) {
       h("span", { className: `rounded-full px-3 py-1 text-xs font-semibold ${running ? "bg-indigo-400/15 text-indigo-300" : unconfirmed ? "bg-zinc-400/15 text-zinc-300" : result?.status === "falha" ? "bg-red-400/15 text-red-300" : "bg-emerald-400/15 text-emerald-300"}` }, `Execução ${status}`)),
     h("div", { className: "px-4 py-4 sm:px-5" },
       h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-xl font-semibold text-zinc-200" }, h(Clock3, { size: 15, className: "mr-2 inline text-zinc-400", "aria-hidden": true }), `Tempo decorrido: ${Math.floor(elapsedSeconds / 60)}min ${String(elapsedSeconds % 60).padStart(2, "0")}s`)),
+    !running && !unconfirmed && h(EndedAt, { value: execution.endedAt }),
     h("p", { className: "px-4 pb-4 text-xs text-zinc-400" }, age === null ? "Última observação: desconhecida" : `Última observação recebida há ${age}s`),
     execution.persistenceError && h("p", { className: "px-4 pb-4 text-amber-300" }, "Não foi possível salvar o acompanhamento; ele pode ser perdido ao reiniciar."),
     id && h("div", { className: "break-all px-4 pb-4 text-zinc-200 sm:px-5" },

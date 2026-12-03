@@ -2,9 +2,32 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ExecutionCard } from "../components/execution-card.mjs";
+import { ExecutionCard, formatEndedAt } from "../components/execution-card.mjs";
 
 const render = (execution) => renderToStaticMarkup(createElement(ExecutionCard, { execution }));
+
+test("formata conclusão no fuso local, sem datas inválidas ou fora de quatro dígitos", () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = "UTC";
+    assert.equal(formatEndedAt(0), "01/01/1970 às 00:00:00");
+    const time = Date.parse("2026-12-03T01:02:03Z");
+    assert.equal(formatEndedAt(time), "03/12/2026 às 01:02:03");
+    process.env.TZ = "America/Sao_Paulo";
+    assert.equal(formatEndedAt(time), "02/12/2026 às 22:02:03");
+    for (const value of [undefined, null, NaN, Infinity, 8640000000000001, 1.5, "0", 8640000000000000]) assert.equal(formatEndedAt(value), null);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
+test("data não é renderizada no servidor antes da hidratação", () => {
+  const base = { running: false, elapsedMs: 0, events: [], result: null, endedAt: 0 };
+  assert.doesNotMatch(render(base), /Encerrada em:/);
+  assert.doesNotMatch(render({ ...base, running: true }), /Encerrada em:/);
+  assert.doesNotMatch(render({ ...base, unconfirmed: true }), /Encerrada em:/);
+});
 
 test("apresenta o tempo decorrido em minutos e segundos preenchidos", () => {
   for (const [elapsedMs, expected] of [
