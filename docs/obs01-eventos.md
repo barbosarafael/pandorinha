@@ -26,10 +26,15 @@ persistência; portanto, esta saída não garante armazenamento ou exibição.
   são ignorados. A ausência de observação não comprova ausência de atividade.
 * `execucao_id`: UUID canônico da execução E08, o mesmo usado no arquivo privado
   de relatórios; não é o ID de sessão OpenCode. É `null` se indisponível.
-* `atividade_id`: UUID gerado pelo controlador para cada observação aceita, ou
-  `null` se não for possível gerá-lo. Repetições recebem IDs distintos; não
-  identifica estavelmente a chamada original, não deduplica nem correlaciona
-  estados da mesma chamada.
+* `atividade_id`: UUID opaco estável para uma chamada na mesma execução E08,
+  inclusive entre rodadas; `null` se os identificadores ou a chave estiverem
+  indisponíveis ou inválidos. É derivado de HMAC-SHA-256 com chave privada
+  efêmera sobre a lista JSON compacta `(sessionID, part.messageID, part.id)`.
+  Os primeiros 16 bytes recebem os bits de versão 4 e variante UUID; o valor
+  não é um UUID aleatório. Não há correlação entre execuções ou reinícios.
+  A estrutura foi verificada na implementação da CLI v2.4.3, não é uma
+  garantia para outras versões. A sessão de `part` deve coincidir com a
+  sessão de topo, caso contrário a observação é descartada.
 * `recebido_em`: horário UTC ISO 8601 com sufixo `Z`, capturado pelo host após
   receber a linha e antes de interpretá-la, ou `null` se indisponível. Não é o
   horário de ocorrência na CLI e não garante ordenação nem duração.
@@ -46,15 +51,23 @@ Exemplo de correção (os quatro campos também existem quando seu valor é `nul
 
 Não são emitidos texto, argumentos, saídas de ferramentas, identificadores de
 sessão, raciocínio, erros ou logs brutos. O leitor confere consistência entre
-IDs de sessão no fluxo antes do callback; a comparação com a sessão solicitada
-na retomada ocorre somente após a leitura. A versão 1 recebe campos aditivos;
-não há evidência de compatibilidade com consumidores externos estritos.
+IDs do fluxo e, na retomada, compara cada evento à sessão solicitada antes do
+callback. Eventos válidos anteriores a uma divergência posterior não podem ser
+retirados. O contrato permanece na versão 1; o consumidor Chat existente ignora
+observações, como verificado em seus testes.
 
 O emissor usa uma fila de 128 itens e uma thread daemon. Fila cheia, falha de
 emissão, bloqueio do consumidor ou término do processo podem causar perda de
 observações. A fila não bloqueia a leitura dos eventos; não há garantia de
 entrega, ordenação entre observações e progresso, nem recuperação posterior.
 O progresso preexistente mantém seu comportamento próprio.
+
+O controlador mantém no máximo 4.096 identidades opacas em memória por execução,
+compartilhadas entre rodadas. Eventos com identidade repetida não são enfileirados;
+com identidade desconhecida não é possível deduplicar. Ao atingir o limite, todas
+as observações posteriores são descartadas sem interromper a execução. Um evento
+só é marcado após entrar na fila: uma reentrega após fila cheia pode ser aceita,
+mas uma falha posterior de escrita não garante recuperação ou entrega.
 
 ## Evidência local representativa
 

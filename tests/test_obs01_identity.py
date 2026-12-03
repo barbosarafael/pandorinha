@@ -71,10 +71,37 @@ class IdentityTests(unittest.TestCase):
             context = flow.ObservationContext()
         self.assertIsNone(context.activity_id(event()))
 
+    def test_exact_limit_and_unknown_identity_after_saturation(self):
+        context = flow.ObservationContext()
+        emitter = self.emitter()
+        for number in range(flow.OBSERVATION_ID_LIMIT):
+            emitter(event(str(number)), None, 0, None, context)
+            emitter.events.get_nowait()
+        self.assertEqual(len(context.seen), 4096)
+        missing = event()
+        del missing["part"]["id"]
+        emitter(missing, None, 1, None, context)
+        emitter(event("other"), None, 1, None, context)
+        self.assertTrue(emitter.events.empty())
+
+    def test_context_propagates_across_real_run_opencode_calls(self):
+        context, emitter = flow.ObservationContext(), self.emitter()
+        payload = (json.dumps(event()) + "\n").encode()
+        with patch.object(flow, "observation_emitter", return_value=emitter), \
+             patch.object(flow, "verify_session"), patch.object(flow.subprocess, "Popen") as popen:
+            for round_number in (0, 1):
+                popen.return_value.stdout = io.BytesIO(payload)
+                popen.return_value.wait.return_value = 0
+                self.assertEqual(flow.run_opencode("/workspace", "prompt", "ses_abc",
+                                                  None, round_number, context), ("ses_abc", 0))
+        self.assertEqual(emitter.events.qsize(), 1)
+
     def test_nested_session_mismatch_not_emitted(self):
         emitter = self.emitter()
         mismatch = event()
         mismatch["part"]["sessionID"] = "ses_wrong"
+        emitter(mismatch, None, 0, None, flow.ObservationContext())
+        del mismatch["part"]["sessionID"]
         emitter(mismatch, None, 0, None, flow.ObservationContext())
         self.assertTrue(emitter.events.empty())
 
@@ -87,3 +114,13 @@ class IdentityTests(unittest.TestCase):
                 timestamped_observer=lambda e, t: observed.append(e),
                 expected_session="ses_abc")
         self.assertEqual(observed, [])
+
+    def test_valid_resumed_event_observed_before_later_divergence(self):
+        observed = []
+        data = (json.dumps(event()) + "\n" + json.dumps(event(session="ses_wrong")) + "\n").encode()
+        with self.assertRaises(ValueError):
+            flow.session_id_from_events(
+                io.BytesIO(data), observer=lambda e: observed.append("ordinary"),
+                timestamped_observer=lambda e, t: observed.append("timestamped"),
+                expected_session="ses_abc")
+        self.assertEqual(observed, ["ordinary", "timestamped"])

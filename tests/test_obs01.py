@@ -26,7 +26,7 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(observation["execucao_id"])
         self.assertIsNone(observation["recebido_em"])
         self.assertIsNone(observation["rodada"])
-        uuid.UUID(observation["atividade_id"])
+        self.assertIsNone(observation["atividade_id"])
         event["part"]["tool"] = "SECRET"
         self.assertIsNone(flow.normalize_observation(event))
 
@@ -39,14 +39,18 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual((first["execucao_id"], first["rodada"], first["recebido_em"]),
                          (run_id, 0, "2026-12-03T12:34:56Z"))
         self.assertEqual(second["rodada"], 2)
-        self.assertNotEqual(first["atividade_id"], second["atividade_id"])
+        self.assertIsNone(first["atividade_id"])
+        self.assertIsNone(second["atividade_id"])
         self.assertNotIn("SECRET", json.dumps(first))
 
     def test_activity_id_failure_is_unknown(self):
-        event = {"type": "tool_use", "part": {"type": "tool", "tool": "shell",
+        event = {"type": "tool_use", "sessionID": "ses_abc",
+                 "part": {"type": "tool", "tool": "shell", "sessionID": "ses_abc",
+                 "messageID": "msg_one", "id": "call_one",
                  "state": {"status": "completed"}}}
-        with patch.object(flow.uuid, "uuid4", side_effect=OSError):
-            self.assertIsNone(flow.normalize_observation(event)["atividade_id"])
+        with patch.object(flow.hmac, "new", side_effect=OSError):
+            self.assertIsNone(flow.normalize_observation(
+                event, context=flow.ObservationContext())["atividade_id"])
 
     def test_reader_passes_receive_timestamp_to_observer(self):
         seen = []
@@ -62,16 +66,20 @@ class ObservationTests(unittest.TestCase):
         emitter = object.__new__(flow.ObservationEmitter)
         emitter.events = flow.queue.Queue(maxsize=4)
         event = {"type": "tool_use", "sessionID": "ses_abc",
-                 "part": {"type": "tool", "tool": "shell",
+                 "part": {"type": "tool", "tool": "shell", "sessionID": "ses_abc",
+                          "messageID": "msg_one", "id": "call_one",
                           "state": {"status": "completed", "output": "SECRET"}}}
-        data = (json.dumps(event) + "\n").encode() * 2
+        second_event = json.loads(json.dumps(event))
+        second_event["part"]["id"] = "call_two"
+        data = (json.dumps(event) + "\n" + json.dumps(second_event) + "\n").encode()
         with patch.object(flow, "observation_emitter", return_value=emitter), \
              patch.object(flow, "observation_timestamp", return_value="2026-12-03T12:34:56Z"), \
              patch.object(flow, "verify_session") as verify, \
              patch.object(flow.subprocess, "Popen") as popen:
             popen.return_value.stdout = io.BytesIO(data)
             popen.return_value.wait.return_value = 0
-            self.assertEqual(flow.run_opencode("/workspace", "prompt", "ses_abc", run_id, 1),
+            self.assertEqual(flow.run_opencode("/workspace", "prompt", "ses_abc", run_id, 1,
+                                               flow.ObservationContext()),
                              ("ses_abc", 0))
         verify.assert_called_once_with("/workspace", "ses_abc")
         first, second = (json.loads(emitter.events.get_nowait().decode().split(" ", 1)[1])
