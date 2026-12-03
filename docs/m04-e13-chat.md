@@ -5,8 +5,10 @@ transcreve a demanda final em **Preparar execução**; o botão **Aprovar e
 executar** é a única aprovação. O backend invoca `scripts/run_e08.py` com
 argumentos fixos, demanda em arquivo temporário privado, branch gerada e base
 `main`. O E08 mantém Docker isolado, credenciais separadas, no máximo duas
-correções e publicação sem merge. Um bloqueio impede duas execuções E08
-simultâneas do mesmo usuário no mesmo host.
+correções e publicação sem merge. A reserva de execução do Chat fica em
+memória e não sobrevive ao reinício do servidor. Separadamente, o E08 usa
+`flock` não bloqueante para impedir execuções simultâneas que usem o mesmo
+arquivo de lock e compartilhem a semântica de `flock`.
 
 Antes da aprovação, o usuário deve selecionar explicitamente implementação; o
 backend recusa tipo ausente ou validação operacional antes de preparar arquivos
@@ -25,10 +27,11 @@ uma branch publicada e sincronizada; o usuário do Chat não escolhe argumentos.
 
 O E08 emite eventos de etapa gerados pelo host, sem repassar ao navegador a
 saída livre do modelo. O histórico conversacional continua no OpenCode; o
-acompanhamento da execução fica somente na memória do servidor e não sobrevive
-ao seu reinício. Ao perder o acompanhamento, verifique o PR e CI no GitHub
-antes de iniciar outra demanda. O bloqueio vale enquanto o processo E08 estiver
-ativo; não garante controle de contêineres órfãos após interrupção abrupta.
+acompanhamento da execução é persistido por conversa. Após reinício, uma
+execução anteriormente ativa fica não confirmada e o processo pode ainda estar
+ativo. Antes de iniciar outra demanda, verifique o processo E08 anterior, o PR
+e o CI no GitHub. O bloqueio não garante controle de contêineres órfãos após
+interrupção abrupta.
 
 ## Evidências e limites
 

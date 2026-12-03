@@ -10,7 +10,7 @@ import { ConversationExport } from "../components/conversation-export.mjs";
 import { validTitle } from "../lib/title.mjs";
 
 type Message = { role: "user" | "assistant" | "agent"; text: string };
-type Execution = { id?: string; running: boolean; elapsedMs: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
+type Execution = { id?: string; running: boolean; unconfirmed?: boolean; persistenceError?: boolean; elapsedMs: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number } };
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
@@ -58,10 +58,10 @@ export default function Chat() {
     async function update() {
       try {
         const response = await fetch("/api/execution", { cache: "no-store" });
-        if (!response.ok) throw new Error("Não foi possível acompanhar a execução.");
+        if (!response.ok) throw new Error(await response.text());
         const data = await response.json();
         if (!stopped) setExecution(data);
-      } catch { if (!stopped) setError("Não foi possível acompanhar a execução."); }
+      } catch (error) { if (!stopped) setError(error instanceof Error ? error.message : "Não foi possível acompanhar a execução."); }
     }
     update();
     const timer = setInterval(update, 2000);

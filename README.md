@@ -77,11 +77,14 @@ operacional sem implementação não é suportada por esse fluxo. A escolha depe
 do usuário, não é uma classificação semântica automática do texto.
 A única aprovação inicia o E08 no backend; a demanda será publicada no PR, sem
 incluir segredos ou dados privados. O Chat apresenta etapas reais, resultado,
-link quando disponível e CI. Apenas uma demanda é permitida por vez, com até
-duas correções; o merge continua humano. São necessários Docker, imagem e
+link quando disponível e CI. A reserva do Chat permite uma demanda por vez
+em memória, mas não sobrevive ao reinício do servidor. O E08 usa `flock` não
+bloqueante entre execuções que usem o mesmo arquivo de lock e compartilhem a
+semântica de `flock`. São permitidas até duas correções; o merge continua humano.
+São necessários Docker, imagem e
 credenciais E08, GitHub CLI autenticado e uma cópia Git limpa com `main` local
-sincronizada com a remota. O estado da execução no Chat é mantido em memória;
-reiniciar o servidor perde o acompanhamento. Veja [E13](docs/m04-e13-chat.md)
+sincronizada com a remota. O último cartão é persistido por conversa, com as
+limitações de recuperação descritas abaixo. Veja [E13](docs/m04-e13-chat.md)
 e [M03 E08](docs/m03-e08-fluxo.md).
 
 Para verificar referências literais a arquivos nos valores de um JSON:
@@ -133,3 +136,27 @@ ao M02. Também não foram demonstrados o tratamento de configuração inválida
 a correção de um achado real de revisão e cobertura completa. Testes executam
 código com os privilégios do usuário; permissões do OpenCode não constituem
 uma sandbox. Não armazene credenciais ou dados operacionais no repositório.
+# Persistência do acompanhamento do chat
+
+O último cartão de execução de cada conversa é salvo separadamente em
+`$PANDORINHA_EXECUTION_DIR`, ou, por padrão, em
+`${XDG_DATA_HOME:-~/.local/share}/pandorinha/execution`. O identificador da
+conversa é convertido em SHA-256 para formar o nome do arquivo. O snapshot
+contém apenas UUID, eventos e resultado validados e tempo decorrido, sem demanda,
+título ou saída livre. Diretórios e arquivos novos usam permissões 0700 e 0600;
+o diretório deve ser privado e persistente. As gravações são serializadas por
+conversa no processo e substituem o arquivo por rename atômico.
+
+A primeira gravação é obrigatória antes de iniciar o E08. Falhas posteriores
+são indicadas no cartão em memória e podem impedir sua recuperação após reinício.
+Após reinício, uma execução anteriormente ativa é exibida com estado e resultado
+não confirmados e tempo congelado no último snapshot; o processo pode ainda estar
+ativo e não é reconciliado com o cartão. Antes de iniciar outra demanda após
+reinício, verifique o processo E08 anterior, o PR e o CI no GitHub. O bloqueio
+do E08 não garante controle de contêineres órfãos após interrupção abrupta.
+Arquivo ausente significa
+que não há cartão; corrupção ou armazenamento inacessível são reportados como
+erro. O mecanismo pressupõe uma única instância do servidor de chat; não fornece
+exclusão mútua entre processos ou hosts, nem garantia de durabilidade contra
+queda de energia. Os metadados e eventos de sessão do OpenCode não são o
+resultado validado do E08, por isso não são usados como registro do cartão.
