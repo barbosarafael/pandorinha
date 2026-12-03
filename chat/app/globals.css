@@ -15,7 +15,18 @@ textarea { resize: none; }
 .assistant-markdown ol { list-style: decimal; }
 .assistant-markdown a { color: #a5b4fc; text-decoration: underline; }
 .assistant-markdown pre, .assistant-markdown .markdown-table { max-width: 100%; overflow-x: auto; }
+.assistant-markdown .markdown-code { min-width: 0; max-width: 100%; border-radius: 0.5rem; background: #191c22; }
+.assistant-markdown .markdown-code-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.25rem 0.75rem; color: #a1a1aa; font-size: 0.75rem; }
+.assistant-markdown .markdown-code-header span { min-width: 0; overflow-wrap: anywhere; }
+.assistant-markdown .markdown-code-header button { flex: none; padding: 0.25rem; border-radius: 0.25rem; cursor: pointer; }
+.assistant-markdown .markdown-code-header button:hover { background: #3f3f46; color: #eceef2; }
+.assistant-markdown .markdown-code-header button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
 .assistant-markdown pre { padding: 0.75rem; border-radius: 0.5rem; background: #191c22; }
 .assistant-markdown pre code { white-space: pre; overflow-wrap: normal; }
+.assistant-markdown .token.comment, .assistant-markdown .token.prolog, .assistant-markdown .token.doctype { color: #a1a1aa; }
+.assistant-markdown .token.keyword, .assistant-markdown .token.selector, .assistant-markdown .token.atrule { color: #c4b5fd; }
+.assistant-markdown .token.string, .assistant-markdown .token.attr-value { color: #86efac; }
+.assistant-markdown .token.number, .assistant-markdown .token.boolean, .assistant-markdown .token.constant { color: #fdba74; }
+.assistant-markdown .token.function, .assistant-markdown .token.property, .assistant-markdown .token.tag { color: #93c5fd; }
 .assistant-markdown table { border-collapse: collapse; }
 .assistant-markdown th, .assistant-markdown td { padding: 0.25rem 0.5rem; border: 1px solid #3f3f46; text-align: left; }
