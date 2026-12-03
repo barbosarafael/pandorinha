@@ -113,7 +113,7 @@ test("falha de processo é apresentada sem inventar sucesso ou CI", async () => 
   assert.notEqual(execution.get("sessão").result.etapa, "CI aprovado");
 });
 
-test("um processo que falha não pode apresentar resultado de sucesso", async () => {
+test("resultado validado prevalece sobre código de saída divergente", async () => {
   const child = new EventEmitter();
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
@@ -125,7 +125,8 @@ test("um processo que falha não pode apresentar resultado de sucesso", async ()
   await execution.start("sessão", { demand: "Demanda", title: "Demanda", approved: true, kind: "implementacao" });
   child.emit("close", 1);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(execution.get("sessão").result.status, "falha");
+  assert.equal(execution.get("sessão").result.status, "sucesso");
+  assert.equal(execution.get("sessão").result.etapa, "CI");
 });
 
 test("guarda eventos estruturados, rodadas e duração sem copiar dados livres", async () => {

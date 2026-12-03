@@ -99,3 +99,40 @@ test("falha preservada no resumo é visível quando removida da timeline", () =>
   assert.match(html, /execução.*falhou/);
   assert.match(executionMarkdown(card), /execução.*falhou/);
 });
+
+test("duplicatas atualizam timestamp e resumo sobrevive à persistência e recuperação", async () => {
+  let child, saved;
+  const store = { save: async (_session, card) => { saved = structuredClone(card); }, load: async () => saved };
+  const options = { store, prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
+    spawn: () => { child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); return child; } };
+  const execution = createExecution(options);
+  await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
+  const line = (value) => `PANDORINHA_EVENT ${JSON.stringify(value)}\n`;
+  const obs = { tipo: "observacao", versao: 1, atividade: "shell", estado: "concluida", execucao_id: null, atividade_id: "50f2d2ed-6f4f-44b3-8326-b0d577d8d8fd", recebido_em: "2026-12-03T12:00:00Z", rodada: 0 };
+  child.stdout.write(line({ etapa: "execução", estado: "falhou" }));
+  child.stdout.write(line({ etapa: "correção", estado: "iniciada", rodada: 2 }));
+  child.stdout.write(line(obs));
+  child.stdout.write(line({ ...obs, recebido_em: null }));
+  for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(saved.events.length, 3);
+  assert.equal(saved.summary.lastObservationAt, null);
+  assert.equal(saved.summary.failures["execução"].estado, "falhou");
+  const restored = await createExecution(options).get("s");
+  assert.equal(restored.unconfirmed, true);
+  assert.equal(restored.title, "Teste");
+  assert.equal(restored.summary.lastProgress.rodada, 2);
+});
+
+test("progresso substitui oficial mais antigo quando não há observações", async () => {
+  let child;
+  const execution = createExecution({ prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
+    spawn: () => { child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); return child; } });
+  await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
+  const line = (value) => `PANDORINHA_EVENT ${JSON.stringify(value)}\n`;
+  child.stdout.write(line({ etapa: "execução", estado: "falhou" }).repeat(10000));
+  child.stdout.write(line({ etapa: "CI", estado: "iniciada" }));
+  const card = execution.get("s");
+  assert.equal(card.events.length, 10000);
+  assert.equal(card.events.at(-1).etapa, "CI");
+  assert.equal(card.summary.failures["execução"].estado, "falhou");
+});

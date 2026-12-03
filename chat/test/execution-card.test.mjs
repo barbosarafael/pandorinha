@@ -47,10 +47,10 @@ test("exibe o UUID existente e oferece cópia sem expor relatórios", async () =
 
 test("mostra apenas etapa atual confirmada pelo último evento", () => {
   const execution = { running: true, elapsedMs: 2300, result: null, events: [] };
-  assert.match(render(execution), /Etapa atual: aguardando evento/);
+  assert.match(render(execution), /Etapa atual não confirmada/);
   execution.events = [{ etapa: "execução", estado: "iniciada" }, { etapa: "execução", estado: "concluída" }];
   const html = render(execution);
-  assert.match(html, /Etapa atual: aguardando evento/);
+  assert.match(html, /Etapa atual não confirmada/);
   assert.match(html, /CI: não confirmado/);
   assert.doesNotMatch(html, /Abrir PR/);
 });
