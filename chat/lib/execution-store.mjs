@@ -3,6 +3,8 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { homedir } from "node:os";
 import { observation } from "./observation.mjs";
+import { validateSummary } from "./execution-summary.mjs";
+import { validTitle } from "./title.mjs";
 
 const stages = ["preparação", "execução", "correção", "publicação", "CI"];
 const resultStages = ["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"];
@@ -33,7 +35,11 @@ export function validateCard(card) {
   }
   if (card.running && result || !card.running && !result) throw Error("Snapshot de execução corrompido.");
   if (card.truncated !== undefined && typeof card.truncated !== "boolean") throw Error("Snapshot de execução corrompido.");
-  return { id: card.id, running: card.running, events, result, elapsedMs: card.elapsedMs, ...(card.truncated ? { truncated: true } : {}) };
+  const summary = validateSummary(card.summary);
+  return { id: card.id, running: card.running, events, result, elapsedMs: card.elapsedMs,
+    ...(validTitle(card.title) ? { title: card.title } : {}),
+    ...(summary ? { summary } : {}),
+    ...(card.truncated ? { truncated: true } : {}) };
 }
 
 export function createExecutionStore(dir = process.env.PANDORINHA_EXECUTION_DIR || path.join(process.env.XDG_DATA_HOME || path.join(homedir(), ".local", "share"), "pandorinha", "execution")) {
