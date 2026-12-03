@@ -2,7 +2,7 @@
 
 O cartão apresenta o título aprovado quando disponível, situação textual, tempo
 total decorrido e linha do tempo na ordem de chegada ao Chat, não da ocorrência.
-Transições concluídas e chamadas shell consecutivas por rodada são recolhíveis.
+Grupos consecutivos de entradas concluídas e chamadas shell por rodada são recolhíveis.
 Uma chamada de agente concluída não demonstra conclusão do trabalho, sucesso ou
 parecer. Eventos de correção mantêm sua rodada; falhas permanecem visíveis,
 inclusive quando retidas apenas no resumo após truncamento.
@@ -10,13 +10,15 @@ inclusive quando retidas apenas no resumo após truncamento.
 Uma etapa só é destacada como atual quando o último progresso confiável diz
 `iniciada` e a execução está ativa. Não se presume etapa pendente, travamento ou
 atividade a partir da ausência de eventos. O resultado E08 validado é a fonte
-do resultado, inclusive se o código de saída for divergente. CI aprovado só é
+do resultado, mas uma saída não zero impede confirmar sucesso. CI aprovado só é
 afirmado quando o resultado validado informa sucesso em CI. PR e UUID são
 contextuais, e o merge continua dependendo de revisão humana.
 
 O tempo desde a última observação usa `recebido_em` do host. Duplicatas e eventos
 descartados atualizam esse campo; timestamp nulo ou futuro é desconhecido. Ele
-não é início nem duração de atividade, e a origem pode perder observações.
+não é início nem duração de atividade, e a origem pode perder observações. Sem
+resumo válido, o horário da última observação recebida é desconhecido, pois o
+histórico não preserva necessariamente duplicatas.
 
 ## Retenção e snapshots
 

@@ -66,7 +66,7 @@ test("preserva ordem, rodadas, falha e resultado sem inventar CI", () => {
   assert.match(html, /falhou/);
   assert.match(html, /concluída/);
   assert.match(html, /Não passou\./);
-  assert.match(html, /Correções: 2/);
+  assert.doesNotMatch(html, /Correções:/);
   assert.match(html, /CI: não confirmado/);
   assert.match(html, /Abrir PR/);
   assert.match(html, /aria-live="polite"/);
@@ -99,34 +99,36 @@ test("destaca evento iniciado e CI confirmado apenas pelo resultado", () => {
   assert.match(html, /Etapa atual: correção — rodada 2/);
   const done = render({ running: false, elapsedMs: 1000, events: [], result: { status: "sucesso", etapa: "CI", motivo: "Concluído.", rodadas_correcao: 0 } });
   assert.match(done, /CI: aprovado/);
-  assert.match(done, /Correções: 0/);
+  assert.doesNotMatch(done, /Correções:/);
 });
 
-test("conta apenas rodadas de correção iniciadas distintas enquanto executa", () => {
+test("apresenta rodadas observadas sem contador isolado enquanto executa", () => {
   const execution = { running: true, elapsedMs: 0, events: [], result: null };
-  assert.match(render(execution), /Correções: 0/);
+  assert.doesNotMatch(render(execution), /Correções:|rodada 1/);
   execution.events = [{ etapa: "execução", estado: "iniciada" }, { etapa: "correção", estado: "concluída", rodada: 1 }];
-  assert.match(render(execution), /Correções: 0/);
+  assert.match(render(execution), /rodada 1/);
   execution.events = [
     { etapa: "execução", estado: "iniciada" },
     { etapa: "correção", estado: "iniciada", rodada: 1 },
     { etapa: "correção", estado: "iniciada", rodada: 1 },
     { etapa: "correção", estado: "concluída", rodada: 1 },
   ];
-  assert.match(render(execution), /Correções: 1/);
+  assert.match(render(execution), /rodada 1/);
   execution.events.push({ etapa: "correção", estado: "iniciada", rodada: 2 });
-  assert.match(render(execution), /Correções: 2/);
+  assert.match(render(execution), /rodada 2/);
+  assert.doesNotMatch(render(execution), /Correções:/);
 });
 
-test("após encerramento usa somente o total oficial, inclusive quando ausente", () => {
+test("após encerramento preserva rodada observada sem inventar contador", () => {
   const execution = { running: false, elapsedMs: 0, events: [
     { etapa: "correção", estado: "iniciada", rodada: 1 },
   ], result: { status: "falha", etapa: "testes", motivo: "Falhou.", rodadas_correcao: 0 } };
-  assert.match(render(execution), /Correções: 0/);
+  assert.match(render(execution), /rodada 1/);
+  assert.doesNotMatch(render(execution), /Correções:/);
   delete execution.result.rodadas_correcao;
-  assert.match(render(execution), /Correções: desconhecido/);
+  assert.match(render(execution), /rodada 1/);
   execution.result = null;
-  assert.match(render(execution), /Correções: desconhecido/);
+  assert.match(render(execution), /rodada 1/);
 });
 
 test("execução recuperada sem confirmação é neutra e não declara encerramento ou falha", () => {
