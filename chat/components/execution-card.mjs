@@ -11,7 +11,7 @@ const styles = {
 
 export function ExecutionCard({ execution, now }) {
   const { id, running, unconfirmed, elapsedMs, events, result } = execution;
-  const last = execution.summary?.lastProgress ?? (!execution.truncated && !execution.summaryUnconfirmed ? events.filter((event) => event.etapa).at(-1) : null);
+  const last = execution.summary ? execution.summary.lastProgress : (!execution.truncated && !execution.summaryUnconfirmed ? events.filter((event) => event.etapa).at(-1) : null);
   const current = running && last?.estado === "iniciada" ? last : null;
   const status = running ? "em andamento" : unconfirmed ? "não confirmada" : result ? result.status : "encerrada";
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
