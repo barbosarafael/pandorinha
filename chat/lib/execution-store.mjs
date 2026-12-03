@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { homedir } from "node:os";
+import { observation } from "./observation.mjs";
 
 const stages = ["preparação", "execução", "correção", "publicação", "CI"];
 const resultStages = ["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"];
@@ -12,6 +13,11 @@ export function validateCard(card) {
       typeof card.running !== "boolean" || !Number.isFinite(card.elapsedMs) || card.elapsedMs < 0 ||
       !Array.isArray(card.events) || card.events.length > 10000) throw Error("Snapshot de execução corrompido.");
   const events = card.events.map((event) => {
+    if (event?.tipo === "observacao") {
+      const clean = observation(event);
+      if (!clean || clean.execucao_id !== null && clean.execucao_id !== card.id) throw Error("Snapshot de execução corrompido.");
+      return clean;
+    }
     if (!event || !stages.includes(event.etapa) || !["iniciada", "concluída", "falhou"].includes(event.estado) ||
         (event.etapa === "correção" && ![1, 2].includes(event.rodada))) throw Error("Snapshot de execução corrompido.");
     return { etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) };
@@ -26,7 +32,8 @@ export function validateCard(card) {
     result = { status: r.status, etapa: r.etapa, motivo: r.motivo, ...(r.rodadas_correcao !== undefined ? { rodadas_correcao: r.rodadas_correcao } : {}), ...(r.pr ? { pr: r.pr } : {}) };
   }
   if (card.running && result || !card.running && !result) throw Error("Snapshot de execução corrompido.");
-  return { id: card.id, running: card.running, events, result, elapsedMs: card.elapsedMs };
+  if (card.truncated !== undefined && typeof card.truncated !== "boolean") throw Error("Snapshot de execução corrompido.");
+  return { id: card.id, running: card.running, events, result, elapsedMs: card.elapsedMs, ...(card.truncated ? { truncated: true } : {}) };
 }
 
 export function createExecutionStore(dir = process.env.PANDORINHA_EXECUTION_DIR || path.join(process.env.XDG_DATA_HOME || path.join(homedir(), ".local", "share"), "pandorinha", "execution")) {

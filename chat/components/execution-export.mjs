@@ -13,13 +13,20 @@ export function executionMarkdown(execution) {
   const seconds = Number.isFinite(elapsedMs) && elapsedMs >= 0 ? Math.floor(elapsedMs / 1000) : null;
   const elapsed = seconds === null ? "não disponível" : `${Math.floor(seconds / 60)}min ${String(seconds % 60).padStart(2, "0")}s`;
   const corrections = [0, 1, 2].includes(result?.rodadas_correcao) ? result.rodadas_correcao : "desconhecido";
-  const events = Array.isArray(execution.events) ? execution.events.filter((event) =>
-    event && stages.includes(event.etapa) && states.includes(event.estado) &&
-    (event.etapa !== "correção" || [1, 2].includes(event.rodada))) : [];
+  const events = Array.isArray(execution.events) ? execution.events.flatMap((event) => {
+    const obs = observation(event);
+    if (obs) return [obs];
+    return event && stages.includes(event.etapa) && states.includes(event.estado) &&
+      (event.etapa !== "correção" || [1, 2].includes(event.rodada)) ? [event] : [];
+  }) : [];
   const lines = ["# Resultado da execução", "", `UUID: ${uuid}`, `Status: ${status}`, `Tempo decorrido: ${elapsed}`, `Correções: ${corrections}`, "", "## Etapas", ""];
   lines.push(...(events.length ? events.map((event) =>
-    `- ${event.etapa}${event.etapa === "correção" ? ` — rodada ${event.rodada}` : ""}: ${event.estado}`) : ["Não disponíveis."]));
+    event.tipo === "observacao"
+      ? `- Observação: ${event.atividade}${event.agente ? ` (${event.agente})` : ""} — ${event.estado}; rodada ${event.rodada ?? "desconhecida"}; recebido em ${event.recebido_em ?? "desconhecido"}; execução ${event.execucao_id ?? "desconhecida"}; atividade ${event.atividade_id ?? "desconhecida"}`
+      : `- ${event.etapa}${event.etapa === "correção" ? ` — rodada ${event.rodada}` : ""}: ${event.estado}`) : ["Não disponíveis."]));
+  if (execution.truncated === true) lines.push("", "Linha do tempo incompleta: limite de eventos atingido.");
   if (typeof result?.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr))
     lines.push("", `PR: ${result.pr}`);
   return `${lines.join("\n")}\n`;
 }
+import { observation } from "../lib/observation.mjs";

@@ -11,7 +11,7 @@ const styles = {
 
 export function ExecutionCard({ execution }) {
   const { id, running, unconfirmed, elapsedMs, events, result } = execution;
-  const last = events.at(-1);
+  const last = events.filter((event) => event.etapa).at(-1);
   const current = running && last?.estado === "iniciada" ? last : null;
   const status = running ? "em andamento" : unconfirmed ? "não confirmada" : result ? result.status : "encerrada";
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
@@ -37,14 +37,17 @@ export function ExecutionCard({ execution }) {
           try { await navigator.clipboard.writeText(id); }
           catch { globalThis.alert?.("Não foi possível copiar. Selecione o UUID para copiá-lo manualmente."); }
         } }, "Copiar UUID")),
+    execution.truncated && h("p", { className: "px-4 pb-4 text-amber-300" }, "Linha do tempo incompleta: limite de eventos atingido."),
     events.length > 0 && h("div", { className: "px-4 pb-4 sm:px-5" },
       h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Etapas"),
       h("ol", { className: "ml-2 border-l border-white/15" }, events.map((event, i) => {
+        if (event.tipo === "observacao") return h("li", { key: i, className: "relative pb-4 pl-6 last:pb-0" },
+          h("p", { className: "break-words text-zinc-100" }, `Observação: ${event.atividade}${event.agente ? ` (${event.agente})` : ""} — ${event.estado}; rodada ${event.rodada ?? "desconhecida"}; recebido em ${event.recebido_em ?? "desconhecido"}`));
         const [color, Icon] = styles[event.estado] ?? ["text-zinc-300", Circle];
         return h("li", { key: i, className: "relative pb-4 pl-6 last:pb-0" },
           h(Icon, { size: 16, className: `absolute -left-2 top-0.5 bg-[#191c22] ${color}`, "aria-hidden": true }),
           h("p", { className: "break-words text-zinc-100" }, `${event.etapa}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}: `, h("span", { className: color }, event.estado)),
-          current && i === events.length - 1 && h("p", { className: "mt-1 text-xs font-medium text-indigo-300" }, "Etapa atual"));
+          current && event === current && h("p", { className: "mt-1 text-xs font-medium text-indigo-300" }, "Etapa atual"));
       }))),
     result && h("div", { className: "mx-4 mb-4 rounded-xl border border-white/10 bg-white/5 p-3 text-zinc-200 sm:mx-5" },
       h("p", { className: "break-words" }, `Resultado: ${result.status} — ${result.etapa}: ${result.motivo}`)),

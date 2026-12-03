@@ -7,9 +7,9 @@ não altera os gates nem determina sucesso, falha ou parecer.
 
 Quando `PANDORINHA_CHAT_EVENTS=1`, o controlador pode emitir linhas adicionais
 `PANDORINHA_EVENT` com JSON de `tipo: "observacao"` e `versao: 1`. Esses
-registros não têm o campo `etapa` de progresso E08 e são ignorados
-pelo consumidor existente do Chat. Não há alteração de interface ou
-persistência; portanto, esta saída não garante armazenamento ou exibição.
+registros não têm o campo `etapa` de progresso E08. O Chat aceita observações
+válidas, junto ao progresso, e tenta persistir o último cartão por conversa.
+A emissão e a persistência não garantem armazenamento ou exibição.
 
 ## Campos e fontes
 
@@ -53,8 +53,26 @@ Não são emitidos texto, argumentos, saídas de ferramentas, identificadores de
 sessão, raciocínio, erros ou logs brutos. O leitor confere consistência entre
 IDs do fluxo e, na retomada, compara cada evento à sessão solicitada antes do
 callback. Eventos válidos anteriores a uma divergência posterior não podem ser
-retirados. O contrato permanece na versão 1; o consumidor Chat existente ignora
-observações, como verificado em seus testes.
+retirados. O contrato permanece na versão 1.
+
+## Consumo pelo Chat (OBS02)
+
+O Chat mantém a ordem de chegada das linhas aceitas, não a ordem real de
+ocorrência. Preserva os campos normalizados e descarta dados extras. Um
+`execucao_id` conhecido deve coincidir com o ID do job do Chat; `null` é
+aceito. Identidades de atividade conhecidas são deduplicadas por execução;
+identidades desconhecidas não são deduplicadas. Observações são associadas
+somente ao processo e à conversa que as receberam.
+
+O cartão armazena no máximo 10.000 eventos, mantendo os primeiros e sinalizando
+truncamento no cartão e no Markdown. Esse aviso não representa todas as perdas
+possíveis na origem. Cartões históricos v1 continuam legíveis; registros v1
+novos com observações podem não ser legíveis por versões antigas do Chat.
+Gravações por sessão são coalescidas: uma gravação em andamento pode ser seguida
+pelo estado mais recente, inclusive final. Uma falha de disco é sinalizada e
+interrupção abrupta pode impedir a gravação; a coordenação é por processo,
+sem garantia para múltiplas instâncias. O limite é por job, não global entre
+conversas.
 
 O emissor usa uma fila de 128 itens e uma thread daemon. Fila cheia, falha de
 emissão, bloqueio do consumidor ou término do processo podem causar perda de
