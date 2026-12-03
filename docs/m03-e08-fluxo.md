@@ -30,6 +30,20 @@ próprio fluxo numa branch de PR, sem pressupor que já tenha sido mergeada.
 
 ## Limites
 
+O processo de engenharia em [AGENTS.md](../AGENTS.md) distingue demandas por
+risco e incerteza. Em demandas complexas orienta planejamento, arquitetura,
+revisão antecipada, implementação/TDD e revisão final sequenciais. A revisão
+antecipada avalia o plano mesmo sem diff; sem Git, a revisão final explicita
+limites e usa os arquivos e evidências disponíveis. Estas são orientações:
+o host não garante a delegação, a sequência ou o conteúdo dos pareceres.
+
+Em execução autônoma, bloqueio ou falta de evidência na revisão antecipada
+deve ser relatado como falha ao host, sem loops internos adicionais. O host
+decide a retomada no mesmo orçamento global de até duas correções. Ressalvas
+não bloqueantes não obrigam corrigir recomendações opcionais. A entrega desta
+modalidade requer PR publicado com CI aprovado; o merge humano é separado,
+após revisão. Isso não altera o sucesso local nem o contrato JSON do contêiner.
+
 O E09 adiciona até duas rodadas de correção para implementação, revisão, testes
 ou CI, compartilhadas por toda a execução. O prompt exige revisão independente
 do `code-reviewer` ECC para mudanças de código. O OpenCode informa o resultado
