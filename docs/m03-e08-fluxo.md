@@ -30,6 +30,20 @@ próprio fluxo numa branch de PR, sem pressupor que já tenha sido mergeada.
 
 ## Limites
 
+O processo de engenharia em [AGENTS.md](../AGENTS.md) distingue demandas por
+risco e incerteza. Em demandas complexas orienta planejamento, arquitetura,
+revisão antecipada, implementação/TDD e revisão final sequenciais. A revisão
+antecipada avalia o plano mesmo sem diff; sem Git, a revisão final explicita
+limites e usa os arquivos e evidências disponíveis. Estas são orientações:
+o host não garante a delegação, a sequência ou o conteúdo dos pareceres.
+
+Em execução autônoma, bloqueio ou falta de evidência na revisão antecipada
+deve ser relatado como falha ao host, sem loops internos adicionais. O host
+decide a retomada no mesmo orçamento global de até duas correções. Ressalvas
+não bloqueantes não obrigam corrigir recomendações opcionais. A entrega desta
+modalidade requer PR publicado com CI aprovado; o merge humano é separado,
+após revisão. Isso não altera o sucesso local nem o contrato JSON do contêiner.
+
 O E09 adiciona até duas rodadas de correção para implementação, revisão, testes
 ou CI, compartilhadas por toda a execução. O prompt exige revisão independente
 do `code-reviewer` ECC para mudanças de código. O OpenCode informa o resultado
@@ -164,6 +178,22 @@ A confirmação do CI remoto continua sendo responsabilidade do host, conforme o
 contrato acima.
 
 ## Validação real
+
+### ENG01 — descoberta de instruções
+
+Segundo a evidência sintética já obtida, OpenCode 2.4.3 executou no Docker com
+restrições E08, em workspace sem `.git` preparado via `git archive`. Um
+marcador sintético exclusivo foi inserido em `AGENTS.md` temporário, fora do
+repositório. Uma sessão nova o identificou sem ferramentas; no controle negativo
+uma nova sessão sem marcador respondeu AUSENTE. A retomada da mesma sessão em
+outro contêiner identificou o marcador e a regra E08. Em teste de delegação,
+o `code-reviewer` prévio, sem ferramenta, retornou o marcador e INCONCLUSIVO
+por plano insuficiente. OpenCode 2.4.3 standalone no host também identificou
+o marcador.
+
+Esta evidência limitada não garante obediência às instruções. Não houve teste
+de compactação nem teste comportamental completo por categoria. Não são
+incluídos logs brutos, identificadores de sessão, marcadores ou segredos.
 
 ### R01 — prova de continuidade
 
