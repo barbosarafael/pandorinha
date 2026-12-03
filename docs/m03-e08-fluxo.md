@@ -179,6 +179,22 @@ contrato acima.
 
 ## Validação real
 
+### ENG01 — descoberta de instruções
+
+Segundo a evidência sintética já obtida, OpenCode 2.4.3 executou no Docker com
+restrições E08, em workspace sem `.git` preparado via `git archive`. Um
+marcador sintético exclusivo foi inserido em `AGENTS.md` temporário, fora do
+repositório. Uma sessão nova o identificou sem ferramentas; no controle negativo
+uma nova sessão sem marcador respondeu AUSENTE. A retomada da mesma sessão em
+outro contêiner identificou o marcador e a regra E08. Em teste de delegação,
+o `code-reviewer` prévio, sem ferramenta, retornou o marcador e INCONCLUSIVO
+por plano insuficiente. OpenCode 2.4.3 standalone no host também identificou
+o marcador.
+
+Esta evidência limitada não garante obediência às instruções. Não houve teste
+de compactação nem teste comportamental completo por categoria. Não são
+incluídos logs brutos, identificadores de sessão, marcadores ou segredos.
+
 ### R01 — prova de continuidade
 
 Em OpenCode 2.4.3 na imagem `pandorinha-e05:local`, com volume E05 autenticado,

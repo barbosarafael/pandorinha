@@ -9,7 +9,7 @@ o que fica fora. Se faltar informação essencial, peça decisão humana.
 
 - Demanda simples: risco e incerteza baixos, solução e impacto conhecidos.
   O agente responsável implementa com testes pertinentes, valida e solicita
-  revisão independente quando obrigatória. Se surgir risco ou incerteza
+  revisão independente final em toda demanda simples. Se surgir risco ou incerteza
   relevante, reclassifique como complexa antes de prosseguir.
 - Demanda complexa: risco ou incerteza relevante, mesmo que o diff seja pequeno.
   Execute sequencialmente: planner → architect → code-reviewer → build/TDD → code-reviewer.
@@ -17,8 +17,15 @@ o que fica fora. Se faltar informação essencial, peça decisão humana.
   riscos; o code-reviewer faz revisão antecipada do plano e da arquitetura;
   build executa o plano aprovado com TDD quando aplicável; outro chamado ao
   code-reviewer faz revisão independente final das alterações e evidências.
+  Use o tdd-guide como apoio incremental ao build/TDD quando aplicável.
   Aguarde cada etapa e incorpore seus resultados na seguinte; não rode etapas
   nem validações em paralelo.
+
+Decomponha o plano em comportamentos verificáveis e procure comprovar hipóteses críticas
+com evidências antes de depender delas. Quando pertinentes, verifique concorrência,
+persistência, consistência, cancelamento e recuperação, inclusive falhas.
+Mantenha coerência entre código, testes e documentação; não enfraqueça testes
+para obter aprovação. Identifique lacunas de evidência e gates pendentes.
 
 Na revisão antecipada pode haver plano sem diff: avalie requisitos, escopo,
 suposições, riscos, arquitetura, estratégia de testes e gates, sem fingir ter
@@ -53,6 +60,7 @@ humana necessária, relate falha ao host.
 O aceite funcional é distinto da publicação. Para esta modalidade de entrega,
 o marco é PR publicado com CI aprovado; revisão e merge humano continuam
 necessários antes da integração. Não afirme que houve merge sem confirmação.
+Após revisão final, siga gates → PR → CI; falha ou pendência não é aprovação.
 No E08, CI remoto e publicação são responsabilidade do host, não do contêiner;
 uma pendência de CI remoto não impede sucesso local, mas não confirma entrega.
 Não exponha segredos, bancos ou dados operacionais.
