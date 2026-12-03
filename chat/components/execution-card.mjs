@@ -19,7 +19,7 @@ export function ExecutionCard({ execution, now }) {
   const startedRounds = new Set(events.filter((event) => event.etapa === "correção" && event.estado === "iniciada").map((event) => event.rodada));
   const corrections = running ? startedRounds.size : (result?.rodadas_correcao ?? "desconhecido");
   const prNumber = result?.pr?.match(/\/pull\/(\d+)\/?(?:[?#]|$)/)?.[1];
-  const observedAt = execution.summary ? execution.summary.lastObservationAt : (!execution.truncated && !execution.summaryUnconfirmed ? events.filter((event) => event.tipo === "observacao").at(-1)?.recebido_em : null);
+  const observedAt = execution.summary?.lastObservationAt ?? null;
   const observationTime = typeof observedAt === "string" ? Date.parse(observedAt) : NaN;
   const age = Number.isFinite(now) && Number.isFinite(observationTime) && now >= observationTime ? Math.floor((now - observationTime) / 1000) : null;
   const lastEvent = events.filter((event) => event.etapa).at(-1);
