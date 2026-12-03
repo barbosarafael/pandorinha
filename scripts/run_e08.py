@@ -50,6 +50,10 @@ class OpenCodeStartupError(ValueError):
     pass
 
 
+class SessionMismatch(ValueError):
+    pass
+
+
 class ReportArchive:
     """Relatórios privados do host; nunca montados no contêiner."""
 
@@ -600,7 +604,7 @@ def session_id_from_events(stream, observer=None, timestamped_observer=None, exp
     if invalid or oversized or not session:
         raise ValueError("Não foi possível identificar a sessão OpenCode")
     if expected_session is not None and session != expected_session:
-        raise ValueError("Sessão OpenCode divergente")
+        raise SessionMismatch("Sessão OpenCode divergente")
     return session
 
 
@@ -637,6 +641,8 @@ def run_opencode(workspace, prompt, session, run_id=None, round_number=None, obs
         process.stdout.close()
         code = process.wait()
     if error:
+        if isinstance(error, SessionMismatch):
+            raise error
         if isinstance(error, OpenCodeStartupError) or code:
             raise OpenCodeStartupError(f"Falha de inicialização ou saída inválida do OpenCode (código {code})") from None
         raise error
