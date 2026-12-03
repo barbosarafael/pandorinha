@@ -25,6 +25,7 @@ export default function Chat() {
   const [questions, setQuestions] = useState<string[]>([]);
   const [demandStart, setDemandStart] = useState<number | null>(null);
   const [execution, setExecution] = useState<Execution | null>(null);
+  const [executionObservedAt, setExecutionObservedAt] = useState<number | undefined>();
   const end = useRef<HTMLDivElement>(null);
   async function loadHistory() {
     setBusy(true); setError(""); setLoadFailed(false);
@@ -60,7 +61,7 @@ export default function Chat() {
         const response = await fetch("/api/execution", { cache: "no-store" });
         if (!response.ok) throw new Error(await response.text());
         const data = await response.json();
-        if (!stopped) setExecution(data);
+        if (!stopped) { setExecution(data); setExecutionObservedAt(Date.now()); }
       } catch (error) { if (!stopped) setError(error instanceof Error ? error.message : "Não foi possível acompanhar a execução."); }
     }
     update();
@@ -129,7 +130,7 @@ export default function Chat() {
         {choices.length > 0 && <div><h2>Escolha uma conversa para recuperar</h2>{choices.map((choice) => <button key={choice.id} disabled={busy} className="my-2 block rounded border border-white/10 p-3 text-left" onClick={() => choose(choice.id)}>{choice.title} — {new Date(choice.updated).toLocaleString()}</button>)}</div>}
         {messages.length === 0 && <div className="mt-24 text-center"><Sparkles className="mx-auto mb-5 text-indigo-400" size={32}/><h2 className="text-2xl font-semibold">Olá, como posso ajudar?</h2><p className="mt-2 text-sm text-zinc-500">Comece uma conversa com o OpenCode.</p></div>}
         {messages.map((message, i) => message.text && (message.role === "agent" ? <p key={i} className="text-xs text-indigo-300">Agente acionado: {message.text}</p> : <div key={i} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-indigo-500/20 px-4 py-3" : "min-w-0 max-w-[95%] px-1 py-2"}><p className="mb-2 text-xs font-semibold text-zinc-400">{message.role === "user" ? "Você" : "Pandorinha 🐈"}{message.role === "assistant" && <MessageCopy text={message.text} Button={Button}/>}</p>{message.role === "user" ? <p className="whitespace-pre-wrap break-words text-sm leading-7">{message.text}</p> : <AssistantMarkdown text={message.text}/>}</div>))}
-        {execution && <ExecutionCard execution={execution}/>}
+        {execution && <ExecutionCard execution={execution} now={executionObservedAt}/>}
         {questions.length > 0 && <div role="status" className="rounded-xl border border-white/10 p-4 text-sm">
           <p>Esclareça na conversa antes de preparar novamente:</p>
           <ul>{questions.map((question, i) => <li key={i}>{question}</li>)}</ul>
