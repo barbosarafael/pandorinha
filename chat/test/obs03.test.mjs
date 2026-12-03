@@ -44,6 +44,15 @@ test("histórico truncado com resumo inválido não comprova etapa atual", () =>
   assert.match(html, /não confirmad/i);
 });
 
+test("resumo inconsistente não afirma progresso corrente e não invalida histórico", () => {
+  const card = validateCard({ id: "12345678-1234-4123-8123-123456789abc", running: true, elapsedMs: 0, result: null,
+    events: [{ etapa: "execução", estado: "iniciada" }],
+    summary: { lastProgress: { etapa: "execução", estado: "iniciada" }, transitions: { execução: { etapa: "execução", estado: "concluída" } }, failures: {}, lastObservationAt: null } });
+  assert.equal(card.summary, undefined);
+  assert.equal(card.summaryUnconfirmed, true);
+  assert.equal(card.events.length, 1);
+});
+
 test("cartão e exportação apresentam título, agentes, falhas, correções e publicação sem inventar sucesso", () => {
   const card = { id: "12345678-1234-4123-8123-123456789abc", title: "Mudança segura", running: false,
     elapsedMs: 62000, result: { status: "falha", etapa: "CI", motivo: "A etapa não foi concluída.", pr: "https://github.com/barbosarafael/pandorinha/pull/42" },
