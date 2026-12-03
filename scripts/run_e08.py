@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import json
 import os
+import queue
 import re
 import select
 import shutil
@@ -324,6 +325,74 @@ def progress(stage, state="iniciada", round_number=None):
         print("PANDORINHA_EVENT " + json.dumps(event), flush=True)
 
 
+def normalize_observation(event):
+    """Constrói apenas fatos com semântica conhecida; nunca copia conteúdo livre."""
+    if not isinstance(event, dict) or event.get("type") != "tool_use":
+        return None
+    part = event.get("part")
+    if not isinstance(part, dict) or part.get("type") != "tool":
+        return None
+    state = part.get("state")
+    if not isinstance(state, dict) or state.get("status") != "completed":
+        return None
+    tool = part.get("tool")
+    if tool not in ("shell", "subagent"):
+        return None
+    result = {"tipo": "observacao", "versao": 1, "atividade": tool,
+              "estado": "concluida"}
+    if tool == "subagent":
+        inputs = state.get("input")
+        if not isinstance(inputs, dict):
+            return None
+        agent = inputs.get("agent")
+        if agent not in ("planner", "architect", "code-reviewer", "tdd-guide", "explore", "general"):
+            return None
+        result["agente"] = agent
+        # Conclusão da chamada de ferramenta não comprova conclusão do agente.
+        result["estado"] = "chamada_concluida"
+    return result
+
+
+class ObservationEmitter:
+    """Fila limitada: perda de telemetria nunca impede o leitor do OpenCode."""
+    def __init__(self):
+        self.events = queue.Queue(maxsize=128)
+        threading.Thread(target=self._write, daemon=True).start()
+
+    def _write(self):
+        while True:
+            line = self.events.get()
+            try:
+                os.write(1, line)
+            except OSError:
+                pass
+
+    def __call__(self, event):
+        observation = normalize_observation(event)
+        if observation is None:
+            return
+        line = ("PANDORINHA_EVENT " + json.dumps(observation) + "\n").encode()
+        try:
+            self.events.put_nowait(line)
+        except queue.Full:
+            pass
+
+
+_observation_emitter = None
+
+
+def observation_emitter():
+    global _observation_emitter
+    if os.environ.get("PANDORINHA_CHAT_EVENTS") != "1":
+        return None
+    if _observation_emitter is None:
+        try:
+            _observation_emitter = ObservationEmitter()
+        except Exception:
+            return None
+    return _observation_emitter
+
+
 def valid_branch(name):
     return bool(
         name != "main"
@@ -425,7 +494,7 @@ def opencode_command(workspace, prompt, session):
     return command + [prompt]
 
 
-def session_id_from_events(stream):
+def session_id_from_events(stream, observer=None):
     session = None
     invalid = False
     startup_error = False
@@ -456,6 +525,11 @@ def session_id_from_events(stream):
             if session is not None and candidate != session:
                 raise ValueError()
             session = candidate
+            if observer is not None:
+                try:
+                    observer(event)
+                except Exception:
+                    pass
         except (ValueError, KeyError, TypeError, AttributeError):
             invalid = True
     if startup_error:
@@ -488,7 +562,7 @@ def run_opencode(workspace, prompt, session):
                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     error = None
     try:
-        found = session_id_from_events(process.stdout)
+        found = session_id_from_events(process.stdout, observation_emitter())
     except ValueError as exc:
         error = exc
     finally:
