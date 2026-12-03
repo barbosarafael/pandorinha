@@ -8,10 +8,10 @@ const styles = {
 };
 
 export function ExecutionCard({ execution }) {
-  const { id, running, elapsedMs, events, result } = execution;
+  const { id, running, unconfirmed, elapsedMs, events, result } = execution;
   const last = events.at(-1);
   const current = running && last?.estado === "iniciada" ? last : null;
-  const status = running ? "em andamento" : result ? result.status : "encerrada";
+  const status = running ? "em andamento" : unconfirmed ? "não confirmada" : result ? result.status : "encerrada";
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
   const ci = result?.etapa === "CI" && result.status === "sucesso" ? "aprovado" : "não confirmado";
   const startedRounds = new Set(events.filter((event) => event.etapa === "correção" && event.estado === "iniciada").map((event) => event.rodada));
@@ -22,11 +22,12 @@ export function ExecutionCard({ execution }) {
     h("header", { className: "flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-5" },
       h("div", null,
         h("h2", { className: "font-semibold text-zinc-100" }, "Acompanhamento da execução"),
-        h("p", { className: "mt-1 text-xs text-zinc-400" }, running ? `Etapa atual: ${current ? `${current.etapa}${current.rodada != null ? ` — rodada ${current.rodada}` : ""}` : "aguardando evento"}` : "Execução encerrada")),
-      h("span", { className: `rounded-full px-3 py-1 text-xs font-semibold ${running ? "bg-indigo-400/15 text-indigo-300" : result?.status === "falha" ? "bg-red-400/15 text-red-300" : "bg-emerald-400/15 text-emerald-300"}` }, `Execução ${status}`)),
+        h("p", { className: "mt-1 text-xs text-zinc-400" }, running ? `Etapa atual: ${current ? `${current.etapa}${current.rodada != null ? ` — rodada ${current.rodada}` : ""}` : "aguardando evento"}` : unconfirmed ? "Resultado não confirmado; o processo pode ainda estar ativo." : "Execução encerrada")),
+      h("span", { className: `rounded-full px-3 py-1 text-xs font-semibold ${running ? "bg-indigo-400/15 text-indigo-300" : unconfirmed ? "bg-zinc-400/15 text-zinc-300" : result?.status === "falha" ? "bg-red-400/15 text-red-300" : "bg-emerald-400/15 text-emerald-300"}` }, `Execução ${status}`)),
     h("div", { className: "grid grid-cols-1 gap-2 px-4 py-4 min-[380px]:grid-cols-2 sm:px-5" },
       h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-zinc-200" }, h(Clock3, { size: 15, className: "mr-2 inline text-zinc-400", "aria-hidden": true }), `Tempo decorrido: ${Math.floor(elapsedSeconds / 60)}min ${String(elapsedSeconds % 60).padStart(2, "0")}s`),
       h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-zinc-200" }, `Correções: ${corrections}`)),
+    execution.persistenceError && h("p", { className: "px-4 pb-4 text-amber-300" }, "Não foi possível salvar o acompanhamento; ele pode ser perdido ao reiniciar."),
     id && h("div", { className: "break-all px-4 pb-4 text-zinc-200 sm:px-5" },
       "UUID dos relatórios: ", h("code", null, id), " ",
       h("button", { type: "button", "aria-label": "Copiar UUID", className: "text-indigo-300 underline",

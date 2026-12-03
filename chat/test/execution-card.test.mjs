@@ -128,3 +128,11 @@ test("após encerramento usa somente o total oficial, inclusive quando ausente",
   execution.result = null;
   assert.match(render(execution), /Correções: desconhecido/);
 });
+
+test("execução recuperada sem confirmação é neutra e não declara encerramento ou falha", () => {
+  const html = render({ running: false, unconfirmed: true, elapsedMs: 2500, events: [], result: null });
+  assert.match(html, /não confirmad[ao]/i);
+  assert.doesNotMatch(html, /execução encerrada|execução falha|execução sucesso/i);
+  assert.doesNotMatch(html, /bg-(?:red|emerald)-400\/15/);
+  assert.match(html, /CI: não confirmado/);
+});

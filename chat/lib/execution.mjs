@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
+import { createExecutionStore, validateCard } from "./execution-store.mjs";
 
 const failureMessages = new Map([
   ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
@@ -39,11 +40,33 @@ export function createExecution(options = {}) {
   const prepareFiles = options.prepare ?? prepare;
   const readResult = options.readResult ?? (async (file) => JSON.parse(await readFile(file, "utf8")));
   const now = options.now ?? Date.now;
+  const store = options.store;
   let current = null;
+  const jobs = new Map();
+  const writes = new Map();
+  const snapshot = (job) => ({ id: job.id, running: job.running, events: job.events.map((event) => ({ ...event })), result: job.result && { ...job.result }, elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt) });
+  const persist = (job) => {
+    if (!store) return Promise.resolve();
+    const card = snapshot(job);
+    const pending = (writes.get(job.session) ?? Promise.resolve()).catch(() => {}).then(() => store.save(job.session, card));
+    writes.set(job.session, pending);
+    pending.finally(() => { if (writes.get(job.session) === pending) writes.delete(job.session); }).catch(() => {});
+    return pending;
+  };
+  const persistLater = (job) => { persist(job).catch(() => { job.persistenceError = true; }); };
+  const view = (job) => ({ ...snapshot(job), ...(job.persistenceError ? { persistenceError: true } : {}) });
 
   return {
     get(session) {
-      return current?.session === session ? { id: current.id, running: current.running, events: current.events, result: current.result, elapsedMs: Math.max(0, (current.endedAt ?? now()) - current.startedAt) } : null;
+      const job = jobs.get(session);
+      if (job) return view(job);
+      if (!store) return null;
+      return store.load(session).then((stored) => {
+        if (jobs.has(session)) return view(jobs.get(session));
+        if (!stored) return null;
+        const card = validateCard(stored);
+        return card.running ? { ...card, running: false, unconfirmed: true } : card;
+      });
     },
     async start(session, input) {
       if (!session || input?.approved !== true) throw new Error("É necessária a aprovação explícita.");
@@ -51,19 +74,22 @@ export function createExecution(options = {}) {
       if (input.kind !== "implementacao") throw new Error("Escolha implementação; validação operacional não é suportada por este fluxo.");
       if (!validTitle(input.title)) throw new Error("Título inválido: use até 80 caracteres em uma linha.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
-      const job = current = { session, running: true, events: [], result: null, startedAt: now(), endedAt: null };
+      const job = current = { id: randomUUID(), session, running: true, events: [], result: null, startedAt: now(), endedAt: null };
       let files;
       try {
+        await persist(job);
+        jobs.set(session, job);
         files = await prepareFiles(input.demand);
-        job.id = randomUUID();
         const branch = `chat/demanda-${job.id}`;
         const base = process.env.PANDORINHA_EXECUTION_BASE || "main";
         const child = spawn("python3", [path.join(root, "scripts/run_e08.py"), "--base", base, "--branch", branch,
           `--title=${input.title}`, "--demand", files.demand, "--result", files.result],
         { cwd: root, shell: false, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONUNBUFFERED: "1", PANDORINHA_CHAT_EVENTS: "1" } });
         let buffer = "";
+        let finished = false;
         child.stdout.setEncoding("utf8");
         child.stdout.on("data", (chunk) => {
+          if (finished) return;
           buffer += chunk;
           const lines = buffer.split("\n");
           buffer = lines.pop().slice(-4096);
@@ -74,13 +100,12 @@ export function createExecution(options = {}) {
               if (["preparação", "execução", "correção", "publicação", "CI"].includes(event.etapa) &&
                   ["iniciada", "concluída", "falhou"].includes(event.estado) &&
                   (event.etapa !== "correção" || (Number.isInteger(event.rodada) && event.rodada > 0 && event.rodada <= 2)))
-                job.events.push({ etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) });
+                { job.events.push({ etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) }); persistLater(job); }
             } catch { /* Ignore output that is not a valid progress event. */ }
           }
         });
         // Docker/model output may contain sensitive data; do not send it to the browser.
         child.stderr.resume();
-        let finished = false;
         const finish = async (code) => {
           if (finished) return;
           finished = true;
@@ -90,6 +115,7 @@ export function createExecution(options = {}) {
           if (code !== 0 && job.result?.status === "sucesso")
             job.result = { ...job.result, status: "falha", motivo: "O processo terminou com erro; sucesso não confirmado." };
           job.running = false;
+          persistLater(job);
           await files.cleanup().catch(() => {});
         };
         child.once("error", () => finish(null));
@@ -97,6 +123,10 @@ export function createExecution(options = {}) {
       } catch (error) {
         job.running = false;
         job.endedAt = now();
+        if (jobs.get(session) === job) {
+          job.result = { status: "falha", etapa: "execução", motivo: "Processo terminou sem resultado válido." };
+          persistLater(job);
+        }
         if (files) await files.cleanup();
         throw error;
       }
@@ -104,4 +134,4 @@ export function createExecution(options = {}) {
   };
 }
 
-export const execution = globalThis.__pandorinhaExecution ??= createExecution();
+export const execution = globalThis.__pandorinhaExecution ??= createExecution({ store: createExecutionStore() });

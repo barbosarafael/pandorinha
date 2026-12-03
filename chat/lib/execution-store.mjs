@@ -1,0 +1,64 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { homedir } from "node:os";
+
+const stages = ["preparação", "execução", "correção", "publicação", "CI"];
+const resultStages = ["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"];
+const reasons = ["Processo concluído.", "Existem alterações locais na cópia de base.", "A base local está à frente ou divergente da base remota.", "Não foi possível buscar a base remota.", "Não foi possível confirmar a base remota.", "O CI não foi concluído dentro do tempo limite.", "O CI não foi confirmado: não foi possível consultar os checks.", "A etapa não foi concluída.", "Processo terminou sem resultado válido.", "O processo terminou com erro; sucesso não confirmado.", "Execução interrompida pelo reinício; resultado não confirmado."];
+
+export function validateCard(card) {
+  if (!card || typeof card !== "object" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(card.id) ||
+      typeof card.running !== "boolean" || !Number.isFinite(card.elapsedMs) || card.elapsedMs < 0 ||
+      !Array.isArray(card.events) || card.events.length > 10000) throw Error("Snapshot de execução corrompido.");
+  const events = card.events.map((event) => {
+    if (!event || !stages.includes(event.etapa) || !["iniciada", "concluída", "falhou"].includes(event.estado) ||
+        (event.etapa === "correção" && ![1, 2].includes(event.rodada))) throw Error("Snapshot de execução corrompido.");
+    return { etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) };
+  });
+  let result = null;
+  if (card.result !== null) {
+    const r = card.result;
+    if (!r || !["sucesso", "falha"].includes(r.status) || !resultStages.includes(r.etapa) || !reasons.includes(r.motivo) ||
+        (r.rodadas_correcao !== undefined && ![0, 1, 2].includes(r.rodadas_correcao)) ||
+        (r.pr !== undefined && (typeof r.pr !== "string" || !/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(r.pr))))
+      throw Error("Snapshot de execução corrompido.");
+    result = { status: r.status, etapa: r.etapa, motivo: r.motivo, ...(r.rodadas_correcao !== undefined ? { rodadas_correcao: r.rodadas_correcao } : {}), ...(r.pr ? { pr: r.pr } : {}) };
+  }
+  if (card.running && result || !card.running && !result) throw Error("Snapshot de execução corrompido.");
+  return { id: card.id, running: card.running, events, result, elapsedMs: card.elapsedMs };
+}
+
+export function createExecutionStore(dir = process.env.PANDORINHA_EXECUTION_DIR || path.join(process.env.XDG_DATA_HOME || path.join(homedir(), ".local", "share"), "pandorinha", "execution")) {
+  const queues = new Map();
+  const filename = (session) => path.join(dir, `${createHash("sha256").update(session).digest("hex")}.json`);
+  return {
+    async load(session) {
+      await queues.get(session)?.catch(() => {});
+      let text;
+      try { text = await readFile(filename(session), "utf8"); }
+      catch (error) { if (error.code === "ENOENT") return null; throw new Error("Armazenamento de execução inacessível.", { cause: error }); }
+      try { const record = JSON.parse(text); if (record.version !== 1) throw Error(); return validateCard(record.card); }
+      catch (error) { throw new Error("Snapshot de execução corrompido.", { cause: error }); }
+    },
+    save(session, card) {
+      const snapshot = validateCard(card);
+      const previous = queues.get(session) ?? Promise.resolve();
+      const pending = previous.catch(() => {}).then(async () => {
+        const target = filename(session);
+        const temp = `${target}.${randomUUID()}.tmp`;
+        try {
+          await mkdir(dir, { recursive: true, mode: 0o700 });
+          await writeFile(temp, JSON.stringify({ version: 1, card: snapshot }), { mode: 0o600, flag: "wx" });
+          await rename(temp, target);
+        } catch (error) {
+          await rm(temp, { force: true }).catch(() => {});
+          throw new Error("Armazenamento de execução inacessível.", { cause: error });
+        }
+      });
+      queues.set(session, pending);
+      pending.finally(() => { if (queues.get(session) === pending) queues.delete(session); }).catch(() => {});
+      return pending;
+    },
+  };
+}
