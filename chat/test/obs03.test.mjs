@@ -105,6 +105,13 @@ test("timestamp nulo da última observação não reaproveita registro anterior"
   assert.doesNotMatch(html, /recebida há/);
 });
 
+test("histórico sem resumo não comprova horário da última observação recebida", () => {
+  const obs = { tipo: "observacao", versao: 1, atividade: "shell", estado: "concluida", execucao_id: null, atividade_id: null, recebido_em: "2026-12-03T12:00:00Z", rodada: 0 };
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { now: Date.parse("2026-12-03T12:00:30Z"),
+    execution: { running: false, unconfirmed: true, elapsedMs: 0, result: null, events: [obs] } }));
+  assert.match(html, /Última observação: desconhecida/);
+});
+
 test("resultado validado prevalece sobre código de saída do processo", async () => {
   let child;
   const execution = createExecution({
