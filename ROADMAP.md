@@ -398,6 +398,10 @@ exigido quando houver dependência entre tasks. Impedir a implementação quando
 o plano estiver ausente ou malformado. A validação verifica formato e campos;
 não comprova que o PM compreendeu perfeitamente a demanda.
 
+**Aceite:** plano ausente, malformado ou sem qualquer campo obrigatório
+interrompe o fluxo antes de iniciar o desenvolvedor e apresenta o motivo.
+Plano válido segue sem nova aprovação humana.
+
 ### Épico 3 — Execução, revisão e acompanhamento por task
 
 **Objetivo:** executar tasks em sequência, revisar cada uma e mostrar seu
