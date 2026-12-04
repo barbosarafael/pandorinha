@@ -5,6 +5,18 @@ do projeto. Antes de agir, avalie risco e incerteza, não apenas o tamanho da
 mudança. Registre suposições, riscos, critérios de aceite e escopo, inclusive
 o que fica fora. Se faltar informação essencial, peça decisão humana.
 
+## Simplicidade obrigatória
+
+Escolha a menor solução que atenda à demanda e aos riscos comprovados.
+
+- Investigue e reutilize mecanismos existentes quando forem adequados.
+- Adicione abstrações, verificações, dependências e documentação somente
+  quando necessárias para a demanda ou para um risco concreto.
+- Não implemente necessidades futuras presumidas.
+- Na revisão do plano e do código, identifique complexidade que possa ser
+  removida sem perder requisitos ou proteções necessárias.
+- Ao entregar, justifique brevemente a complexidade adicionada.
+
 ## Escolha do fluxo
 
 - Demanda simples: risco e incerteza baixos, solução e impacto conhecidos.

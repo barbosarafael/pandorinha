@@ -11,7 +11,7 @@ Os hashes abaixo são SHA-256 dos bytes da origem e do destino, respectivamente.
 | `.opencode/prompts/agents/planner.txt` | mesmo caminho | `0d9ae49bce774361af008a9eaa92300a25bc62318f38edc8a71e59dd76a328a5` | `0d9ae49bce774361af008a9eaa92300a25bc62318f38edc8a71e59dd76a328a5` |
 | `.opencode/prompts/agents/architect.txt` | mesmo caminho | `fb610c1345de5ec6d3211300b366f6e248643c4cea7b59449b65d7c88c4a7e78` | `fb610c1345de5ec6d3211300b366f6e248643c4cea7b59449b65d7c88c4a7e78` |
 | `.opencode/prompts/agents/tdd-guide.txt` | mesmo caminho | `4631ecd4a1c7309b1d11d9219679705a0ac7f9d15344254a50c4b0ebca3b3636` | `d07b60cf52a6497a11208cc28ef40a14e2eee8272c3fd30e68f3e3ad9472763e` |
-| `.opencode/prompts/agents/code-reviewer.txt` | mesmo caminho | `0fa7bdae73ac1ac0b8804bfed94c9af414b5e3f8ff3b0e15355298684d244b9d` | `60456c1873b7adf4394be29c6b19f5384f9223fd40b11c03742bd16d000183ea` |
+| `.opencode/prompts/agents/code-reviewer.txt` | mesmo caminho | `0fa7bdae73ac1ac0b8804bfed94c9af414b5e3f8ff3b0e15355298684d244b9d` | `e870e3d75cc8b29d139b1ccb7deb7c6e08e916996ef14eab1092890f1c193b10` |
 | `.opencode/commands/plan.md` | mesmo caminho | `27d67051945ddad0f62e8e54b029195f33308e739f29088f8a34af51adf5beb3` | `ab2f78f90452822c435e78cbcf5016bf800c23a62d2c7828aa1074308c4aa148` |
 | `.opencode/commands/tdd.md` | mesmo caminho | `0f57c5163f089e0350b2cf45d0578780bfa5902a878384b568b6d77bc2a23cdb` | `5e04a6368832277c620422f9ea6d3edd2a6a46c47c6534e3a6de04c0dfa9543a` |
 | `.opencode/commands/code-review.md` | mesmo caminho | `0a4687d21a13b848621ca4aeda4c6fd54f7308d12adbf7ceea432a4b7471807f` | `f337dde53d052d572130219665a33cc3d8c8e066fa6d3424a4457b3e7151188f` |

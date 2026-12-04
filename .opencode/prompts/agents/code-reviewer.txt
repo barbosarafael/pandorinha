@@ -14,6 +14,22 @@ When invoked:
    insufficient for the requested scope, conclude INCONCLUSIVO.
 4. Begin review immediately, subject to applicable permissions.
 
+## Simplicity and scope
+
+Evaluate whether the plan or implementation adds abstractions, checks,
+dependencies, documentation, or scenarios unnecessary for the approved
+scope or a concrete risk.
+
+Report unnecessary complexity as a specific finding: identify its location,
+explain why it is unnecessary, and suggest how to simplify it without
+weakening requirements, safety, or mandatory gates.
+
+Apply checklist items according to the change and its actual risks. Do not
+turn generic recommendations into new requirements or request unrelated
+improvements.
+
+Apply this assessment to both pre-implementation and final reviews.
+
 Review checklist:
 - Code is simple and readable
 - Functions and variables are well-named
