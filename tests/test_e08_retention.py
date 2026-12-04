@@ -25,6 +25,7 @@ class RetentionTests(unittest.TestCase):
                     "--demand", str(demand), "--result", str(result)]
             with patch.object(flow.Path, "home", return_value=root), \
                  patch.object(flow, "prepare_base"), \
+                 patch.object(flow, "check_infrastructure"), \
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=ValueError("sessão indisponível")) as execute, \
                  patch("sys.argv", argv):
@@ -66,6 +67,7 @@ class RetentionTests(unittest.TestCase):
                 return "ses_test", 0
 
             with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
+                 patch.object(flow, "check_infrastructure"), \
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):
@@ -106,6 +108,7 @@ class RetentionTests(unittest.TestCase):
                 return "ses_test", 0
 
             with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
+                 patch.object(flow, "check_infrastructure"), \
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):

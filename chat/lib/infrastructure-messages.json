@@ -1,0 +1,13 @@
+{
+  "INFRA_DOCKER_MISSING": "O comando Docker não está disponível no host.",
+  "INFRA_DOCKER_UNAVAILABLE": "Não foi possível acessar o daemon Docker.",
+  "INFRA_IMAGE_UNAVAILABLE": "Não foi possível verificar a imagem Docker da implementação.",
+  "INFRA_VOLUME_UNAVAILABLE": "Não foi possível verificar o volume de dados do OpenCode.",
+  "INFRA_VOLUME_UNVERIFIED": "O volume de dados não pôde ser verificado no layout local suportado.",
+  "INFRA_CLI_MISSING": "O executável OpenCode não foi encontrado na imagem Docker.",
+  "INFRA_CONFIG_UNAVAILABLE": "A configuração do OpenCode está ausente, vazia ou ilegível na imagem.",
+  "INFRA_DATA_UNAVAILABLE": "O banco de dados do OpenCode está ausente, vazio ou ilegível no volume.",
+  "INFRA_PROBE_FAILED": "Não foi possível executar a verificação de infraestrutura no contêiner.",
+  "INFRA_TIMEOUT": "A verificação de infraestrutura excedeu o tempo limite.",
+  "INFRA_CLEANUP_UNCONFIRMED": "Não foi possível confirmar a remoção do contêiner de verificação; é necessária inspeção do host."
+}
