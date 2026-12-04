@@ -392,12 +392,11 @@ não é inventada.
 
 #### E2-T2 — Validar o plano antes de iniciar o desenvolvedor
 
-Validar os campos mínimos de cada task e impedir a implementação quando o
-plano estiver ausente ou malformado. A validação verifica o formato e os
-campos obrigatórios; não afirma que o PM compreendeu perfeitamente a demanda.
-
-**Aceite:** plano inválido interrompe o fluxo com motivo visível; plano válido
-segue sem uma segunda aprovação humana das tasks.
+Validar estes campos obrigatórios em cada task: `id`, `título`, `objetivo`,
+`escopo` e `critérios de aceite`. `dependências` é opcional e só deve ser
+exigido quando houver dependência entre tasks. Impedir a implementação quando
+o plano estiver ausente ou malformado. A validação verifica formato e campos;
+não comprova que o PM compreendeu perfeitamente a demanda.
 
 ### Épico 3 — Execução, revisão e acompanhamento por task
 
@@ -433,7 +432,8 @@ interrompe a demanda sem outra chamada corretiva.
 
 Integrar ao cartão existente a lista ordenada de tasks, sua task atual, o
 estado observado, eventual correção e falha. Reutilizar eventos e persistência
-existentes; não criar um segundo registro de estado.
+existentes; não criar um segundo registro de estado. Usar somente estes estados: `pendente`, `em andamento`, `em revisão`,
+`em correção`, `concluída` e `falhou`.
 
 **Aceite:** estados correspondem a eventos registrados; causa ou encerramento
 sem evidência aparecem como desconhecidos ou não confirmados; falhas não ficam
@@ -448,20 +448,20 @@ limites antes de declarar o MVP aceito.
 
 Adicionar testes de integração para uma demanda com uma task, outra com mais
 de uma task, uma correção seguida de aprovação, uma task que continua falhando
-após a correção, falha de preflight e erro sem evidência de defeito no código.
+após a correção, falha de preflight e erro sem evidência de defeito no código. Os testes usam agentes simulados e não fazem chamadas reais ao provedor de IA.
 
 **Aceite:** testes verificam ordem, estados, chamadas feitas ou evitadas e
 limite de uma correção por task. Falhas operacionais não consomem correção.
 
 #### E4-T2 — Entregar e validar o fluxo completo
 
-Executar os gates obrigatórios, abrir um PR com a implementação do épico e
-confirmar o CI remoto. Antes de declarar o MVP funcionalmente aceito, validar
-no Chat uma demanda real simples e uma média.
+Executar os gates obrigatórios, abrir o PR do épico e confirmar o CI remoto.
+Após o CI aprovado, a pessoa faz o aceite funcional no Chat, validando uma
+demanda real simples e uma média. O Build não inventa essas demandas nem
+simula o aceite com chamadas reais ao modelo.
 
-**Aceite:** testes e build passam; CI do PR é aprovado; ambas as demandas
-podem ser acompanhadas no Chat; PR e CI não são confundidos com revisão ou
-merge humano.
+**Aceite:** gates e CI aprovados; a pessoa validou os dois fluxos no Chat;
+revisão e merge do PR continuam humanos.
 
 ### Critério de conclusão do M05
 
