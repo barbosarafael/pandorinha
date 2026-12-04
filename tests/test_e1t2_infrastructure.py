@@ -153,6 +153,73 @@ class InfrastructureTests(unittest.TestCase):
         self.assertNotIn("type=volume", " ".join(probe))
         self.assertNotIn("pandorinha-e05:local", probe)  # no implicit pull on tag removal
 
+    def test_shell_checks_missing_and_empty_files_without_invoking_opencode(self):
+        _, calls = self.run_probe()
+        script = next(args[-1] for args, _ in calls if args[1] == "run")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config, data = root / "config", root / "data"
+            script = script.replace("/etc/opencode/opencode.json", str(config))
+            script = script.replace("/data/opencode/opencode.db", str(data))
+            environment = {"PATH": tmp}
+            def execute():
+                return subprocess.run(["/bin/sh", "-c", script], env=environment,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                      timeout=5).returncode
+            self.assertEqual(execute(), 10)
+            cli = root / "opencode"
+            cli.write_text("#!/bin/sh\nexit 99\n")  # presence only, must never run
+            cli.chmod(0o700)
+            self.assertEqual(execute(), 11)
+            config.touch()
+            self.assertEqual(execute(), 11)
+            config.write_text("{}")
+            self.assertEqual(execute(), 12)
+            data.touch()
+            self.assertEqual(execute(), 12)
+            data.write_text("not credentials")
+            self.assertEqual(execute(), 0)
+
+    def test_cleanup_only_removes_exact_owned_records_and_confirms_absence(self):
+        name, owner = "pandorinha-preflight-test", "test"
+        for owned in ("c" * 12 + " other-name\n", "SECRET\n", "c" * 12 + f" {name}\n" * 2):
+            with self.subTest(owned=owned), patch.object(
+                    flow.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=owned)) as run:
+                with self.assertRaises(flow.HostFailure) as raised:
+                    flow.cleanup_infrastructure_probe(name, owner)
+                self.assertEqual(raised.exception.codigo, "INFRA_CLEANUP_UNCONFIRMED")
+                self.assertFalse(any(call.args[0][1] == "rm" for call in run.call_args_list))
+        for removal in (subprocess.CompletedProcess([], 1),
+                        subprocess.TimeoutExpired("SECRET", 10), OSError("SECRET")):
+            with self.subTest(removal=removal), patch.object(flow.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 0, stdout="c" * 12 + f" {name}\n"),
+                removal,
+                subprocess.CompletedProcess([], 0, stdout=""),
+            ]):
+                flow.cleanup_infrastructure_probe(name, owner)
+        for value in (OSError("SECRET"), subprocess.TimeoutExpired("SECRET", 10)):
+            with self.subTest(value=value), patch.object(flow.subprocess, "run", side_effect=value):
+                with self.assertRaises(flow.HostFailure) as raised:
+                    flow.cleanup_infrastructure_probe(name, owner)
+                self.assertEqual(raised.exception.codigo, "INFRA_CLEANUP_UNCONFIRMED")
+                self.assertNotIn("SECRET", str(raised.exception))
+
+    def test_invalid_image_and_volume_metadata_are_not_accepted(self):
+        for target, output, code in (
+            ("image", "SECRET", "INFRA_IMAGE_UNAVAILABLE"),
+            ("volume", "SECRET", "INFRA_VOLUME_UNVERIFIED"),
+            ("volume", "[]", "INFRA_VOLUME_UNVERIFIED"),
+            ("volume", "[null]", "INFRA_VOLUME_UNVERIFIED"),
+        ):
+            def fake(args, **kwargs):
+                if args[1] == target:
+                    return subprocess.CompletedProcess(args, 0, stdout=output)
+                return subprocess.CompletedProcess(args, 0, stdout=IMAGE if args[1] == "image" else "")
+            with self.subTest(target=target, output=output), patch.object(flow.subprocess, "run", side_effect=fake):
+                with self.assertRaises(flow.HostFailure) as raised:
+                    flow.check_infrastructure()
+                self.assertEqual(raised.exception.codigo, code)
+
     def test_main_gate_blocks_every_failure_before_developer_or_corrections(self):
         for code in ("INFRA_DOCKER_MISSING", "INFRA_DOCKER_UNAVAILABLE",
                      "INFRA_IMAGE_UNAVAILABLE", "INFRA_VOLUME_UNAVAILABLE",

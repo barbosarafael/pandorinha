@@ -87,6 +87,12 @@ sincronizada com a remota. O último cartão é persistido por conversa, com as
 limitações de recuperação descritas abaixo. Veja [E13](docs/m04-e13-chat.md)
 e [M03 E08](docs/m03-e08-fluxo.md).
 
+Antes de iniciar o desenvolvedor, o E08 verifica Docker, imagem, volume local
+e presença/legibilidade dos arquivos essenciais do OpenCode. Uma falha encerra
+a preparação e aparece no cartão sem consumir correções. Não verifica validade
+das credenciais, acesso ao modelo nem publicação. Consulte os
+[checks e limites do E1-T2](docs/m05-e1-t2-infraestrutura.md).
+
 O cartão permite exportar em Markdown o resumo estruturado da execução encerrada,
 inclusive após reinício, sem demanda, motivos ou logs. Uma execução recuperada
 sem resultado é identificada como não confirmada e pode ainda estar ativa.
