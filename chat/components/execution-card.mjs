@@ -102,7 +102,7 @@ export function ExecutionCard({ execution, now }) {
           h("ol", null, item.items.map(renderItem))))
         : renderItem(item, i)))),
     result && h("div", { className: "mx-4 mb-4 rounded-xl border border-white/10 bg-white/5 p-3 text-zinc-200 sm:mx-5" },
-      h("p", { className: "break-words" }, `Resultado: ${result.status} — ${result.etapa}: ${result.motivo}`)),
+      h("p", { className: "break-words" }, `Resultado: ${result.status} — ${result.etapa}: ${result.motivo}${result.codigo ? ` [${result.codigo}]` : ""}`)),
     h("footer", { className: "flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 px-4 py-3 text-xs text-zinc-300 sm:px-5" },
       h("span", null, `CI: ${ci}`),
       result?.pr && h("a", { className: "text-indigo-300 underline underline-offset-2", href: result.pr, target: "_blank", rel: "noreferrer" }, h(GitPullRequest, { size: 14, className: "mr-1 inline", "aria-hidden": true }), prNumber ? `Abrir PR #${prNumber}` : "Abrir PR"),

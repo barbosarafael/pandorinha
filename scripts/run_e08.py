@@ -173,8 +173,8 @@ def run_with_bounded_output(args):
     reader.start()
     completed = error = None
     try:
-        completed = subprocess.run(args, check=False, timeout=600,
-                                   stdout=write_fd, stderr=subprocess.STDOUT)
+        completed = start_docker(subprocess.run, args, check=False, timeout=600,
+                                 stdout=write_fd, stderr=subprocess.STDOUT)
     except (OSError, subprocess.TimeoutExpired) as exc:
         error = exc
     finally:
@@ -550,6 +550,16 @@ def infrastructure_failure(code):
     return HostFailure(code, INFRASTRUCTURE_MESSAGES[code])
 
 
+def start_docker(factory, args, **kwargs):
+    """Classify only OS evidence from starting Docker, never its output."""
+    try:
+        return factory(args, **kwargs)
+    except FileNotFoundError:
+        raise infrastructure_failure("INFRA_DOCKER_MISSING") from None
+    except PermissionError:
+        raise infrastructure_failure("INFRA_DOCKER_EXEC_DENIED") from None
+
+
 def infrastructure_command(args, code, *, output=False, timeout=10):
     """Only fixed diagnostics escape; never forward Docker or CLI output."""
     try:
@@ -728,7 +738,8 @@ def verify_session(workspace, session):
     command = docker_opencode(workspace) + [
         "api", "--standalone", "get", f"/api/session/{session}"
     ]
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+    result = start_docker(subprocess.run, command, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, check=False)
     try:
         data = json.loads(result.stdout)["data"]
         if result.returncode or data["id"] != session or data["location"]["directory"] != "/workspace":
@@ -740,8 +751,8 @@ def verify_session(workspace, session):
 def run_opencode(workspace, prompt, session, run_id=None, round_number=None, observation_context=None):
     if session:
         verify_session(workspace, session)
-    process = subprocess.Popen(opencode_command(workspace, prompt, session),
-                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    process = start_docker(subprocess.Popen, opencode_command(workspace, prompt, session),
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     error = None
     try:
         emitter = observation_emitter()
@@ -964,6 +975,7 @@ def main():
     def start(stage, round_number=None):
         nonlocal active
         active = (stage, round_number)
+        result["rodadas_correcao"] = correction_round
         progress(stage, "iniciada", round_number)
 
     def finish(state):
@@ -1042,7 +1054,11 @@ def main():
                         shutil.rmtree(report)
                     else:
                         report.unlink(missing_ok=True)
-            outcome = apply_validations(outcome, workspace, archive, correction_round, repo)
+            try:
+                outcome = apply_validations(outcome, workspace, archive, correction_round, repo)
+            except HostFailure as exc:
+                exc.etapa = "testes"
+                raise
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
             finish("concluída" if outcome["status"] == "sucesso" else "falhou")
@@ -1057,7 +1073,9 @@ def main():
                         f"user.email={COMMIT_EMAIL}",
                         "commit", "-m", args.title, cwd=repo)
 
-        result.update(correct_until_ready(execute))
+        initial = execute(None)
+        result.update(initial if initial["status"] == "sucesso"
+                      else correct_until_ready(execute, initial))
         if result["status"] != "sucesso":
             raise RuntimeError(result["motivo"])
         result.update(status="falha", etapa="publicação", motivo="publicação não concluída")
@@ -1098,6 +1116,8 @@ def main():
                 finish("concluída")
                 result["etapa"] = "CI"
     except (Exception, KeyboardInterrupt) as exc:
+        if isinstance(exc, HostFailure) and active:
+            result["etapa"] = getattr(exc, "etapa", active[0])
         finish("falhou")
         result["status"] = "falha"
         result["motivo"] = str(exc) or type(exc).__name__

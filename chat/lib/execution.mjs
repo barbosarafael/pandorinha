@@ -21,11 +21,12 @@ const failureMessages = new Map([
 
 function safeResult(result) {
   if (!result || !["sucesso", "falha"].includes(result.status) ||
-      !["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
+      !["preparação", "execução", "correção", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
     throw new Error("Resultado inválido");
   return {
     status: result.status, etapa: result.etapa,
-    motivo: result.status === "sucesso" ? "Processo concluído." : failureMessages.get(result.codigo) ?? "A etapa não foi concluída.",
+    motivo: result.status === "sucesso" ? "Processo concluído." : failureMessages.get(result.codigo) ?? "A etapa não foi concluída; causa não identificada.",
+    ...(result.status === "falha" && Object.hasOwn(infrastructureMessages, result.codigo) ? { codigo: result.codigo } : {}),
     ...(Number.isInteger(result.rodadas_correcao) && result.rodadas_correcao >= 0 && result.rodadas_correcao <= 2 ? { rodadas_correcao: result.rodadas_correcao } : {}),
     ...(typeof result.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr) ? { pr: result.pr } : {}),
   };

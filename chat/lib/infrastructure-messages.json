@@ -1,5 +1,7 @@
 {
   "INFRA_DOCKER_MISSING": "O comando Docker não está disponível no host.",
+  "INFRA_DOCKER_EXEC_DENIED": "O host negou a execução do comando Docker.",
+  "VALIDATION_CLEANUP_FAILED": "Não foi possível remover o contêiner de validação; é necessária inspeção do host.",
   "INFRA_DOCKER_UNAVAILABLE": "Não foi possível acessar o daemon Docker.",
   "INFRA_IMAGE_UNAVAILABLE": "Não foi possível verificar a imagem Docker da implementação.",
   "INFRA_VOLUME_UNAVAILABLE": "Não foi possível verificar o volume de dados do OpenCode.",
