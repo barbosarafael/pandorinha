@@ -87,6 +87,29 @@ sincronizada com a remota. O último cartão é persistido por conversa, com as
 limitações de recuperação descritas abaixo. Veja [E13](docs/m04-e13-chat.md)
 e [M03 E08](docs/m03-e08-fluxo.md).
 
+### Aprovação, execução e validação (R01)
+
+Antes da execução, revise o escopo, o título e o conteúdo da demanda: **Aprovar
+e executar** é a única aprovação no Chat. A execução E08 ocorre em uma cópia
+isolada no Docker, sem alterar diretamente a árvore de trabalho; o host
+identifica a sessão OpenCode e a retoma explicitamente nas correções. Se não
+conseguir identificar ou recuperar a sessão, interrompe o fluxo em vez de
+iniciar outra sessão deliberadamente. A prova R01 demonstrou essa continuidade
+entre contêineres e o isolamento do histórico de uma sessão independente no
+cenário testado, não uma fronteira de segurança para quem acessa o mesmo volume.
+
+Após o relato de sucesso do agente, o host executa **sequencialmente** os gates
+locais em Docker restrito: `python3 -m unittest discover -s tests`, `npm ci`,
+`npm test` e `npm run build` (os três últimos em `chat/`; o build verifica
+TypeScript). Cada comando precisa terminar com código zero. Falhas de
+implementação, revisão, testes ou CI podem consumir até duas correções no total;
+uma falha local impede a publicação até ser resolvida. O host então publica
+branch e PR e consulta os checks remotos. PR aberto não equivale a CI aprovado:
+checks ausentes, pendentes ou com falha exigem verificação antes de qualquer
+merge. O fluxo não faz merge; revisão e merge continuam humanos. Consulte
+[o contrato e os limites do E08](docs/m03-e08-fluxo.md), incluindo a
+[prova R01](docs/m03-e08-fluxo.md#r01--prova-de-continuidade).
+
 O cartão permite exportar em Markdown o resumo estruturado da execução encerrada,
 inclusive após reinício, sem demanda, motivos ou logs. Uma execução recuperada
 sem resultado é identificada como não confirmada e pode ainda estar ativa.
