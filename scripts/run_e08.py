@@ -25,6 +25,8 @@ REPO = "barbosarafael/pandorinha"
 OBSERVATION_ID_LIMIT = 4096
 COMMIT_NAME = "Rafael Barbosa"
 COMMIT_EMAIL = "lul.rafaelbarbosa@gmail.com"
+INFRASTRUCTURE_MESSAGES = json.loads(
+    (ROOT / "chat/lib/infrastructure-messages.json").read_text(encoding="utf-8"))
 
 
 class HostFailure(RuntimeError):
@@ -544,6 +546,117 @@ def docker_opencode(workspace):
     ]
 
 
+def infrastructure_failure(code):
+    return HostFailure(code, INFRASTRUCTURE_MESSAGES[code])
+
+
+def infrastructure_command(args, code, *, output=False, timeout=10):
+    """Only fixed diagnostics escape; never forward Docker or CLI output."""
+    try:
+        completed = subprocess.run(
+            ["docker", *args], check=False, timeout=timeout, text=True,
+            stdout=subprocess.PIPE if output else subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise infrastructure_failure("INFRA_TIMEOUT") from None
+    except FileNotFoundError:
+        raise infrastructure_failure("INFRA_DOCKER_MISSING") from None
+    except OSError:
+        raise infrastructure_failure(code) from None
+    if completed.returncode:
+        raise infrastructure_failure(code)
+    return completed.stdout if output else None
+
+
+def cleanup_infrastructure_probe(name, owner):
+    """Remove only owned IDs and independently confirm exact-name absence."""
+    code = "INFRA_CLEANUP_UNCONFIRMED"
+    try:
+        owned = infrastructure_command([
+            "ps", "-a", "--filter", f"name=^/{name}$",
+            "--filter", f"label=pandorinha.preflight={owner}",
+            "--format", "{{.ID}} {{.Names}}",
+        ], code, output=True).splitlines()
+        if len(owned) > 1:
+            raise infrastructure_failure(code)
+        if owned:
+            match = re.fullmatch(r"([0-9a-f]{12,64}) " + re.escape(name), owned[0])
+            if not match:
+                raise infrastructure_failure(code)
+            # A nonzero rm (e.g. already removed) is not proof of failed cleanup.
+            try:
+                infrastructure_command(["rm", "-f", match[1]], code)
+            except HostFailure:
+                pass
+        remaining = infrastructure_command([
+            "ps", "-a", "--filter", f"name=^/{name}$", "--format", "{{.Names}}",
+        ], code, output=True)
+        if remaining.strip():
+            raise infrastructure_failure(code)
+    except HostFailure:
+        raise infrastructure_failure(code) from None
+
+
+def check_infrastructure():
+    """Bounded, offline metadata probe; no OpenCode startup or model request."""
+    infrastructure_command(["info"], "INFRA_DOCKER_UNAVAILABLE")
+    image = infrastructure_command(
+        ["image", "inspect", "pandorinha-e05:local", "--format", "{{.Id}}"],
+        "INFRA_IMAGE_UNAVAILABLE", output=True).strip()
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+        raise infrastructure_failure("INFRA_IMAGE_UNAVAILABLE")
+    raw = infrastructure_command(
+        ["volume", "inspect", "pandorinha-e05-opencode-data"],
+        "INFRA_VOLUME_UNAVAILABLE", output=True)
+    try:
+        volumes = json.loads(raw)
+        if not isinstance(volumes, list) or len(volumes) != 1:
+            raise ValueError()
+        volume = volumes[0]
+        mountpoint = volume["Mountpoint"]
+        if (volume["Driver"] != "local" or volume["Scope"] != "local"
+                or volume.get("Options") or not isinstance(mountpoint, str)
+                or not mountpoint.startswith("/") or mountpoint == "/"
+                or any(c in mountpoint for c in (",", "\n", "\r", "\0"))
+                or ".." in Path(mountpoint).parts):
+            raise ValueError()
+    except (ValueError, KeyError, TypeError):
+        raise infrastructure_failure("INFRA_VOLUME_UNVERIFIED") from None
+    owner = uuid.uuid4().hex
+    name = "pandorinha-preflight-" + owner
+    # Bind --mount does not create a missing source. Do not use a named volume
+    # mount here: Docker could recreate it after inspect in a concurrent removal.
+    command = [
+        "run", "--name", name, "--label", f"pandorinha.preflight={owner}",
+        "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--pids-limit", "256", "--memory", "2g", "--read-only",
+        "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m", "--env", "HOME=/tmp",
+        "--mount", f"type=bind,src={mountpoint},dst=/data,readonly",
+        "--workdir", "/tmp", "--entrypoint", "/bin/sh", image, "-c",
+        "command -v opencode >/dev/null || exit 10; "
+        "test -f /etc/opencode/opencode.json && test -r /etc/opencode/opencode.json "
+        "&& test -s /etc/opencode/opencode.json || exit 11; "
+        "test -f /data/opencode/opencode.db && test -r /data/opencode/opencode.db "
+        "&& test -s /data/opencode/opencode.db || exit 12",
+    ]
+    try:
+        try:
+            completed = subprocess.run(
+                ["docker", *command], check=False, timeout=30,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise infrastructure_failure("INFRA_TIMEOUT") from None
+        except OSError:
+            raise infrastructure_failure("INFRA_PROBE_FAILED") from None
+        if completed.returncode:
+            code = {10: "INFRA_CLI_MISSING", 11: "INFRA_CONFIG_UNAVAILABLE",
+                    12: "INFRA_DATA_UNAVAILABLE"}.get(completed.returncode, "INFRA_PROBE_FAILED")
+            raise infrastructure_failure(code)
+    finally:
+        cleanup_infrastructure_probe(name, owner)
+
+
 def opencode_command(workspace, prompt, session):
     command = docker_opencode(workspace) + [
         "run", "--standalone", "--model", "openai/gpt-6.1-terra", "--format", "json"
@@ -876,6 +989,7 @@ def main():
       observation_context = ObservationContext()
       archive = ReportArchive(Path.home() / ".local/state/pandorinha/e08", run_id)
       prepare_base(ROOT, args.base, "https://github.com/" + REPO + ".git")
+      check_infrastructure()
       with tempfile.TemporaryDirectory(prefix="pandorinha-e08-") as tmp:
         repo, workspace = Path(tmp) / "repo", Path(tmp) / "workspace"
         run("git", "clone", "--no-local", "--branch", args.base, str(ROOT), str(repo))

@@ -38,7 +38,8 @@ class InfrastructureTests(unittest.TestCase):
             elif args[1] == "ps":
                 output = ""
                 if cleanup == "owned" and "--filter" in args and any("label=" in a for a in args):
-                    output = "b" * 12 + "\n"
+                    name = args[args.index("--filter") + 1].split("^/", 1)[1].removesuffix("$")
+                    output = "b" * 12 + " " + name + "\n"
                 if cleanup == "collision" and not any("label=" in a for a in args):
                     output = args[args.index("--filter") + 1].split("^/", 1)[1].removesuffix("$") + "\n"
                 if cleanup == "unconfirmed":

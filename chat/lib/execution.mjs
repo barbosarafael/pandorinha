@@ -7,8 +7,10 @@ import { validTitle } from "./title.mjs";
 import { createExecutionStore, validateCard } from "./execution-store.mjs";
 import { observation, ObservationDedup } from "./observation.mjs";
 import { emptySummary, progress, recordProgress } from "./execution-summary.mjs";
+import infrastructureMessages from "./infrastructure-messages.json" with { type: "json" };
 
 const failureMessages = new Map([
+  ...Object.entries(infrastructureMessages),
   ["LOCAL_CHANGES", "Existem alterações locais na cópia de base."],
   ["BASE_AHEAD_OR_DIVERGED", "A base local está à frente ou divergente da base remota."],
   ["REMOTE_BASE_FETCH_FAILED", "Não foi possível buscar a base remota."],

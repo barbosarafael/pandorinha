@@ -5,10 +5,11 @@ import { homedir } from "node:os";
 import { observation } from "./observation.mjs";
 import { validateSummary } from "./execution-summary.mjs";
 import { validTitle } from "./title.mjs";
+import infrastructureMessages from "./infrastructure-messages.json" with { type: "json" };
 
 const stages = ["preparação", "execução", "correção", "publicação", "CI"];
 const resultStages = ["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"];
-const reasons = ["Processo concluído.", "Existem alterações locais na cópia de base.", "A base local está à frente ou divergente da base remota.", "Não foi possível buscar a base remota.", "Não foi possível confirmar a base remota.", "O CI não foi concluído dentro do tempo limite.", "O CI não foi confirmado: não foi possível consultar os checks.", "A etapa não foi concluída.", "Processo terminou sem resultado válido.", "O processo terminou com erro; sucesso não confirmado.", "Execução interrompida pelo reinício; resultado não confirmado."];
+const reasons = [...Object.values(infrastructureMessages), "Processo concluído.", "Existem alterações locais na cópia de base.", "A base local está à frente ou divergente da base remota.", "Não foi possível buscar a base remota.", "Não foi possível confirmar a base remota.", "O CI não foi concluído dentro do tempo limite.", "O CI não foi confirmado: não foi possível consultar os checks.", "A etapa não foi concluída.", "Processo terminou sem resultado válido.", "O processo terminou com erro; sucesso não confirmado.", "Execução interrompida pelo reinício; resultado não confirmado."];
 
 export function validateCard(card) {
   if (!card || typeof card !== "object" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(card.id) ||
