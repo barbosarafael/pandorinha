@@ -3,7 +3,7 @@ import { OpenCode } from "@opencode/client";
 import { Service } from "@opencode/client/service";
 
 export async function client() {
-  const endpoint = await Service.ensure({ version: (v) => v === "2.4.3" });
+  const endpoint = await Service.ensure({ version: (v) => v === "2.4.4" });
   return OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) });
 }
 
