@@ -1,0 +1,217 @@
+import contextlib
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location(
+    "infrastructure_flow", Path(__file__).resolve().parents[1] / "scripts/run_e08.py")
+flow = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(flow)
+
+IMAGE = "sha256:" + "a" * 64
+VOLUME = {"Driver": "local", "Scope": "local", "Options": None,
+          "Mountpoint": "/var/lib/docker/volumes/pandorinha-e05-opencode-data/_data"}
+
+
+class InfrastructureTests(unittest.TestCase):
+    def run_probe(self, failure=None, cleanup=None, volume=None):
+        calls = []
+
+        def fake(args, **kwargs):
+            calls.append((args, kwargs))
+            self.assertGreater(kwargs["timeout"], 0)
+            self.assertLessEqual(kwargs["timeout"], 30)
+            self.assertEqual(kwargs["stderr"], subprocess.DEVNULL)
+            key = args[1:3]
+            if key == ["info"]:
+                output = ""
+            elif key == ["image", "inspect"]:
+                output = IMAGE + "\n"
+            elif key == ["volume", "inspect"]:
+                output = json.dumps([VOLUME if volume is None else volume])
+            elif args[1] == "run":
+                output = ""
+            elif args[1] == "ps":
+                output = ""
+                if cleanup == "owned" and "--filter" in args and any("label=" in a for a in args):
+                    output = "b" * 12 + "\n"
+                if cleanup == "collision" and not any("label=" in a for a in args):
+                    output = args[args.index("--filter") + 1].split("^/", 1)[1].removesuffix("$") + "\n"
+                if cleanup == "unconfirmed":
+                    return subprocess.CompletedProcess(args, 1, stdout="SECRET")
+            elif args[1] == "rm":
+                output = ""
+            else:
+                self.fail(args)
+            if failure and failure[0] == args[1:1 + len(failure[0])]:
+                value = failure[1]
+                if isinstance(value, BaseException):
+                    raise value
+                return subprocess.CompletedProcess(args, value, stdout="SECRET")
+            return subprocess.CompletedProcess(args, 0, stdout=output)
+
+        with patch.object(flow.subprocess, "run", side_effect=fake):
+            try:
+                flow.check_infrastructure()
+            except BaseException as exc:
+                return exc, calls
+        return None, calls
+
+    def test_success_is_restricted_metadata_only_and_cleanup_is_confirmed(self):
+        error, calls = self.run_probe(cleanup="owned")
+        self.assertIsNone(error)
+        probe = next(args for args, _ in calls if args[1] == "run")
+        self.assertIn("--read-only", probe)
+        self.assertEqual(probe[probe.index("--network") + 1], "none")
+        self.assertEqual(probe[probe.index("--cap-drop") + 1], "ALL")
+        self.assertIn("no-new-privileges", probe)
+        self.assertIn("--user", probe)
+        self.assertIn("--pids-limit", probe)
+        self.assertIn("--memory", probe)
+        self.assertIn("--tmpfs", probe)
+        self.assertEqual(probe[probe.index("--entrypoint") + 1], "/bin/sh")
+        self.assertIn(IMAGE, probe)
+        self.assertIn("command -v opencode", probe[-1])
+        self.assertNotIn("--version", probe)
+        self.assertNotIn("/workspace", " ".join(probe))
+        self.assertNotIn("docker.sock", " ".join(probe))
+        mount = probe[probe.index("--mount") + 1]
+        self.assertEqual(mount, f"type=bind,src={VOLUME['Mountpoint']},dst=/data,readonly")
+        for args, kwargs in calls:
+            if args[1] == "run":
+                self.assertEqual(kwargs["stdout"], subprocess.DEVNULL)
+        removed = next(args for args, _ in calls if args[1] == "rm")
+        self.assertEqual(removed, ["docker", "rm", "-f", "b" * 12])
+        self.assertEqual(calls[-1][0][1], "ps")
+        self.assertFalse(any("label=" in a for a in calls[-1][0]))
+
+    def test_prerequisite_failures_stop_before_container_and_never_copy_output(self):
+        cases = [
+            (["info"], FileNotFoundError("SECRET"), "INFRA_DOCKER_MISSING"),
+            (["info"], PermissionError("SECRET"), "INFRA_DOCKER_UNAVAILABLE"),
+            (["info"], 1, "INFRA_DOCKER_UNAVAILABLE"),
+            (["image", "inspect"], 1, "INFRA_IMAGE_UNAVAILABLE"),
+            (["volume", "inspect"], 1, "INFRA_VOLUME_UNAVAILABLE"),
+            (["info"], subprocess.TimeoutExpired("SECRET", 10), "INFRA_TIMEOUT"),
+        ]
+        for command, value, code in cases:
+            with self.subTest(code=code, command=command):
+                error, calls = self.run_probe((command, value))
+                self.assertIsInstance(error, flow.HostFailure)
+                self.assertEqual(error.codigo, code)
+                self.assertNotIn("SECRET", str(error))
+                self.assertFalse(any(args[1] == "run" for args, _ in calls))
+
+    def test_unsupported_or_unsafe_volume_is_not_mounted(self):
+        for update in ({"Driver": "other"}, {"Options": {"device": "SECRET"}},
+                       {"Mountpoint": "/"}, {"Mountpoint": "/unsafe,path"},
+                       {"Mountpoint": ""}):
+            with self.subTest(update=update):
+                error, calls = self.run_probe(volume={**VOLUME, **update})
+                self.assertEqual(error.codigo, "INFRA_VOLUME_UNVERIFIED")
+                self.assertFalse(any(args[1] == "run" for args, _ in calls))
+
+    def test_probe_failures_and_timeout_are_cleaned_and_sanitized(self):
+        for value, code in [
+            (10, "INFRA_CLI_MISSING"), (11, "INFRA_CONFIG_UNAVAILABLE"),
+            (12, "INFRA_DATA_UNAVAILABLE"), (125, "INFRA_PROBE_FAILED"),
+            (OSError("SECRET"), "INFRA_PROBE_FAILED"),
+            (subprocess.TimeoutExpired("SECRET", 30), "INFRA_TIMEOUT"),
+        ]:
+            with self.subTest(code=code):
+                error, calls = self.run_probe((["run"], value), cleanup="owned")
+                self.assertEqual(error.codigo, code)
+                self.assertNotIn("SECRET", str(error))
+                self.assertTrue(any(args[1] == "rm" for args, _ in calls))
+                self.assertEqual(calls[-1][0][1], "ps")
+
+    def test_interruption_also_confirms_cleanup(self):
+        error, calls = self.run_probe((["run"], KeyboardInterrupt()), cleanup="owned")
+        self.assertIsInstance(error, KeyboardInterrupt)
+        self.assertEqual(calls[-1][0][1], "ps")
+        self.assertTrue(any(args[1] == "rm" for args, _ in calls))
+
+    def test_collision_never_removes_someone_elses_container(self):
+        error, calls = self.run_probe((["run"], 125), cleanup="collision")
+        self.assertEqual(error.codigo, "INFRA_CLEANUP_UNCONFIRMED")
+        self.assertFalse(any(args[1] == "rm" for args, _ in calls))
+
+    def test_unconfirmed_cleanup_blocks_even_success_or_timeout(self):
+        for failure in (None, (["run"], subprocess.TimeoutExpired("docker", 30))):
+            error, _ = self.run_probe(failure, cleanup="unconfirmed")
+            self.assertEqual(error.codigo, "INFRA_CLEANUP_UNCONFIRMED")
+
+    def test_missing_volume_during_probe_cannot_autocreate_a_named_volume(self):
+        error, calls = self.run_probe((["run"], 125))
+        self.assertEqual(error.codigo, "INFRA_PROBE_FAILED")
+        probe = next(args for args, _ in calls if args[1] == "run")
+        self.assertNotIn("type=volume", " ".join(probe))
+        self.assertNotIn("pandorinha-e05:local", probe)  # no implicit pull on tag removal
+
+    def test_main_gate_blocks_every_failure_before_developer_or_corrections(self):
+        for code in ("INFRA_DOCKER_MISSING", "INFRA_DOCKER_UNAVAILABLE",
+                     "INFRA_IMAGE_UNAVAILABLE", "INFRA_VOLUME_UNAVAILABLE",
+                     "INFRA_VOLUME_UNVERIFIED", "INFRA_CLI_MISSING",
+                     "INFRA_CONFIG_UNAVAILABLE", "INFRA_DATA_UNAVAILABLE",
+                     "INFRA_PROBE_FAILED", "INFRA_TIMEOUT", "INFRA_CLEANUP_UNCONFIRMED",
+                     "LOCAL_CHANGES"):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                demand = root / "demand"
+                demand.write_text("demanda")
+                argv = ["flow", "--branch", "chat/teste", "--title", "Teste",
+                        "--demand", str(demand), "--result", str(root / "result")]
+                failure = flow.HostFailure(code, "Diagnóstico fixo.")
+                with contextlib.ExitStack() as stack:
+                    stack.enter_context(patch("sys.argv", argv))
+                    stack.enter_context(patch.object(flow.Path, "home", return_value=root))
+                    base = stack.enter_context(patch.object(flow, "prepare_base"))
+                    probe = stack.enter_context(patch.object(flow, "check_infrastructure"))
+                    developer = stack.enter_context(patch.object(flow, "run_opencode"))
+                    correct = stack.enter_context(patch.object(flow, "correct_until_ready"))
+                    clone = stack.enter_context(patch.object(flow, "run"))
+                    (base if code == "LOCAL_CHANGES" else probe).side_effect = failure
+                    with self.assertRaises(SystemExit):
+                        flow.main()
+                    developer.assert_not_called()
+                    correct.assert_not_called()
+                    clone.assert_not_called()
+                    if code == "LOCAL_CHANGES":
+                        probe.assert_not_called()
+                result = json.loads((root / "result").read_text())
+                self.assertEqual(result["codigo"], code)
+                self.assertEqual(result["etapa"], "preparação")
+                self.assertEqual(result["rodadas_correcao"], 0)
+                self.assertNotIn("pr", result)
+
+    def test_main_success_reaches_developer_once_after_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            demand = root / "demand"
+            demand.write_text("demanda")
+            order = []
+
+            def clone(*args, **kwargs):
+                if args[:2] == ("git", "clone"):
+                    Path(args[-1]).mkdir()
+
+            def developer(*args):
+                order.append("developer")
+                # Stop at the boundary: no actual provider, validation or publication.
+                raise flow.HostFailure("TEST_STOP", "Fim da observação.")
+
+            with patch("sys.argv", ["flow", "--branch", "chat/teste", "--title", "Teste",
+                                   "--demand", str(demand), "--result", str(root / "result")]), \
+                 patch.object(flow.Path, "home", return_value=root), \
+                 patch.object(flow, "prepare_base", side_effect=lambda *a: order.append("base")), \
+                 patch.object(flow, "check_infrastructure", side_effect=lambda: order.append("probe")), \
+                 patch.object(flow, "run", side_effect=clone), \
+                 patch.object(flow, "run_opencode", side_effect=developer) as agent:
+                with self.assertRaises(SystemExit):
+                    flow.main()
+            self.assertEqual(order, ["base", "probe", "developer"])
+            agent.assert_called_once()
