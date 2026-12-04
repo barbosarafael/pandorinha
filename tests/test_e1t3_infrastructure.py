@@ -94,11 +94,8 @@ class RuntimeInfrastructureTests(unittest.TestCase):
         self.assertNotIn("SECRET", json.dumps(result))
 
     def test_validation_spawn_failure_preserves_real_stage_and_no_correction(self):
-        def validation(*args):
-            return flow.run_with_bounded_output(["docker", "run"])
-
         with patch.object(flow.subprocess, "run", side_effect=PermissionError("SECRET")):
-            result, calls, corrections, _ = self.run_main(self.successful_report, validation)
+            result, calls, corrections, _ = self.run_main(self.successful_report)
         self.assertEqual((calls, corrections), (1, 0))
         self.assertEqual(result["codigo"], "INFRA_DOCKER_EXEC_DENIED")
         self.assertEqual(result["etapa"], "testes")
@@ -144,10 +141,10 @@ class RuntimeInfrastructureTests(unittest.TestCase):
         self.assertIsInstance(error, subprocess.TimeoutExpired)
 
     def test_validation_cleanup_failure_is_safe_and_not_retried(self):
-        def validation(*args):
-            raise flow.HostFailure("VALIDATION_CLEANUP_FAILED",
-                                   "Não foi possível remover o contêiner de validação")
-        result, calls, corrections, _ = self.run_main(self.successful_report, validation)
+        with patch.object(flow.subprocess, "run", side_effect=[
+                subprocess.TimeoutExpired("docker", 600),
+                subprocess.CompletedProcess([], 1)]):
+            result, calls, corrections, _ = self.run_main(self.successful_report)
         self.assertEqual((calls, corrections), (1, 0))
         self.assertEqual(result["codigo"], "VALIDATION_CLEANUP_FAILED")
         self.assertEqual(result["etapa"], "testes")

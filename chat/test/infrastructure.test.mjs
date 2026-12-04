@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createExecution } from "../lib/execution.mjs";
-import { createExecutionStore } from "../lib/execution-store.mjs";
+import { createExecutionStore, validateCard } from "../lib/execution-store.mjs";
 import infrastructureMessages from "../lib/infrastructure-messages.json" with { type: "json" };
 
 const cases = [
@@ -56,6 +56,21 @@ test("falhas de infraestrutura são específicas, seguras e preservadas após re
       const restored = await createExecution({ store }).get(codigo);
       assert.deepEqual(restored.result, live.result);
       assert.ok(!JSON.stringify(restored).includes("SECRET"));
+      if (live.result.codigo) {
+        for (const invalid of ["SECRET", [codigo]]) {
+          assert.throws(() => validateCard({ ...live, result: { ...live.result, codigo: invalid } }), /corrompido/);
+        }
+        assert.throws(() => validateCard({
+          ...live, result: { ...live.result, motivo: "A etapa não foi concluída." },
+        }), /corrompido/);
+        const correction = validateCard({
+          ...live, result: { ...live.result, etapa: "correção", rodadas_correcao: 1 },
+        });
+        assert.equal(correction.result.etapa, "correção");
+        const legacy = { ...live.result };
+        delete legacy.codigo;
+        assert.equal(validateCard({ ...live, result: legacy }).result.codigo, undefined);
+      }
     }
   } finally {
     await rm(dir, { recursive: true, force: true });

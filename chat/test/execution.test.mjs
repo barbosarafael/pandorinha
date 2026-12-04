@@ -44,6 +44,7 @@ test("motivos reconhecidos são fixos e dados livres ou códigos desconhecidos n
     ["segredo-desconhecido", "A etapa não foi concluída; causa não identificada."],
     [undefined, "A etapa não foi concluída; causa não identificada."],
     ["toString", "A etapa não foi concluída; causa não identificada."],
+    [["INFRA_DOCKER_MISSING"], "A etapa não foi concluída; causa não identificada."],
   ];
   for (const [codigo, motivo] of cases) {
     const child = new EventEmitter();
