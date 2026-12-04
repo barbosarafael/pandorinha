@@ -96,6 +96,8 @@ class FlowTests(unittest.TestCase):
                     "testes de desenvolvimento pertinentes",
                     "validação obrigatória do host",
                     "não repita automaticamente toda a suíte",
+                    "A pendência da validação obrigatória do host não impede o sucesso local",
+                    "não constitui aprovação nem autoriza publicação",
                     "CI remoto é responsabilidade do host",
                 ):
                     self.assertIn(clause, prompt)
