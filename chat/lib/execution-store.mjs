@@ -30,7 +30,7 @@ export function validateCard(card) {
   if (card.result !== null) {
     const r = card.result;
     if (!r || !["sucesso", "falha"].includes(r.status) || !resultStages.includes(r.etapa) || !reasons.includes(r.motivo) ||
-        (r.codigo !== undefined && (r.status !== "falha" || !Object.hasOwn(infrastructureMessages, r.codigo) || r.motivo !== infrastructureMessages[r.codigo])) ||
+        (r.codigo !== undefined && (r.status !== "falha" || typeof r.codigo !== "string" || !Object.hasOwn(infrastructureMessages, r.codigo) || r.motivo !== infrastructureMessages[r.codigo])) ||
         (r.rodadas_correcao !== undefined && ![0, 1, 2].includes(r.rodadas_correcao)) ||
         (r.pr !== undefined && (typeof r.pr !== "string" || !/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(r.pr))))
       throw Error("Snapshot de execução corrompido.");
