@@ -126,7 +126,8 @@ class FlowTests(unittest.TestCase):
                         "no Docker quando correspondem ao cenário solicitado.",
                         "Não inicie contêineres aninhados nem exija acesso ao daemon ou socket Docker.",
                         "Identifique separadamente validações adicionais que dependam do host; "
-                        "com exceção da confirmação do CI remoto, não declare sucesso se um "
+                        "exceto a validação obrigatória posterior do host e a confirmação do CI remoto, "
+                        "não declare sucesso se um "
                         "requisito obrigatório permanecer pendente, não executado, malsucedido "
                         "ou sem evidência equivalente.",
                     ):

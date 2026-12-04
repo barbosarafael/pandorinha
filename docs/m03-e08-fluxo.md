@@ -183,7 +183,9 @@ O agente já executa no Docker restrito do Pandorinha. Uma validação nesse
 ambiente atende ao requisito de execução no Docker quando corresponde ao
 cenário solicitado, sem iniciar contêiner aninhado ou exigir o daemon ou socket.
 Validações adicionais dependentes do host são identificadas separadamente.
-Com exceção da confirmação do CI remoto, requisitos obrigatórios realmente
+Além da confirmação do CI remoto, a validação obrigatória posterior do host
+fica pendente até o relato de sucesso local; essa pendência não significa
+aprovação nem autoriza publicação. Outros requisitos obrigatórios realmente
 pendentes, sem evidência equivalente ou malsucedidos impedem declarar sucesso.
 A confirmação do CI remoto continua sendo responsabilidade do host, conforme o
 contrato acima.
