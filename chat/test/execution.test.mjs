@@ -41,9 +41,9 @@ test("motivos reconhecidos são fixos e dados livres ou códigos desconhecidos n
     ["REMOTE_BASE_CONFIRM_FAILED", "Não foi possível confirmar a base remota."],
     ["CI_TIMEOUT", "O CI não foi concluído dentro do tempo limite."],
     ["CI_UNCONFIRMED", "O CI não foi confirmado: não foi possível consultar os checks."],
-    ["segredo-desconhecido", "A etapa não foi concluída."],
-    [undefined, "A etapa não foi concluída."],
-    ["toString", "A etapa não foi concluída."],
+    ["segredo-desconhecido", "A etapa não foi concluída; causa não identificada."],
+    [undefined, "A etapa não foi concluída; causa não identificada."],
+    ["toString", "A etapa não foi concluída; causa não identificada."],
   ];
   for (const [codigo, motivo] of cases) {
     const child = new EventEmitter();

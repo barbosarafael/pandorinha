@@ -6,6 +6,16 @@ import { ExecutionCard, formatEndedAt } from "../components/execution-card.mjs";
 
 const render = (execution) => renderToStaticMarkup(createElement(ExecutionCard, { execution }));
 
+test("diagnóstico mostra código sanitizado e mantém resultados legados sem código", () => {
+  const execution = { running: false, elapsedMs: 0, events: [], result: {
+    status: "falha", etapa: "execução", codigo: "INFRA_DOCKER_MISSING",
+    motivo: "O comando Docker não está disponível no host.",
+  } };
+  assert.match(render(execution), /INFRA_DOCKER_MISSING/);
+  delete execution.result.codigo;
+  assert.doesNotMatch(render(execution), /undefined|INFRA_/);
+});
+
 test("formata conclusão no fuso local, sem datas inválidas ou fora de quatro dígitos", () => {
   const previous = process.env.TZ;
   try {

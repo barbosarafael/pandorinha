@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createExecution } from "../lib/execution.mjs";
 import { createExecutionStore } from "../lib/execution-store.mjs";
+import infrastructureMessages from "../lib/infrastructure-messages.json" with { type: "json" };
 
 const cases = [
   ["INFRA_DOCKER_MISSING", "O comando Docker não está disponível no host."],
@@ -20,7 +21,9 @@ const cases = [
   ["INFRA_PROBE_FAILED", "Não foi possível executar a verificação de infraestrutura no contêiner."],
   ["INFRA_TIMEOUT", "A verificação de infraestrutura excedeu o tempo limite."],
   ["INFRA_CLEANUP_UNCONFIRMED", "Não foi possível confirmar a remoção do contêiner de verificação; é necessária inspeção do host."],
-  ["UNKNOWN_SECRET", "A etapa não foi concluída."],
+  ["INFRA_DOCKER_EXEC_DENIED", "O host negou a execução do comando Docker."],
+  ["VALIDATION_CLEANUP_FAILED", "Não foi possível remover o contêiner de validação; é necessária inspeção do host."],
+  ["UNKNOWN_SECRET", "A etapa não foi concluída; causa não identificada."],
 ];
 
 test("falhas de infraestrutura são específicas, seguras e preservadas após reinício", async () => {
@@ -37,7 +40,7 @@ test("falhas de infraestrutura são específicas, seguras e preservadas após re
         store, spawn: () => child,
         prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => { finished(); } }),
         readResult: async () => ({
-          status: "falha", etapa: "preparação", codigo, motivo: "SECRET",
+          status: "falha", etapa: "execução", codigo, motivo: "SECRET",
           rodadas_correcao: 0, falhas: ["SECRET"], stderr: "SECRET",
         }),
       });
@@ -46,6 +49,8 @@ test("falhas de infraestrutura são específicas, seguras e preservadas após re
       await done;
       const live = execution.get(codigo);
       assert.equal(live.result.motivo, expected);
+      assert.equal(live.result.etapa, "execução");
+      assert.equal(live.result.codigo, Object.hasOwn(infrastructureMessages, codigo) ? codigo : undefined);
       assert.equal(live.result.rodadas_correcao, 0);
       assert.equal(live.persistenceError, undefined);
       const restored = await createExecution({ store }).get(codigo);
