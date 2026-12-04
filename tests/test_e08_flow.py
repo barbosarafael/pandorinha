@@ -85,6 +85,22 @@ class FlowTests(unittest.TestCase):
                 if previous:
                     self.assertIn("check falhou", prompt)
 
+    def test_prompt_scopes_approval_and_distinguishes_validation_layers(self):
+        for previous in (None, {"status": "falha", "etapa": "testes", "motivo": "falhou"}):
+            with self.subTest(previous=previous):
+                prompt = flow.container_prompt("Demanda", previous)
+                for clause in (
+                    "plano técnico derivado",
+                    "decisão material não autorizada",
+                    "relate a pendência ao host",
+                    "testes de desenvolvimento pertinentes",
+                    "validação obrigatória do host",
+                    "não repita automaticamente toda a suíte",
+                    "CI remoto é responsabilidade do host",
+                ):
+                    self.assertIn(clause, prompt)
+                self.assertNotIn("Execute os testes locais aplicáveis ao CI.", prompt)
+
     def test_container_prompt_requires_sequential_validation_in_all_rounds(self):
         for previous in (None, {"status": "falha", "etapa": "testes", "motivo": "falhou"}):
             with self.subTest(previous=previous):

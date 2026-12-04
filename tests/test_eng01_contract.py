@@ -48,6 +48,40 @@ class EngineeringProcessContractTests(unittest.TestCase):
             with self.subTest(clause=clause):
                 self.assertIn(clause, text)
 
+    def test_approved_demand_covers_only_the_in_scope_derived_plan(self):
+        text = self.read("AGENTS.md")
+        for clause in (
+            "plano técnico derivado", "objetivo", "critérios de aceite",
+            "decisão material não autorizada", "relate a pendência ao host",
+        ):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, text)
+        plan = self.read(".opencode/commands/plan.md")
+        self.assertIn("existing applicable approval", plan)
+        self.assertIn("new human decision", plan)
+
+    def test_reviewer_classifies_heuristics_contextually(self):
+        for path in (".opencode/prompts/agents/code-reviewer.txt",
+                     ".opencode/commands/code-review.md"):
+            with self.subTest(path=path):
+                text = self.read(path)
+                for clause in ("signals for investigation", "not automatic blockers",
+                               "risk", "impact", "evidence"):
+                    self.assertIn(clause, text)
+                for verdict in ("APROVADO", "APROVADO_COM_RESSALVAS",
+                                "BLOQUEADO", "INCONCLUSIVO"):
+                    self.assertIn(verdict, text)
+
+    def test_all_modified_ecc_files_have_recorded_destination_hashes(self):
+        provenance = self.read(".opencode/ECC-PROVENANCE.md")
+        for path in (".opencode/prompts/agents/code-reviewer.txt",
+                     ".opencode/commands/code-review.md", ".opencode/commands/plan.md"):
+            with self.subTest(path=path):
+                digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+                row = next(line for line in provenance.splitlines()
+                           if line.startswith(f"| `{path}`"))
+                self.assertTrue(row.rstrip().endswith(f"`{digest}` |"))
+
     def test_discovery_evidence_is_scoped_and_not_behavioral_proof(self):
         text = self.read("docs/m03-e08-fluxo.md")
         for clause in (

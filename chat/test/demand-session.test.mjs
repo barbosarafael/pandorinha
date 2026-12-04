@@ -83,6 +83,14 @@ test("seleção manual é opcional e aprovação explícita continua obrigatóri
   assert.match(page, /<textarea id="demand"/);
 });
 
+test("a aprovação cobre somente plano derivado dentro dos limites da demanda", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /plano técnico derivado/);
+  assert.match(page, /objetivo, critérios de aceite, restrições e escopo/);
+  assert.match(page, /decisão material não autorizada/);
+  assert.match(page, /merge permanece humano/);
+});
+
 test("a aprovação exige escolha explícita de implementação e avisa sobre validação operacional", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   assert.match(page, /validaç[ãa]o operacional[^<]*não (?:é|são) suportad/i);
