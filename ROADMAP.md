@@ -9,7 +9,7 @@ recursos existentes do ECC e do OpenCode.
 | M02 — Entrega autônoma | Entregar um PR funcional, com CI aprovado e zero intervenções humanas intermediárias. | Encerrado com ressalvas; E07 mergeado no PR #7 |
 | M03 — Confiabilidade | Tornar o fluxo reutilizável, tratar falhas e comprovar autonomia em demandas reais. | Encerrado com ressalvas; E08–E10 publicados |
 | M04 — Assistente pessoal | Disponibilizar um assistente pessoal por chat. | Encerrado funcionalmente com ressalvas; E13 validado no PR #41 |
-| M05 — Rastreabilidade operacional | Acompanhar tarefas, falhas, correções e resultados de uma execução. | Não iniciado |
+| M05 — Próximo MVP | Demanda aprovada uma vez, PM, tasks sequenciais, revisão e entrega de PR pelo chat. | Planejado; não iniciado |
 | M06 — Eficiência operacional | Medir e otimizar o fluxo sem comprometer os gates. | Não iniciado |
 | M07 — Autonomia confiável | Comprovar entregas consecutivas pelo Chat. | Não iniciado |
 | M08 — Gestão de projetos | Conduzir roadmaps e projetos pelo Chat. | Não iniciado |
@@ -283,7 +283,246 @@ independente descritos em E08 e E09.
 O M04 está encerrado funcionalmente para essa jornada, não como prova de
 autonomia geral. Permanecem os limites anteriores de isolamento e rastreabilidade.
 
-## M05 — Rastreabilidade operacional
+## M05 — Próximo MVP: da conversa ao PR
+
+**Estado:** plano futuro; nenhum épico ou task abaixo está iniciado ou concluído
+por este registro documental. Os identificadores E1–E6 e E1-T1–E6-T3 pertencem
+a este MVP, não renumeram os épicos históricos E01–E17.
+
+**Objetivo:** o usuário conversa com a Pandorinha, aprova uma demanda uma única
+vez e acompanha sua execução pelo chat até a entrega de um PR com CI aprovado.
+A revisão final do PR e o merge são humanos.
+
+### Base inspecionada e evidências
+
+Inspeção em 04/12/2026: `main` local e `origin/main` estavam no commit
+`cef5c7400cd944f010dcb8a918710c32f5a6118f`, sem divergência após
+`git fetch origin main`. A árvore de trabalho estava limpa antes desta alteração.
+
+- **CI atual falhou:** [execução 47244065669](https://github.com/barbosarafael/pandorinha/actions/runs/47244065669),
+  iniciada em 04/12/2026 às 01:30:29 UTC para esse commit, concluída com
+  `failure`. A API de jobs e o log do job `144742502432` mostram testes Python
+  aprovados, `npm ci` com `EINTEGRITY` e `npm test`/`npm run build` não
+  executados. O erro final é divergência de checksum de `@opencode/schema`
+  2.4.4; também há avisos de integridade de `@opencode/client` e
+  `@opencode/protocol` 2.4.4. Isso comprova a falha de integridade, não sua
+  causa raiz, que permanece desconhecida. Não houve reinstalação ou correção
+  nesta inspeção. O workflow `.github/workflows/ci.yml` já exige testes Python,
+  instalação, testes do chat e build.
+- **Execução e publicação existentes:** `scripts/run_e08.py` prepara a base,
+  usa workspace isolado em Docker, validações no host, publicador e
+  acompanhamento de checks. Esses recursos devem ser reaproveitados, sem
+  presumir isolamento contra código hostil nem apagar ressalvas históricas.
+- **Aprovação e acompanhamento existentes:** `chat/lib/execution.mjs` exige
+  aprovação explícita e inicia o fluxo E08. Eventos, resumo, persistência e
+  cartão estão em `chat/lib/observation.mjs`, `chat/lib/execution-summary.mjs`,
+  `chat/lib/execution-store.mjs` e `chat/components/execution-card.mjs`.
+  Já há indicação de erro de persistência e, após reinício, resultado não
+  confirmado para execução antes ativa. Isso não comprova recuperação do
+  processo ou acompanhamento por task.
+- **Testes existentes a aproveitar:** `tests/test_e09_failure.py`,
+  `tests/test_e08_validation.py`, `tests/test_e08_ci_observation.py`,
+  `tests/test_eng01_contract.py`, `chat/test/execution.test.mjs`,
+  `chat/test/execution-persistence.test.mjs` e
+  `chat/test/execution-card.test.mjs`. Foram inspecionados como referências do
+  fluxo; não se afirma validação local do novo MVP.
+
+### Diferenças e conflitos com a main atual
+
+- `correct_until_ready` em `scripts/run_e08.py` permite até **duas correções
+  globais por demanda**, compartilhadas com falhas de validação e CI. O novo
+  plano exige **até uma correção por task**; o limite total por demanda está
+  em aberto. O código, os contratos de resultado, os testes e as instruções
+  vigentes do E08 em `AGENTS.md` precisarão ser conciliados na implementação.
+  Este roadmap não altera a regra operacional atual nem escolhe um novo total.
+- O prompt atual entrega a demanda inteira ao desenvolvedor; não há nesse
+  controlador uma etapa obrigatória de PM, plano validado e execução por task.
+  `AGENTS.md` também distingue demandas simples e complexas; o PM obrigatório
+  inclusive nas simples precisa ser conciliado com os gates existentes,
+  sem dispensar revisões obrigatórias.
+- A revisão é solicitada por prompt ao `code-reviewer`; o relatório local
+  contém status, etapa e motivo. Isso não comprova acionamento e parecer
+  controlados pelo sistema para cada task.
+- `run_opencode` lê o fluxo e aguarda o processo sem prazo principal explícito.
+  Já existem prazos em validações e no acompanhamento de CI; eles não
+  substituem o limite da chamada principal.
+- Há verificações de base e tratamento de algumas falhas do host, mas não
+  uma classificação completa de infraestrutura nem garantia geral de não
+  consumir correção nessas falhas. O chat restringe diagnósticos a mensagens
+  seguras e genéricas; faltam os diagnósticos por task previstos abaixo.
+- `opencode.json` já configura modelos de agentes ECC, e
+  `opencode_command` fixa o modelo da execução. Isso não comprova seleção e
+  rastreabilidade efetivas por papel do novo fluxo. Avaliar o `planner` como
+  base do PM e o `code-reviewer` para revisão, sem presumir integração já feita.
+
+### Fluxo e regras do MVP
+
+1. A Pandorinha esclarece a demanda e confirma o resultado esperado.
+2. O usuário aprova uma vez a demanda e o resultado, não as tasks técnicas.
+3. O PM participa de toda demanda, inclusive simples: investiga arquivos e
+   testes pertinentes e organiza uma ou mais tasks. A investigação é
+   proporcional; não exige ler todo o projeto ou produzir relatório extenso.
+4. O sistema valida o plano internamente e verifica a infraestrutura essencial
+   antes de iniciar o desenvolvedor.
+5. O desenvolvedor recebe a task atual e o contexto necessário. A execução é
+   sequencial: a próxima task só começa quando a anterior estiver concluída.
+6. O sistema aciona o revisor e registra seu parecer por task. Falha, revisão
+   pendente ou parecer ausente não são aprovação. Parecer deve permitir
+   prosseguir conforme os gates obrigatórios do projeto.
+7. Problemas concretos podem gerar no máximo uma correção por task, seguida
+   de nova revisão. Nova reprovação após essa correção interrompe a execução.
+   Falha comprovada de infraestrutura interrompe sem pedir correção de código
+   à IA e sem consumir a correção da task.
+8. O chat acompanha tasks, correções e falhas com base em eventos registrados.
+   Só atribuir causa quando houver evidência; caso contrário, informar causa
+   desconhecida. Não divulgar indiscriminadamente logs ou dados sensíveis.
+9. Ao final, executar as validações obrigatórias, publicar PR e acompanhar CI.
+   PR publicado e CI pendente não significam entrega aprovada.
+10. A revisão final e o merge do PR permanecem humanos.
+
+**Escopo e riscos:** preservar isolamento, testes, CI e separação de
+credenciais; reutilizar ECC e acompanhamento existentes quando adequados.
+Cada papel deve permitir configuração de modelo; consumo só é informado
+quando disponível. Falta de eventos ou resultado não comprova encerramento
+do processo. Não adicionar `grill-me`, frameworks, agentes, integrações,
+redesenho visual ou funcionalidades desnecessárias ao MVP. Este registro não
+implementa nem inicia os épicos e não executa publicação.
+
+### Épico 1 — Base confiável
+
+**Objetivo:** evitar iniciar implementação quando a base ou a infraestrutura
+essencial estiver quebrada.
+
+- [ ] **E1-T1 — Restaurar o CI.** Investigar a falha de integridade no `npm ci`,
+  ainda observada na evidência acima; corrigir a causa sem ignorar a
+  verificação de integridade.
+  **Aceite:** o CI da alteração executa instalação, testes e build com sucesso.
+- [ ] **E1-T2 — Verificar infraestrutura antes da implementação.** Identificar
+  os pré-requisitos essenciais da demanda e verificá-los antes de iniciar o
+  desenvolvedor.
+  **Aceite:** se um pré-requisito verificado falhar, a implementação não começa
+  e o usuário recebe indicação clara do problema.
+- [ ] **E1-T3 — Diferenciar falha de infraestrutura.** Identificar falhas de
+  infraestrutura comprovadas durante a execução.
+  **Aceite:** interromper sem pedir correção de código à IA nem consumir a
+  correção da task; se a causa não puder ser classificada, informar isso.
+
+### Épico 2 — Execução visível e controlada
+
+**Objetivo:** saber onde a execução está, por que parou e evitar espera infinita.
+
+- [ ] **E2-T1 — Informar falhas com evidências.** Registrar etapa, tentativa e
+  diagnóstico seguro disponível.
+  **Aceite:** o chat mostra o problema conhecido ou informa causa não
+  identificada, sem expor logs ou dados sensíveis indiscriminadamente.
+- [ ] **E2-T2 — Limitar o tempo de execução.** Definir e aplicar tempo limite
+  à chamada principal.
+  **Aceite:** execução excedida é encerrada ou tratada como não confirmada se
+  o encerramento não puder ser comprovado; o chat informa o ocorrido.
+- [ ] **E2-T3 — Tratar reinício e persistência.** Aproveitar o acompanhamento
+  existente e tratar falha de gravação ou reinício do servidor.
+  **Aceite:** mostrar o resultado comprovado quando disponível; caso contrário,
+  informar resultado não confirmado e que o processo pode ainda estar ativo.
+
+### Épico 3 — PM e organização de tasks
+
+**Objetivo:** transformar uma demanda aprovada em trabalho claro e verificável.
+
+- [ ] **E3-T1 — Investigar o código.** Acionar o PM após a aprovação para
+  examinar arquivos e testes relevantes.
+  **Aceite:** o PM identifica o que já existe e reúne contexto proporcional à
+  demanda antes de definir as tasks.
+- [ ] **E3-T2 — Definir tasks.** O PM organiza a demanda em uma ou mais tasks
+  com objetivo, escopo e critérios de aceite.
+  **Aceite:** cada task orienta suficientemente o desenvolvedor e a revisão;
+  demandas simples podem gerar uma única task.
+- [ ] **E3-T3 — Validar o plano internamente.** O sistema valida o formato e os
+  campos obrigatórios do plano produzido pelo PM.
+  **Aceite:** plano ausente, malformado ou sem campos obrigatórios interrompe
+  com diagnóstico; as tasks não exigem nova aprovação do usuário. Essa
+  validação verifica o formato do plano, não comprova que o PM entendeu
+  corretamente toda a demanda.
+
+### Épico 4 — Desenvolvimento e revisão por task
+
+**Objetivo:** executar cada task com revisão e correção limitada.
+
+- [ ] **E4-T1 — Executar uma task por vez.** Entregar ao desenvolvedor apenas
+  a task atual e seu contexto necessário.
+  **Aceite:** a próxima task não começa antes da conclusão da anterior.
+- [ ] **E4-T2 — Acompanhar o estado de cada task.** Registrar os estados
+  aguardando, em andamento, concluída ou falhou junto à execução.
+  **Aceite:** o estado de cada task reflete eventos registrados.
+- [ ] **E4-T3 — Acionar o revisor.** O sistema aciona o revisor após a
+  implementação e registra seu parecer.
+  **Aceite:** task não é concluída sem revisão concluída e parecer que permita
+  prosseguir; falha ou parecer ausente não vira aprovação.
+- [ ] **E4-T4 — Corrigir uma vez por task.** Encaminhar problemas concretos ao
+  desenvolvedor e repetir a revisão após a correção.
+  **Aceite:** cada task inicia no máximo uma correção; se continuar reprovada,
+  interromper a execução e informar o ocorrido.
+
+### Épico 5 — Acompanhamento e modelos
+
+**Objetivo:** permitir acompanhar o trabalho e controlar a configuração dos modelos.
+
+- [ ] **E5-T1 — Integrar estados das tasks ao cartão do chat.** Aproveitar o
+  cartão existente para apresentar os estados registrados de cada task e a
+  correção quando ocorrer.
+  **Aceite:** o cartão apresenta os estados das tasks conforme os eventos
+  registrados, sem duplicar o registro de estado definido em E4-T2.
+- [ ] **E5-T2 — Configurar modelos por papel.** Permitir configurar os modelos
+  do PM, desenvolvedor e revisor.
+  **Aceite:** cada papel usa a configuração correspondente e a configuração
+  efetivamente usada pode ser identificada.
+- [ ] **E5-T3 — Registrar consumo disponível.** Registrar consumo por agente e
+  rodada quando o provedor disponibilizar.
+  **Aceite:** dados ausentes aparecem como indisponíveis; não estimar quota nem
+  apresentar valores inventados.
+
+### Épico 6 — Validação do MVP
+
+**Objetivo:** demonstrar o fluxo em cenários reais.
+
+- [ ] **E6-T1 — Validar demanda simples.** Executar demanda real com uma task.
+  **Aceite:** aprovação única, execução, revisão, validações e PR com CI
+  aprovado; merge continua humano.
+- [ ] **E6-T2 — Validar correção e falhas.** Verificar falha corrigível, nova
+  falha após correção e falha de infraestrutura.
+  **Aceite:** no máximo uma correção por task; após nova falha o fluxo para;
+  infraestrutura não consome correção por IA.
+- [ ] **E6-T3 — Validar demanda média.** Executar demanda real com mais de uma task.
+  **Aceite:** tasks sequenciais, acompanhamento no chat, revisões registradas
+  e entrega de PR com CI aprovado.
+
+### Decisões em aberto e ordem de validação
+
+- **Limite total de correções por demanda:** não definido. Não transportar
+  automaticamente as duas rodadas globais do E08 para o MVP. Conciliar essa
+  decisão com código, testes e instruções antes de ativar o novo fluxo.
+- Definir o tempo limite da chamada principal e como comprovar encerramento,
+  mantendo resultado não confirmado quando não houver evidência.
+- Identificar os pré-requisitos essenciais, a classificação segura de falhas,
+  o formato mínimo do plano e a adaptação dos recursos ECC aos papéis.
+  São detalhes de implementação a validar, não novas funcionalidades.
+
+**Sequência planejada:** restaurar CI e estabelecer a base confiável; tratar
+controle e evidências; integrar PM e tasks; implementar execução e revisão
+sequenciais; adaptar acompanhamento e modelos; validar os cenários do E6.
+Cada demanda futura passa pelo PM após a aprovação e pelo check de
+infraestrutura antes do desenvolvedor. Não iniciar a implementação do MVP por
+este registro. O aceite exige evidências dos critérios acima; nenhuma aprovação
+documental substitui testes, revisão, CI ou merge humano.
+
+### Histórico do planejamento anterior de M05 — Rastreabilidade operacional
+
+O limite global de duas rodadas de correção mencionado neste planejamento é
+histórico e não é a regra definida para o novo MVP.
+
+O planejamento E14–E17 abaixo é preservado como histórico, não iniciado e
+reorganizado no plano E1–E6 acima. Seu limite global de duas correções descreve
+a regra anterior, não uma decisão para o novo MVP. OBS01–OBS03 continuam sendo
+base existente; não há alegação de conclusão de E14–E17.
 
 **Objetivo:** tornar compreensível o percurso de uma demanda, do planejamento
 ao resultado final. OBS01 (captura e normalização de eventos), OBS02 (integração
@@ -292,10 +531,10 @@ trabalho, não evidência de rastreabilidade completa por tarefa.
 
 Priorizar KISS, YAGNI e recursos existentes; investigar antes de decidir a
 arquitetura. Preservar execução sequencial, aprovação inicial única, revisão
-independente, isolamento, credenciais separadas, limite global de duas rodadas
-de correção e merge exclusivamente humano. Não presumir segurança contra código
-hostil nem eliminar ressalvas anteriores. Não há redesenho visual completo neste
-marco.
+independente, isolamento, credenciais separadas e merge exclusivamente humano.
+O limite global histórico de duas rodadas não define a regra do novo MVP. Não
+presumir segurança contra código hostil nem eliminar ressalvas anteriores. Não
+há redesenho visual completo neste marco.
 
 ### E14 — Tarefas planejadas
 
@@ -333,7 +572,7 @@ do início ao fim.
 **Aceite:** a demanda validada pode ser acompanhada e diagnosticada com os
 registros preservados após o encerramento.
 
-**Aceite do M05:** responder quais tarefas foram executadas, quais falharam, por
+**Aceite do planejamento anterior:** responder quais tarefas foram executadas, quais falharam, por
 quê, o que foi corrigido e qual foi o resultado final.
 
 ## M06 — Eficiência operacional
