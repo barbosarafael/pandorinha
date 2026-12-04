@@ -11,10 +11,10 @@ Os hashes abaixo são SHA-256 dos bytes da origem e do destino, respectivamente.
 | `.opencode/prompts/agents/planner.txt` | mesmo caminho | `0d9ae49bce774361af008a9eaa92300a25bc62318f38edc8a71e59dd76a328a5` | `0d9ae49bce774361af008a9eaa92300a25bc62318f38edc8a71e59dd76a328a5` |
 | `.opencode/prompts/agents/architect.txt` | mesmo caminho | `fb610c1345de5ec6d3211300b366f6e248643c4cea7b59449b65d7c88c4a7e78` | `fb610c1345de5ec6d3211300b366f6e248643c4cea7b59449b65d7c88c4a7e78` |
 | `.opencode/prompts/agents/tdd-guide.txt` | mesmo caminho | `4631ecd4a1c7309b1d11d9219679705a0ac7f9d15344254a50c4b0ebca3b3636` | `d07b60cf52a6497a11208cc28ef40a14e2eee8272c3fd30e68f3e3ad9472763e` |
-| `.opencode/prompts/agents/code-reviewer.txt` | mesmo caminho | `0fa7bdae73ac1ac0b8804bfed94c9af414b5e3f8ff3b0e15355298684d244b9d` | `60456c1873b7adf4394be29c6b19f5384f9223fd40b11c03742bd16d000183ea` |
-| `.opencode/commands/plan.md` | mesmo caminho | `27d67051945ddad0f62e8e54b029195f33308e739f29088f8a34af51adf5beb3` | `ab2f78f90452822c435e78cbcf5016bf800c23a62d2c7828aa1074308c4aa148` |
+| `.opencode/prompts/agents/code-reviewer.txt` | mesmo caminho | `0fa7bdae73ac1ac0b8804bfed94c9af414b5e3f8ff3b0e15355298684d244b9d` | `3e711461c2ca1a2591145b2e339098ef2f53cbb756615bee9a053195befe9117` |
+| `.opencode/commands/plan.md` | mesmo caminho | `27d67051945ddad0f62e8e54b029195f33308e739f29088f8a34af51adf5beb3` | `b6708eb22b022ae7592e0bd10218e37601ab5b9c478e1c95edfec3b92f055884` |
 | `.opencode/commands/tdd.md` | mesmo caminho | `0f57c5163f089e0350b2cf45d0578780bfa5902a878384b568b6d77bc2a23cdb` | `5e04a6368832277c620422f9ea6d3edd2a6a46c47c6534e3a6de04c0dfa9543a` |
-| `.opencode/commands/code-review.md` | mesmo caminho | `0a4687d21a13b848621ca4aeda4c6fd54f7308d12adbf7ceea432a4b7471807f` | `f337dde53d052d572130219665a33cc3d8c8e066fa6d3424a4457b3e7151188f` |
+| `.opencode/commands/code-review.md` | mesmo caminho | `0a4687d21a13b848621ca4aeda4c6fd54f7308d12adbf7ceea432a4b7471807f` | `74e76b652e80be9a8fdc92e6caecfa909f6b952c3326a074b5823777b352e734` |
 | `skills/tdd-workflow/SKILL.md` | `.opencode/skills/tdd-workflow/SKILL.md` | `32cadd702f7430e87a626c1e9f4044b11b288ed41588c625f0c3e2a73fea15ce` | `8f3a9486da7aaa0a448c4806728e65e5d4f52af4a5d97ead90a40c84f4196818` |
 | `skills/verification-loop/SKILL.md` | `.opencode/skills/verification-loop/SKILL.md` | `9ee288d426660b0c785f534a003a4960fb4d8083a21302d8a4fd9b035b2edbb1` | `4cae84e7e9da1985a96fbb0ba9aca17d8dac9d919e2806ce4aeb6a37e68315c4` |
 
@@ -36,6 +36,8 @@ Os hashes abaixo são SHA-256 dos bytes da origem e do destino, respectivamente.
   distinguindo ressalvas não bloqueantes de violações obrigatórias. Suporta
   revisão antecipada sem diff e revisão final sem Git com limites explícitos;
   recomendações opcionais não se tornam obrigações por causa das ressalvas.
+  Limiares genéricos de qualidade orientam investigação contextual, sem bloqueio
+  automático; `/plan` reconhece aprovação aplicável ao plano derivado no E08.
 - `tdd-workflow` identifica o runner pelos arquivos do projeto, em vez de
   exigir o detector e dependências de uma instalação ECC externa.
   `verification-loop` explicita que os comandos são exemplos e que `/verify`

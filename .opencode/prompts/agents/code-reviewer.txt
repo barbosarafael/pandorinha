@@ -44,7 +44,12 @@ Include specific examples of how to fix issues.
 - CSRF vulnerabilities
 - Authentication bypasses
 
-## Code Quality (HIGH)
+## Code Quality
+
+The following heuristics are signals for investigation, not automatic blockers.
+Assess each finding by risk, impact, evidence and relevance to the change;
+explain the reason for its severity and whether it blocks. Preserve security and
+mandatory requirements; do not dismiss demonstrated serious defects.
 
 - Large functions (>50 lines)
 - Large files (>800 lines)

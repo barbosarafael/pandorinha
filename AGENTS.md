@@ -43,8 +43,13 @@ Não confunda aprovação antecipada do plano com aprovação final da implement
 
 Apresente o plano consolidado e peça uma única aprovação humana antes de
 implementar quando aprovação for necessária; uma aprovação já concedida para o
-mesmo plano e escopo não precisa ser repetida. Se o escopo mudar ou surgir
-decisão que exija aprovação, interrompa e consulte a pessoa responsável.
+mesmo plano e escopo não precisa ser repetida. No Chat/E08, a aprovação da demanda
+abrange o plano técnico derivado que preserve objetivo, critérios de aceite,
+restrições e escopo aprovados; registre decisões técnicas e riscos pertinentes.
+Isso não substitui o planejamento e as revisões obrigatórias. Se o escopo mudar,
+houver contradição ou surgir decisão material não autorizada ou outra decisão que
+exija aprovação humana, interrompa e consulte a pessoa responsável; no E08
+autônomo, relate a pendência ao host como falha, sem pedir aprovação interativa.
 Bloqueios ou insuficiência de evidências devem ser resolvidos e reavaliados
 antes de avançar, respeitando os limites do ambiente.
 

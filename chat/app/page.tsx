@@ -147,7 +147,8 @@ export default function Chat() {
         {draft !== null && <div className="rounded-xl border border-white/10 p-4 text-sm">
           <label htmlFor="demand" className="block font-semibold">Confira a demanda antes de aprovar</label>
           <p>Revise e ajuste o texto; se houver dúvidas ou demandas misturadas, esclareça na conversa antes de aprovar.</p>
-          <p>Esta única aprovação inicia Docker, alterações e publicação de PR. O merge permanece humano.</p>
+          <p>Esta única aprovação inicia Docker e alterações, com publicação de PR se os gates passarem. O merge permanece humano.</p>
+          <p>A aprovação inclui o plano técnico derivado que preserve objetivo, critérios de aceite, restrições e escopo da demanda. Se houver mudança de escopo ou decisão material não autorizada, a execução será interrompida e a pendência relatada.</p>
           <p>A demanda será publicada no PR: não inclua credenciais nem dados privados.</p>
           <label htmlFor="pr-title" className="block font-semibold">Título do PR</label>
           <input id="pr-title" value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} maxLength={80} className="my-3 w-full rounded bg-black/30 p-2" />

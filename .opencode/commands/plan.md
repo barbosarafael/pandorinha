@@ -13,7 +13,12 @@ Create a detailed implementation plan for: $ARGUMENTS
 1. **Restate Requirements** - Clarify what needs to be built
 2. **Identify Risks** - Surface potential issues, blockers, and dependencies
 3. **Create Step Plan** - Break down implementation into phases
-4. **Wait for Confirmation** - MUST receive user approval before proceeding
+4. **Confirm Approval** - Proceed only with existing applicable approval for the
+   same scope, or obtain explicit user approval before implementation.
+   In Chat/E08, approval of the demand covers a derived technical plan only when
+   it preserves the approved objective, acceptance criteria, restrictions and
+   scope. A changed scope, contradiction or new human decision requires stopping;
+   in autonomous E08 report the pending decision to the host as failure.
 
 ## Output Format
 
@@ -42,8 +47,10 @@ Create a detailed implementation plan for: $ARGUMENTS
 ### Estimated Complexity
 [HIGH/MEDIUM/LOW with time estimates]
 
+If approval is not already applicable and interaction is available:
 **WAITING FOR CONFIRMATION**: Proceed with this plan? (yes/no/modify)
 
 ---
 
-**CRITICAL**: Do NOT write any code until the user explicitly confirms with "yes", "proceed", or similar affirmative response.
+**CRITICAL**: Do NOT write code without explicit user approval applicable to the
+plan and scope. Outside autonomous E08, request confirmation if it is absent.

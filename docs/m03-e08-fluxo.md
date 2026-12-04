@@ -44,6 +44,14 @@ não bloqueantes não obrigam corrigir recomendações opcionais. A entrega dest
 modalidade requer PR publicado com CI aprovado; o merge humano é separado,
 após revisão. Isso não altera o sucesso local nem o contrato JSON do contêiner.
 
+A aprovação única da demanda no Chat abrange o plano técnico derivado que
+preserve objetivo, critérios de aceite, restrições e escopo aprovados. O plano
+registra decisões técnicas e riscos, sem dispensar revisões obrigatórias.
+Mudança de escopo, contradição ou decisão material não autorizada interrompe a
+execução: o contêiner relata a pendência ao host como falha, sem pedir aprovação
+interativa nem presumir autorização. Fora do E08, `/plan` pede confirmação
+quando não há aprovação aplicável. As instruções não garantem obediência.
+
 O E09 adiciona até duas rodadas de correção para implementação, revisão, testes
 ou CI, compartilhadas por toda a execução. O prompt exige revisão independente
 do `code-reviewer` ECC para mudanças de código. O OpenCode informa o resultado
@@ -65,7 +73,10 @@ publicados nem encaminhados ao chat. A consulta e a retomada são operações
 separadas, não uma transação contra exclusão concorrente da sessão.
 Para limitar memória, eventos acima de 1 MiB posteriores à identificação são
 descartados sem verificar seu conteúdo ou ID; eventos menores são verificados.
-Após um relato de sucesso, o host executa sequencialmente no Docker restrito
+O agente executa testes de desenvolvimento pertinentes e validações explícitas
+sob sua responsabilidade, sem repetir automaticamente toda a suíte por ser
+executada pelo host. Sucesso local não comprova os gates posteriores. Após um
+relato de sucesso, o host executa sequencialmente no Docker restrito
 `python3 -m unittest discover -s tests`, `npm ci`, `npm test` e `npm run build`
 (os três últimos em `chat/`). O build inclui a verificação TypeScript. Cada
 comando precisa terminar com código zero; a primeira falha interrompe a sequência

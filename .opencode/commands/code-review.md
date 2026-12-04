@@ -19,6 +19,11 @@ Review code changes for quality, security, and maintainability: $ARGUMENTS
 
 ## Check Categories
 
+Generic size, complexity and style heuristics are signals for investigation,
+not automatic blockers. Classify findings by risk, impact, evidence and relevance
+to the change; explain the severity and whether each finding blocks. Security,
+mandatory requirements and demonstrated serious defects remain blocking.
+
 ### Security Issues (CRITICAL)
 - [ ] Hardcoded credentials, API keys, tokens
 - [ ] SQL injection vulnerabilities
@@ -28,7 +33,7 @@ Review code changes for quality, security, and maintainability: $ARGUMENTS
 - [ ] Path traversal risks
 - [ ] Authentication/authorization flaws
 
-### Code Quality (HIGH)
+### Code Quality
 - [ ] Functions > 50 lines
 - [ ] Files > 800 lines
 - [ ] Nesting depth > 4 levels
@@ -61,9 +66,11 @@ Fix: [How to fix]
 
 ## Decision
 
-- **CRITICAL or HIGH issues**: Block commit, require fixes
-- **MEDIUM issues**: Recommend fixes before merge
-- **LOW issues**: Optional improvements
+- **APROVADO**: No blocking findings and mandatory requirements are met.
+- **APROVADO_COM_RESSALVAS**: Only non-blocking reservations remain.
+- **BLOQUEADO**: Security, mandatory requirements or demonstrated serious
+  defects require correction and a new review.
+- **INCONCLUSIVO**: Evidence or scope is insufficient; do not authorize publication.
 
 ---
 
