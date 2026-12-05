@@ -261,72 +261,17 @@ em `chat/lib/execution.mjs`. Ordem: E2-T1a → E2-T1b, um PR cada.
 - **Aceite:** PM é chamado em todos os cenários válidos; plano inválido não
   inicia desenvolvedor; plano válido prossegue sem aprovação técnica humana.
 
-### E2-T3a…d — Habilitar o provedor Claude Agent no contêiner
+### E2-T3a…d — Claude Agent no contêiner (arquivada)
 
-Pré-requisito de infraestrutura da E2-T3, independente da E2-T2 e executado
-antes dela. **Origem:** o commit `fce0b55`, feito direto na `main` sem PR,
-trocou os modelos de `opencode.json` para `claude-agent/...`. O contêiner não
-tem esse provedor e o E08 falhou com o code-reviewer indisponível.
-**Decisão humana:** usar Claude Agent (assinatura, Claude Code no contêiner),
-não API key. **Pendente:** conta dedicada ou pessoal; recomenda-se dedicada,
-pois o agente tem shell e consegue ler a credencial no volume.
-**Feito antes das subtarefas:** a PR #76 reverteu `fce0b55` para
-`openai/...` e destravou o E08. Depois, a configuração foi separada: `opencode.json` voltou a
-`claude-agent/...` para uso local, e `docker/opencode.json` (carregado depois,
-em `/etc/opencode`) fixa `openai/...` para todos os agentes no contêiner,
-comprovado com `opencode debug agents --standalone` na imagem.
-Ordem: E2-T3a → E2-T3b → E2-T3c → E2-T3d, um PR cada.
-Fora do escopo: o `--model` fixo do agente principal e os modelos por papel
-(E2-T3); montar `~/.claude` do host (proibido).
-
-#### E2-T3a — Spike de viabilidade
-
-- **Escopo:** contêiner descartável com as mesmas flags de `docker_opencode`,
-  imagem OpenCode 2.4.4; resultado em `docs/m02-e05-ambiente.md`, sem código
-  de produção.
-- **Hipóteses:** H7 primeiro e bloqueante: as ferramentas executadas com Claude
-  Agent respeitam as permissões do OpenCode (`external_directory` deny) e
-  aparecem nos eventos observados. Depois: H1, Claude Code em Alpine/musl com
-  versão fixa e integridade verificável, `HOME=/tmp`, read-only e UID
-  arbitrário; H2, `CLAUDE_CONFIG_DIR` respeitado pelo CLI e pelo provedor;
-  H3, login persiste entre contêineres e a renovação grava em `/data`; H5,
-  conexão Claude Agent registrada no `opencode.db` do volume; H6, IDs do
-  projeto (`sonnet#low`, `opus#medium`, `haiku#low`) aceitos e configuração
-  do workspace mesclada com `/etc/opencode/opencode.json` sem perder permissões.
-- **Aceite:** cada hipótese comprovada ou refutada com evidência; H7 refutada
-  encerra este caminho e volta à decisão humana.
-
-#### E2-T3b — Imagem e credenciais
-
-- **Escopo:** `docker/Dockerfile` instala Claude Code com versão fixa e
-  integridade verificada, `DISABLE_AUTOUPDATER=1`; `docker_opencode` define
-  `CLAUDE_CONFIG_DIR=/data/claude` no volume existente; imagem reconstruída;
-  `docs/m02-e05-ambiente.md` documenta o login manual (`claude auth login` e
-  `/connect` Claude Agent) e a revogação.
-- **Testes:** comando montado com a variável e sem bind do diretório do host;
-  versão do Claude Code igual à fixada.
-- **Aceite:** após o login manual, um novo contêiner enxerga a credencial;
-  `--read-only` e `cap-drop` inalterados.
-
-#### E2-T3c — Preflight do Claude Agent
-
-- **Escopo:** `check_infrastructure` verifica, sem rede e sem chamar modelo:
-  Claude Code presente, credencial presente no volume (caminho definido pelo
-  spike) e `LABEL` de versão da imagem igual à constante esperada, que pega
-  imagem local defasada. Códigos e mensagens em
-  `chat/lib/infrastructure-messages.json`; verificação incondicional.
-- **Testes:** Docker simulado: binário ausente, credencial ausente e imagem
-  divergente geram códigos fixos, sem repassar saída da CLI.
-- **Aceite:** cada falha é detectada antes da execução.
-
-#### E2-T3d — Execução real e rollback
-
-- **Escopo:** em `docker/opencode.json`, trocar o modelo do code-reviewer para
-  `claude-agent`; demais papéis continuam `openai/...` até a E2-T3. Execução
-  E08 real como evidência manual.
-- **Aceite:** revisão independente concluída pelo code-reviewer em Claude
-  Agent; rollback documentado (voltar o modelo em `docker/opencode.json` e
-  revogar a credencial).
+**Decisão humana:** arquivada; o contêiner do E08 continua em `openai/...`.
+Manter a credencial da assinatura fora do alcance do agente (que tem shell)
+exigiria proxy no host e verificação de termos de uso, com alta incerteza e sem
+entregar funcionalidade do produto. Reabrir somente se surgir caminho oficial
+simples que não exponha a credencial ao agente.
+**Estado atual:** `opencode.json` usa `claude-agent/...` para uso local;
+`docker/opencode.json` (carregado depois, em `/etc/opencode`) fixa
+`openai/...` para todos os agentes no contêiner, comprovado com
+`opencode debug agents --standalone` na imagem (PR #77).
 
 ### E2-T3 — Configurar modelos por papel e complexidade
 
@@ -337,7 +282,8 @@ Fora do escopo: o `--model` fixo do agente principal e os modelos por papel
 - **Escopo:** documentar e adaptar a menor configuração suficiente para os
   papéis do fluxo e níveis de complexidade definidos. Não criar otimizador
   automático de custos nem migrar configuração global como pré-requisito.
-- **Dependências:** E2-T2 e E2-T3d.
+- **Dependências:** E2-T2. No contêiner, apenas modelos `openai/...`
+  (ver E2-T3a…d, arquivada).
 - **Comportamento:** registrar papel, complexidade e modelo efetivamente usados;
   definir tratamento explícito de configuração ausente ou inválida.
 - **Falhas e testes:** combinações configuradas, modelo inválido e ausência de
