@@ -36,12 +36,12 @@ function harness(store, result, clock = { now: 1000 }) {
   return { execution, children };
 }
 
-const input = { demand: "Demanda privada", title: "Teste", approved: true, kind: "implementacao" };
+const input = { resultado: "Demanda privada", fora_escopo: "Nada", criterios: "Ok", title: "Teste", approved: true, kind: "implementacao" };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const success = { status: "sucesso", etapa: "CI", rodadas_correcao: 2, pr: "https://github.com/barbosarafael/pandorinha/pull/42" };
 const failure = { status: "falha", etapa: "CI", codigo: "CI_TIMEOUT", rodadas_correcao: 1 };
 
-test("recupera o último cartão de cada conversa após reinício, sem expor a demanda", async () => {
+test("recupera o último cartão de cada conversa após reinício, com a demanda aprovada", async () => {
   const store = memoryStore();
   const clock = { now: 1000 };
   const first = harness(store, success, clock);
@@ -78,7 +78,10 @@ test("recupera o último cartão de cada conversa após reinício, sem expor a d
   assert.doesNotMatch(executionMarkdown(b), /tempo limite|Demanda privada/);
   assert.match(b.result.motivo, /tempo limite/);
   assert.notEqual(a.id, b.id);
-  assert.doesNotMatch(JSON.stringify([a, b]), /Demanda privada/);
+  const approved = "## Resultado esperado\nDemanda privada\n\n## Fora do escopo\nNada\n\n## Critérios de aceite\nOk";
+  assert.equal(a.demand, approved);
+  assert.equal(b.demand, approved);
+  assert.doesNotMatch(executionMarkdown(a), /Demanda privada/);
   assert.equal(await restarted.get("ausente"), null);
 });
 
@@ -155,8 +158,10 @@ test("arquivo privado usa hash, serializa, valida corrupção e distingue ausên
     const names = await readdir(dir);
     assert.equal(names.length, 1);
     assert.match(names[0], /^[a-f0-9]{64}\.json$/);
-    assert.doesNotMatch(await readFile(path.join(dir, names[0]), "utf8"), /segredo|conversa/);
+    assert.doesNotMatch(names[0], /conversa/);
+    assert.doesNotMatch(await readFile(path.join(dir, names[0]), "utf8"), /conversa/);
     assert.equal((await store.load("../conversa")).elapsedMs, 12);
+    assert.equal((await store.load("../conversa")).demand, "segredo");
     await writeFile(path.join(dir, names[0]), "{");
     await assert.rejects(store.load("../conversa"), /corrompido/);
     const inaccessible = createExecutionStore(path.join(dir, names[0], "sub"));
@@ -267,4 +272,20 @@ test("rejeição de escrita intermediária não bloqueia gravações posteriores
   assert.equal(writes, 3);
   assert.equal(saved.result.status, "sucesso");
   assert.equal((await execution.get("a")).persistenceError, true);
+});
+
+test("cartão antigo sem demanda continua válido; demanda inválida é corrupção", async () => {
+  const { validateCard } = await import("../lib/execution-store.mjs");
+  const card = { id: "12345678-1234-1234-1234-123456789abc", running: true, events: [], result: null, elapsedMs: 0 };
+  assert.equal(validateCard(card).demand, undefined);
+  assert.equal(validateCard({ ...card, demand: "Aprovada" }).demand, "Aprovada");
+  for (const demand of [42, null, "", "x".repeat(20001)]) assert.throws(() => validateCard({ ...card, demand }), /corrompido/);
+});
+
+test("a demanda aprovada está no primeiro registro persistido", async () => {
+  const saved = [];
+  const store = { save: async (_s, card) => { saved.push(structuredClone(card)); }, load: async () => null };
+  const { execution } = harness(store, success);
+  await execution.start("a", input);
+  assert.match(saved[0].demand, /Demanda privada/);
 });

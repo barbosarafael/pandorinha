@@ -51,7 +51,7 @@ test("falhas de infraestrutura são específicas, seguras e preservadas após re
           rodadas_correcao: 0, falhas: ["SECRET"], stderr: "SECRET",
         }),
       });
-      await execution.start(codigo, { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
+      await execution.start(codigo, { resultado: "teste", fora_escopo: "Nada", criterios: "Ok", title: "Teste", approved: true, kind: "implementacao" });
       child.emit("close", 1);
       await done;
       const live = execution.get(codigo);

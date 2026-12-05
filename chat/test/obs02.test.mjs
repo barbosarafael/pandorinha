@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { validateCard } from "../lib/execution-store.mjs";
 import { observation as normalize } from "../lib/observation.mjs";
 
-const input = { demand: "teste", title: "Teste", approved: true, kind: "implementacao" };
+const input = { resultado: "teste", fora_escopo: "Nada", criterios: "Ok", title: "Teste", approved: true, kind: "implementacao" };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const activity = "50f2d2ed-6f4f-44b3-8326-b0d577d8d8fd";
 const observation = { tipo: "observacao", versao: 1, atividade: "shell", estado: "concluida", execucao_id: null, atividade_id: activity, recebido_em: "2026-12-03T12:00:00Z", rodada: 0 };

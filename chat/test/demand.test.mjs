@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepareDemand, parsePreparation } from "../lib/demand.mjs";
+import { prepareDemand, parsePreparation, composeDemand } from "../lib/demand.mjs";
 
 test("prepara contexto delimitado e solicita consolidação e esclarecimentos", () => {
   const prompt = prepareDemand([
@@ -19,10 +19,11 @@ test("prepara contexto delimitado e solicita consolidação e esclarecimentos", 
 });
 
 test("preparação inclui título contextual válido na mesma resposta", () => {
-  assert.deepEqual(parsePreparation('{"demanda":"Criar tela azul","titulo":"Criar tela azul","perguntas":[]}'),
-    { demanda: "Criar tela azul", titulo: "Criar tela azul", perguntas: [] });
-  for (const titulo of ["", "  ", "x".repeat(81), "a\nb", "a\rb", "a\0b"]) {
-    assert.throws(() => parsePreparation(JSON.stringify({ demanda: "Algo", titulo, perguntas: [] })), /resposta/i);
+  const fields = { resultado: "Criar tela azul", fora_escopo: "Animações", criterios: "Tela azul visível" };
+  assert.deepEqual(parsePreparation(JSON.stringify({ ...fields, titulo: "Criar tela azul", perguntas: [] })),
+    { ...fields, titulo: "Criar tela azul", perguntas: [] });
+  for (const titulo of ["", "  ", "x".repeat(81), "a\nb", "a\rb", "a\0b", undefined]) {
+    assert.throws(() => parsePreparation(JSON.stringify({ ...fields, titulo, perguntas: [] })), /resposta/i);
   }
 });
 
@@ -46,15 +47,49 @@ test("identificação automática inclui mudanças de assunto, ajustes e demanda
 });
 
 test("contexto excessivo ou insuficiente gera pergunta sem truncamento", () => {
-  assert.deepEqual(prepareDemand([], null, ""), { demanda: "", perguntas: ["Qual é a demanda atual que você deseja preparar?"] });
+  assert.deepEqual(prepareDemand([], null, ""), { resultado: "", fora_escopo: "", criterios: "", perguntas: ["Qual é a demanda atual que você deseja preparar?"] });
   const result = prepareDemand([{ role: "user", text: "x".repeat(100001) }], null, "");
-  assert.equal(result.demanda, "");
+  assert.equal(result.resultado, "");
   assert.match(result.perguntas[0], /contexto.*longo/i);
 });
 
 test("aceita demanda consolidada ou perguntas, mas não resposta inválida", () => {
-  assert.deepEqual(parsePreparation('{"demanda":"Criar tela azul, sem animações.","titulo":"Criar tela azul","perguntas":[]}'), { demanda: "Criar tela azul, sem animações.", titulo: "Criar tela azul", perguntas: [] });
-  assert.deepEqual(parsePreparation('{"demanda":"","perguntas":["Qual cor?"]}'), { demanda: "", perguntas: ["Qual cor?"] });
-  assert.throws(() => parsePreparation('{"demanda":"Algo","perguntas":["Qual cor?"]}'), /resposta/i);
+  const empty = { resultado: "", fora_escopo: "", criterios: "" };
+  assert.deepEqual(parsePreparation(JSON.stringify({ ...empty, perguntas: ["Qual cor?"] })), { ...empty, perguntas: ["Qual cor?"] });
+  for (const field of Object.keys(empty))
+    assert.throws(() => parsePreparation(JSON.stringify({ ...empty, [field]: "Algo", perguntas: ["Qual cor?"] })), /resposta/i);
+  assert.throws(() => parsePreparation('{"demanda":"Algo","titulo":"Algo","perguntas":[]}'), /resposta/i);
   assert.throws(() => parsePreparation("texto livre"), /resposta/i);
+});
+
+test("prompt pede resultado esperado, fora do escopo e critérios de aceite separados", () => {
+  const prompt = prepareDemand([{ role: "user", text: "Algo" }], null, "");
+  for (const key of ["resultado", "fora_escopo", "criterios"]) assert.match(prompt, new RegExp(`"${key}"`));
+  assert.match(prompt, /critérios de aceite/i);
+});
+
+test("elementos ausentes viram uma pergunta por elemento e não habilitam aprovação", () => {
+  const result = parsePreparation(JSON.stringify({ resultado: "Tela azul", fora_escopo: " ", criterios: "", titulo: "Tela azul", perguntas: [] }));
+  assert.deepEqual(result, { resultado: "", fora_escopo: "", criterios: "", perguntas: [
+    "O que fica fora do escopo desta demanda?",
+    "Quais são os critérios de aceite?",
+  ] });
+  assert.equal(parsePreparation(JSON.stringify({ resultado: "", fora_escopo: "", criterios: "", perguntas: [] })).perguntas.length, 3);
+});
+
+test("rejeita tipos inválidos e campos acima do limite", () => {
+  const ok = { resultado: "R", fora_escopo: "F", criterios: "C", titulo: "T", perguntas: [] };
+  for (const field of ["resultado", "fora_escopo", "criterios"]) {
+    assert.throws(() => parsePreparation(JSON.stringify({ ...ok, [field]: 1 })), /resposta/i);
+    assert.throws(() => parsePreparation(JSON.stringify({ ...ok, [field]: "x".repeat(6501) })), /resposta/i);
+  }
+  const max = parsePreparation(JSON.stringify({ ...ok, resultado: "x".repeat(6500), fora_escopo: "y".repeat(6500), criterios: "z".repeat(6500) }));
+  assert.ok(composeDemand(max).length <= 20000);
+});
+
+test("composeDemand compõe as seções na ordem e rejeita campo vazio", () => {
+  assert.equal(composeDemand({ resultado: " R\n", fora_escopo: "F", criterios: "- a\n- b" }),
+    "## Resultado esperado\nR\n\n## Fora do escopo\nF\n\n## Critérios de aceite\n- a\n- b");
+  assert.throws(() => composeDemand({ resultado: "R", fora_escopo: "  ", criterios: "C" }), /incompleta/i);
+  assert.throws(() => composeDemand({ resultado: "R", criterios: "C" }), /incompleta/i);
 });
