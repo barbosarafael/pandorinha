@@ -23,6 +23,12 @@ const cases = [
   ["INFRA_INSTALL_FAILED", "Não foi possível instalar as dependências da base antes do desenvolvedor."],
   ["OPENCODE_TIMEOUT", "A execução do OpenCode excedeu o tempo limite e foi encerrada."],
   ["OPENCODE_STOP_UNCONFIRMED", "Não foi possível confirmar o encerramento do contêiner do OpenCode; é necessária inspeção do host."],
+  ["OPENCODE_RUN_FAILED", "O OpenCode encerrou com erro; a causa não foi confirmada (pode ser indisponibilidade do provedor). Nenhuma correção foi solicitada."],
+  ["OPENCODE_REPORT_INVALID", "A execução terminou sem relatório válido; o resultado é inconclusivo. Nenhuma correção foi solicitada."],
+  ["OPENCODE_EXECUTION_FAILED", "A implementação relatou impedimento de ambiente, provedor ou ferramenta. Nenhuma correção foi solicitada."],
+  ["VALIDATION_TIMEOUT", "Uma validação excedeu o tempo limite de 600 segundos. Nenhuma correção foi solicitada."],
+  ["VALIDATION_EXECUTION_FAILED", "Não foi possível executar ou capturar uma validação. Nenhuma correção foi solicitada."],
+  ["VALIDATION_INSTALL_FAILED", "A instalação de dependências falhou sem alteração nos arquivos de pacote. Nenhuma correção foi solicitada."],
   ["EXECUTION_TERMINATED", "A execução foi interrompida por solicitação de encerramento; a etapa em andamento, inclusive publicação, não foi confirmada."],
   ["UNKNOWN_SECRET", "A etapa não foi concluída."],
 ];

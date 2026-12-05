@@ -1,10 +1,27 @@
 # M03 E09 — Tratamento de falhas
 
 O fluxo E08 solicita implementação, revisão e testes ao OpenCode e recebe seu
-relato estruturado. Falhas relatadas, execução sem relatório válido e falhas de
-CI podem originar até duas rodadas de correção no total, incluindo revalidação
-solicitada ao OpenCode. CI é consultado novamente após publicar uma correção no
-mesmo PR. Falhas de preparação ou publicação encerram a execução; não se tenta
+relato estruturado. Desde a E1-T3, somente defeitos concretos originam até duas
+rodadas de correção no total, incluindo revalidação solicitada ao OpenCode:
+falha relatada em implementação, revisão ou testes; validação com código de
+saída diferente de zero; validação que altera arquivos publicáveis; e check de
+CI reprovado. Falhas operacionais encerram a execução sem correção e sem gastar
+rodada, com código em `chat/lib/infrastructure-messages.json`:
+
+| Código | Situação |
+| --- | --- |
+| `OPENCODE_RUN_FAILED` | OpenCode encerrou com erro (causa não confirmada) |
+| `OPENCODE_REPORT_INVALID` | Relatório ausente ou inválido (saída inconclusiva) |
+| `OPENCODE_EXECUTION_FAILED` | Relatório com falha na etapa `execução` (impedimento de ambiente) |
+| `VALIDATION_TIMEOUT` | Validação excedeu 600 s |
+| `VALIDATION_EXECUTION_FAILED` | Validação não pôde ser executada ou capturada |
+| `VALIDATION_INSTALL_FAILED` | `npm ci` falhou sem alteração de `chat/package.json` ou `chat/package-lock.json` em relação ao último estado validado; com alteração, é corrigível |
+
+O erro observado fica em `falhas`; o motivo final é a mensagem do código.
+Riscos aceitos: código de saída diferente de zero com relatório válido e
+timeout causado por laço infinito são tratados como operacionais.
+
+CI é consultado novamente após publicar uma correção no mesmo PR. Falhas de preparação ou publicação encerram a execução; não se tenta
 criar outro PR. A criação inicial da branch remota também usa lease para
 recusar uma branch criada concorrentemente.
 
