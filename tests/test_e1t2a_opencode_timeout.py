@@ -84,7 +84,7 @@ class OpenCodeTimeoutTests(unittest.TestCase):
             started = time.monotonic()
             try:
                 result = flow.run_opencode("/workspace", "demand", None, "run-1", 0,
-                                           timeout=timeout)
+                                           timeout=timeout, model="openai/x")
                 error = None
             except Exception as exc:
                 result, error = None, exc
@@ -139,7 +139,7 @@ class OpenCodeTimeoutTests(unittest.TestCase):
         with patch.object(flow.subprocess, "Popen", popen), \
                 patch.object(flow.subprocess, "run", run):
             with self.assertRaises(flow.HostFailure) as raised:
-                flow.run_opencode("/workspace", "demand", None, timeout=0.2)
+                flow.run_opencode("/workspace", "demand", None, timeout=0.2, model="openai/x")
         self.assertEqual(raised.exception.codigo, "OPENCODE_STOP_UNCONFIRMED")
 
     def test_unexpected_read_error_stops_live_client_immediately(self):
@@ -155,7 +155,7 @@ class OpenCodeTimeoutTests(unittest.TestCase):
                 patch.object(flow, "session_id_from_events", side_effect=RuntimeError("leitura")):
             started = time.monotonic()
             with self.assertRaisesRegex(RuntimeError, "leitura"):
-                flow.run_opencode("/workspace", "demand", None, timeout=60)
+                flow.run_opencode("/workspace", "demand", None, timeout=60, model="openai/x")
             elapsed = time.monotonic() - started
         self.assertTrue(created[0].killed)
         self.assertEqual(len(docker.removed()), 1)

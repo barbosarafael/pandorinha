@@ -16,7 +16,7 @@ const draftFields = [["resultado", "Resultado esperado"], ["fora_escopo", "Fora 
 const completeDraft = (draft: Draft) => draftFields.every(([field]) => draft[field].trim());
 
 type Message = { role: "user" | "assistant" | "agent"; text: string };
-type Execution = { id?: string; running: boolean; unconfirmed?: boolean; persistenceError?: boolean; elapsedMs: number; endedAt?: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number; plano?: { id: string; titulo: string }[]; parecer_motivo?: string } };
+type Execution = { id?: string; running: boolean; unconfirmed?: boolean; persistenceError?: boolean; elapsedMs: number; endedAt?: number; events: { etapa: string; estado: string; rodada?: number }[]; result: null | { status: string; etapa: string; motivo: string; pr?: string; rodadas_correcao?: number; plano?: { id: string; titulo: string }[]; parecer_motivo?: string; modelos?: { papel: string; nivel: string | null; modelo: string; aplicado?: boolean; rodada?: number }[] } };
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");

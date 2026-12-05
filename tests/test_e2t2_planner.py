@@ -14,7 +14,8 @@ DEMAND = ("## Resultado esperado\nR\n\n## Fora do escopo\nF\n\n"
 
 def task(id_="T1", **extra):
     return {"id": id_, "titulo": "Gerar CSV", "objetivo": "o", "escopo": "e",
-            "criterios": ["csv gerado"], "dependencias": [], "atende": ["C1", "C2"], **extra}
+            "criterios": ["csv gerado"], "dependencias": [], "atende": ["C1", "C2"],
+            "complexidade": "baixa", **extra}
 
 
 def plan(*tasks):
@@ -22,6 +23,8 @@ def plan(*tasks):
 
 
 APPROVED = {"parecer": "APROVADO", "motivo": "ok"}
+# E2-T3: o arquiteto roda entre o PM e o revisor do plano.
+ARCHITECTURE = {"parecer": "APROVADO", "motivo": "ok", "orientacoes": "seguir o plano"}
 
 
 class ValidatePlanTests(unittest.TestCase):
@@ -131,13 +134,16 @@ def agents(planner=None, review=None, developer=(SUCCESS,), planner_code=0):
     """run_opencode falso: PM e revisor gravam na pasta de saída; desenvolvedor no relatório."""
     calls = []
 
-    def fake(workspace, prompt, session, *args, timeout=None, agent=None, output=None):
+    def fake(workspace, prompt, session, *args, timeout=None, agent=None, output=None, model=None):
         calls.append({"agent": agent, "session": session, "timeout": timeout, "output": output,
                       "prompt": prompt, "saida_existe": (Path(workspace) / flow.PLAN_OUTPUT_DIR).exists()})
         if agent == "planner":
             if planner is not None:
                 (output / flow.PLAN_FILE).write_text(json.dumps(planner))
             return "ses_pm", planner_code
+        if agent == "architect":
+            (output / flow.ARCHITECTURE_FILE).write_text(json.dumps(ARCHITECTURE))
+            return "ses_arq", 0
         if agent == "code-reviewer":
             if review is not None:
                 (output / flow.PLAN_REVIEW_FILE).write_text(json.dumps(review))
@@ -166,12 +172,12 @@ class PlanningFlowTests(unittest.TestCase):
     def by(self, fake, agent):
         return [c for c in fake.calls if c["agent"] == agent]
 
-    def test_valid_plan_runs_pm_then_review_then_developer(self):
+    def test_valid_plan_runs_pm_then_architect_then_review_then_developer(self):
         fake = agents(plan(task("T1", atende=["C1"]), task("T2", dependencias=["T1"], atende=["C2"])),
                       APPROVED, developer=(FAIL_TESTS, SUCCESS))
         result, harness, archived = self.run_main(fake)
-        self.assertEqual([c["agent"] for c in fake.calls], ["planner", "code-reviewer", None, None])
-        pm, review = fake.calls[0], fake.calls[1]
+        self.assertEqual([c["agent"] for c in fake.calls], ["planner", "architect", "code-reviewer", None, None])
+        pm, review = fake.calls[0], fake.calls[2]
         self.assertEqual((pm["session"], pm["timeout"]), (None, 600))
         self.assertEqual((review["session"], review["timeout"]), (None, 600))
         self.assertIn('"T2"', review["prompt"])
@@ -265,18 +271,19 @@ class PlanningFlowTests(unittest.TestCase):
                                  return_value=flow.subprocess.CompletedProcess([], 1, "", "")), \
                     harness.stack:
                 flow.main()
-        self.assertEqual([c["agent"] for c in fake.calls], ["planner", "code-reviewer", None, None])
+        self.assertEqual([c["agent"] for c in fake.calls], ["planner", "architect", "code-reviewer", None, None])
 
 
 class DockerReadOnlyTests(unittest.TestCase):
     def test_planning_mounts_workspace_read_only_with_output(self):
-        command = flow.opencode_command("/ws", "p", None, "n", "planner", "/ws/.pandorinha-saida")
+        command = flow.opencode_command("/ws", "p", None, "n", "planner", "/ws/.pandorinha-saida",
+                                        model="openai/x")
         self.assertIn("type=bind,src=/ws,dst=/workspace,readonly", command)
         self.assertIn("type=bind,src=/ws/.pandorinha-saida,dst=/workspace/.pandorinha-saida", command)
         self.assertEqual(command[command.index("--agent") + 1], "planner")
 
     def test_developer_keeps_writable_workspace_without_agent(self):
-        command = flow.opencode_command("/ws", "p", None, "n")
+        command = flow.opencode_command("/ws", "p", None, "n", model="openai/x")
         self.assertIn("type=bind,src=/ws,dst=/workspace", command)
         self.assertNotIn("--agent", command)
         self.assertFalse(any("readonly" in part and "/workspace" in part for part in command))

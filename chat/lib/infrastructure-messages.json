@@ -20,8 +20,9 @@
   "VALIDATION_EXECUTION_FAILED": "Não foi possível executar ou capturar uma validação. Nenhuma correção foi solicitada.",
   "VALIDATION_INSTALL_FAILED": "A instalação de dependências falhou sem alteração nos arquivos de pacote. Nenhuma correção foi solicitada.",
   "PLAN_INVALID": "O plano do PM está ausente ou inválido (contrato de tasks, limite de 4 tasks ou critérios sem cobertura). O desenvolvedor não foi iniciado e nenhuma correção foi solicitada.",
+  "MODEL_CONFIG_INVALID": "A configuração de modelos (config/modelos.json) está ausente ou inválida. Nenhum agente foi iniciado e nenhuma correção foi solicitada.",
   "PLAN_REJECTED": "A revisão independente não aprovou o plano do PM. O desenvolvedor não foi iniciado e nenhuma correção foi solicitada.",
   "EXECUTION_TERMINATED": "A execução foi interrompida por solicitação de encerramento; a etapa em andamento, inclusive publicação, não foi confirmada.",
-  "SAFETY_LIMIT_EXCEEDED": "A execução excedeu o limite de segurança de 5 horas e foi encerrada.",
-  "SAFETY_LIMIT_UNCONFIRMED": "A execução excedeu o limite de segurança de 5 horas; o encerramento não foi confirmado e é necessária inspeção do host."
+  "SAFETY_LIMIT_EXCEEDED": "A execução excedeu o limite de segurança de 5 horas e 10 minutos e foi encerrada.",
+  "SAFETY_LIMIT_UNCONFIRMED": "A execução excedeu o limite de segurança de 5 horas e 10 minutos; o encerramento não foi confirmado e é necessária inspeção do host."
 }

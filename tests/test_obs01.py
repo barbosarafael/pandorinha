@@ -79,7 +79,7 @@ class ObservationTests(unittest.TestCase):
             popen.return_value.stdout = io.BytesIO(data)
             popen.return_value.wait.return_value = 0
             self.assertEqual(flow.run_opencode("/workspace", "prompt", "ses_abc", run_id, 1,
-                                               flow.ObservationContext()),
+                                               flow.ObservationContext(), model="openai/x"),
                              ("ses_abc", 0))
         verify.assert_called_once_with("/workspace", "ses_abc", run_id, 1)
         first, second = (json.loads(emitter.events.get_nowait().decode().split(" ", 1)[1])
