@@ -57,7 +57,8 @@ class DeveloperDependenciesTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as tmp:
             repo, workspace = Path(tmp) / "repo", Path(tmp) / "workspace"
-            subprocess.run(["git", "clone", "-q", "--no-local", str(root), str(repo)], check=True)
+            # Sem depender do .git do projeto: o desenvolvedor e as validações rodam sem ele.
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
             (workspace / "chat").mkdir(parents=True)
             (workspace / ".gitignore").write_text((root / ".gitignore").read_text())
             (workspace / "chat/node_modules/react").mkdir(parents=True)
