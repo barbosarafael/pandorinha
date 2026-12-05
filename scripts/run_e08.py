@@ -1217,6 +1217,8 @@ def main():
                              "motivo": result["motivo"]})
         raise SystemExit(f"Fluxo encerrado: {result['etapa']}: {result['motivo']}") from exc
     finally:
+        # Um SIGTERM tardio não pode impedir a gravação do resultado.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         archive_error = None
         try:
             if archive is not None:

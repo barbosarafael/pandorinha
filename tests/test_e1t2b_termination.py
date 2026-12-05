@@ -106,8 +106,24 @@ class TerminationTests(unittest.TestCase):
         self.assertEqual(result["codigo"], "EXECUTION_TERMINATED")
         self.assertEqual(result["etapa"], "publicação")
         self.assertNotIn("pr", result)
-        self.assertIn("publicação", result["motivo"])
-        self.assertIn("não", result["motivo"])
+        self.assertEqual(result["motivo"], flow.INFRASTRUCTURE_MESSAGES["EXECUTION_TERMINATED"])
+
+    def test_late_sigterm_after_success_does_not_prevent_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            harness = MainHarness(self, Path(tmp))
+            with patch.object(flow, "correct_until_ready",
+                              return_value={"status": "sucesso", "etapa": "testes",
+                                            "motivo": "ok", "rodadas_correcao": 0}), \
+                    patch.object(flow, "sync_workspace"), \
+                    patch.object(flow, "run_staging_git"), \
+                    patch.object(flow, "wait_checks"), \
+                    patch.object(flow.subprocess, "run",
+                                 return_value=subprocess.CompletedProcess([], 1, "", "")), \
+                    patch.object(flow.ReportArchive, "write_result", side_effect=terminate_self), \
+                    harness.stack:
+                flow.main()
+            result = json.loads((Path(tmp) / "result").read_text())
+        self.assertEqual(result["status"], "sucesso")
 
     def test_validation_container_removed_on_any_exception(self):
         removed = []
