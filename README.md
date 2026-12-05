@@ -143,6 +143,10 @@ anterior do subconjunto e de sua referência, sem descartar alterações de
 terceiros; ela ainda não foi demonstrada. Consulte o [roadmap](ROADMAP.md)
 antes de realizar essas operações.
 
+### Fluxo de planejamento (E2-T2)
+
+Antes de o desenvolvedor começar, o PM cria um plano com tasks, o host valida esse plano e um revisor independente precisa aprová-lo.
+
 ## Limitações conhecidas
 
 O aceite do E03 é **parcial**: autonomia, permissões efetivas e sua
