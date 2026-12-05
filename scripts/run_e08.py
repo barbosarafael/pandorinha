@@ -11,6 +11,7 @@ import queue
 import re
 import select
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
@@ -245,6 +246,16 @@ def run_validations(workspace, archive, number, commands=VALIDATIONS):
             return _run_validations(workspace, archive, number, artifacts, commands)
 
 
+def remove_validation_container(name, record):
+    try:
+        removed = subprocess.run(["docker", "rm", "-f", name], check=False, timeout=30,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if removed.returncode:
+            record["erro_limpeza"] = f"docker rm retornou {removed.returncode}"
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        record["erro_limpeza"] = str(exc)
+
+
 def _run_validations(workspace, archive, number, artifacts, commands=VALIDATIONS):
     records = []
     try:
@@ -276,15 +287,13 @@ def _run_validations(workspace, archive, number, artifacts, commands=VALIDATIONS
                 record["codigo_saida"] = completed.returncode
             except subprocess.TimeoutExpired:
                 record["timeout"] = True
-                try:
-                    removed = subprocess.run(["docker", "rm", "-f", name], check=False, timeout=30,
-                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    if removed.returncode:
-                        record["erro_limpeza"] = f"docker rm retornou {removed.returncode}"
-                except (OSError, subprocess.TimeoutExpired) as exc:
-                    record["erro_limpeza"] = str(exc)
+                remove_validation_container(name, record)
             except OSError as exc:
                 record["erro"] = str(exc)
+            except BaseException:
+                # Interrupção (ex.: SIGTERM): não deixar o contêiner órfão.
+                remove_validation_container(name, record)
+                raise
             finally:
                 record["duracao_segundos"] = round(time.monotonic() - started, 3)
                 records.append(record)
@@ -1052,9 +1061,17 @@ def main():
     correction_round = 0
     archive = None
 
+    def terminate(signum, frame):
+        # Só o primeiro sinal interrompe; os seguintes não cortam a gravação do resultado.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise infrastructure_failure("EXECUTION_TERMINATED")
+
+    previous_sigterm = signal.signal(signal.SIGTERM, terminate)
+
     def start(stage, round_number=None):
         nonlocal active
         active = (stage, round_number)
+        result["etapa"] = stage
         progress(stage, "iniciada", round_number)
 
     def finish(state):
@@ -1213,6 +1230,7 @@ def main():
                 lock.close()
             result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                                    encoding="utf-8")
+            signal.signal(signal.SIGTERM, previous_sigterm)
         if archive_error is not None:
             raise SystemExit("Falha ao preservar o resultado privado") from archive_error
 
