@@ -131,3 +131,17 @@ test("motivos do limite persistem e sobrevivem ao reinício", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("confirmação usa o código bruto e exige resultado válido", async () => {
+  for (const result of [
+    { status: "falha", etapa: "inexistente", codigo: "EXECUTION_TERMINATED" },
+    { status: "falha", etapa: "execução", codigo: "OUTRO", motivo: messages.EXECUTION_TERMINATED },
+  ]) {
+    const h = harness({ result });
+    await h.execution.start("s", input);
+    h.fire(EXECUTION_LIMIT_MS);
+    h.child.emit("close", 1);
+    await flush();
+    assert.equal(h.execution.get("s").result.motivo, messages.SAFETY_LIMIT_UNCONFIRMED);
+  }
+});

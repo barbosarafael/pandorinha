@@ -163,13 +163,18 @@ export function createExecution(options = {}) {
           clearTimer(limitTimer);
           clearTimer(killTimer);
           job.endedAt = now();
-          try { job.result = safeResult(await readResult(files.result)); }
+          let terminated = false;
+          try {
+            const raw = await readResult(files.result);
+            job.result = safeResult(raw);
+            terminated = raw.codigo === "EXECUTION_TERMINATED";
+          }
           catch { job.result = { status: "falha", etapa: "execução", motivo: "Processo terminou sem resultado válido." }; }
           if (code !== 0 && job.result?.status === "sucesso")
             job.result = { ...job.result, status: "falha", motivo: "O processo terminou com erro; sucesso não confirmado." };
           if (expired) {
             // Encerramento só é confirmado quando o próprio processo registrou a interrupção.
-            const confirmed = !killed && job.result.motivo === infrastructureMessages.EXECUTION_TERMINATED;
+            const confirmed = !killed && terminated;
             job.result = { ...job.result, status: "falha", motivo: infrastructureMessages[confirmed ? "SAFETY_LIMIT_EXCEEDED" : "SAFETY_LIMIT_UNCONFIRMED"] };
           }
           job.running = false;
