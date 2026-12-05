@@ -188,6 +188,9 @@ classificação de falhas (E1-T3). Ordem: E1-T2a → E1-T2b → E1-T2c, um PR ca
   inconclusiva e defeito de código identificado. Verificar chamadas evitadas.
 - **Aceite:** só defeito concreto habilita o caminho de correção; falhas
   operacionais não consomem tentativa nem ocultam a interrupção.
+- **Implementação:** falha com `codigo` em `execute` vira `HostFailure`;
+  códigos e regra do `npm ci` em `docs/m03-e09-falhas.md`. Testes em
+  `tests/test_e1t3_failure_classification.py`.
 
 ## E2 — Demanda aprovada, PM e contrato de tasks
 

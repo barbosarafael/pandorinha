@@ -302,14 +302,21 @@ def _run_validations(workspace, archive, number, artifacts, commands=VALIDATIONS
                                   "Não foi possível remover o contêiner de validação")
             if record["codigo_saida"] != 0:
                 archive.write_validation_output(number, output)
-                reason = (f"Validação {command!r} excedeu 600 segundos"
-                          if record.get("timeout") else
-                          f"Falha na captura ou execução: {record['erro']}"
-                          if "erro" in record else
-                          f"Validação {command!r} falhou (código {record['codigo_saida']})")
-                return {"status": "falha", "etapa": "testes",
-                        "motivo": reason,
-                        "diagnostico": validation_diagnostic(output)}
+                failure = {"status": "falha", "etapa": "testes",
+                           "diagnostico": validation_diagnostic(output)}
+                # Timeout e erro de captura não comprovam defeito: encerram sem correção.
+                if record.get("timeout"):
+                    failure.update(motivo=f"Validação {command!r} excedeu 600 segundos",
+                                   codigo="VALIDATION_TIMEOUT")
+                elif "erro" in record:
+                    failure.update(motivo=f"Falha na captura ou execução: {record['erro']}",
+                                   codigo="VALIDATION_EXECUTION_FAILED")
+                else:
+                    failure["motivo"] = (f"Validação {command!r} falhou "
+                                         f"(código {record['codigo_saida']})")
+                    if command == ("npm", "ci"):
+                        failure["codigo"] = "VALIDATION_INSTALL_FAILED"
+                return failure
         return {"status": "sucesso", "etapa": "testes", "motivo": "validações obrigatórias concluídas"}
     finally:
         archive.write_validations(number, records)
@@ -320,6 +327,24 @@ def workspace_hashes(workspace, repo):
             for path, item in files_in(workspace, repo).items()}
 
 
+PACKAGE_FILES = ("chat/package.json", "chat/package-lock.json")
+
+
+def packages_changed(workspace, repo):
+    """Compara os arquivos de pacote com o último estado validado (repo)."""
+    def content(path):
+        try:
+            return path.read_bytes() if stat.S_ISREG(os.lstat(path).st_mode) else None
+        except FileNotFoundError:
+            return None
+    # Ausente ou não regular no workspace conta como alterado.
+    for name in PACKAGE_FILES:
+        current = content(Path(workspace) / name)
+        if current is None or current != content(Path(repo) / name):
+            return True
+    return False
+
+
 def apply_validations(outcome, workspace, archive, number, repo=None):
     if outcome["status"] != "sucesso":
         return outcome
@@ -328,6 +353,10 @@ def apply_validations(outcome, workspace, archive, number, repo=None):
         shutil.copytree(workspace, snapshot, symlinks=True)
         validation = run_validations(snapshot, archive, number)
         if validation["status"] != "sucesso":
+            if (validation.get("codigo") == "VALIDATION_INSTALL_FAILED" and repo is not None
+                    and packages_changed(workspace, repo)):
+                # Dependências alteradas pelo desenvolvedor: falha atribuível ao código.
+                del validation["codigo"]
             return validation
         if repo is not None and workspace_hashes(workspace, repo) != workspace_hashes(snapshot, repo):
             return {"status": "falha", "etapa": "testes",
@@ -1005,7 +1034,9 @@ def container_prompt(demand, previous=None):
         "ou sem evidência equivalente. "
         "Ao finalizar, escreva .pandorinha-resultado.json na raiz com JSON contendo "
         'status: "sucesso" ou "falha", etapa: "implementação", "revisão", "testes" '
-        'ou "execução", e motivo não vazio. Só declare sucesso após implementação, '
+        'ou "execução", e motivo não vazio. Use etapa "execução" somente para impedimento '
+        "de ambiente, provedor ou ferramenta, nunca para defeito de código; essa falha "
+        "encerra a demanda sem correção. Só declare sucesso após implementação, "
         "revisão e testes locais concluídos; informe falhas com motivo. "
         "Não execute rodadas adicionais de correção: o host controla o limite.\n\n"
         + demand
@@ -1132,8 +1163,10 @@ def main():
                 outcome = {"status": "falha", "etapa": "execução", "motivo": str(exc)}
                 raise HostFailure("SESSION_UNAVAILABLE", str(exc)) from None
             except (subprocess.CalledProcessError, OSError) as exc:
+                # Exit code não comprova defeito (ex.: provedor indisponível).
                 outcome = {"status": "falha", "etapa": "execução",
-                           "motivo": f"OpenCode ou relatório inválido: {exc}"}
+                           "motivo": f"OpenCode encerrou com erro: {exc}",
+                           "codigo": "OPENCODE_RUN_FAILED"}
             else:
                 outcome = None
             finally:
@@ -1143,9 +1176,12 @@ def main():
                         if saved is None:
                             raise ValueError("relatório ausente")
                         outcome = validate_container_report(json.loads(saved))
+                        if outcome["status"] == "falha" and outcome["etapa"] == "execução":
+                            outcome["codigo"] = "OPENCODE_EXECUTION_FAILED"
                 except ValueError as exc:
                     outcome = {"status": "falha", "etapa": "execução",
-                               "motivo": f"Relatório não preservado: {exc}"}
+                               "motivo": f"Relatório não preservado: {exc}",
+                               "codigo": "OPENCODE_REPORT_INVALID"}
                 finally:
                     if report.is_dir() and not report.is_symlink():
                         shutil.rmtree(report)
@@ -1155,6 +1191,10 @@ def main():
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
             finish("concluída" if outcome["status"] == "sucesso" else "falhou")
+            if "codigo" in outcome:
+                # Falha operacional: encerra sem correção e sem gastar rodada.
+                result["rodadas_correcao"] = correction_round
+                raise infrastructure_failure(outcome["codigo"])
             return outcome
 
         def commit_changes():

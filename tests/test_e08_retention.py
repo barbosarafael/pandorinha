@@ -79,7 +79,15 @@ class RetentionTests(unittest.TestCase):
                               for n in attempts], ["falha 0", "falha 1", "falha 2"])
             self.assertEqual(json.loads((archive / "resultado.json").read_text())["rodadas_correcao"], 2)
 
-    def test_invalid_special_reports_do_not_block_corrections(self):
+    def test_invalid_special_reports_are_terminal_without_correction(self):
+        # E1-T3: relatório inválido é saída inconclusiva; encerra sem gastar correção.
+        for kind in ("fifo", "dir", "grande"):
+            with self.subTest(kind):
+                result = self.run_with_special_report(kind)
+                self.assertEqual(result["codigo"], "OPENCODE_REPORT_INVALID")
+                self.assertEqual(result["rodadas_correcao"], 0)
+
+    def run_with_special_report(self, kind):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             demand = root / "demand"
@@ -92,9 +100,9 @@ class RetentionTests(unittest.TestCase):
                     workspace = Path(next(arg.split("src=", 1)[1].split(",dst=", 1)[0]
                                           for arg in args if arg.startswith("type=bind,src=")))
                     report = workspace / ".pandorinha-resultado.json"
-                    if not attempts:
+                    if kind == "fifo":
                         os.mkfifo(report)
-                    elif len(attempts) == 1:
+                    elif kind == "dir":
                         report.mkdir()
                     else:
                         report.write_bytes(b"x" * (1024 * 1024 + 1))
@@ -113,7 +121,8 @@ class RetentionTests(unittest.TestCase):
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):
                     flow.main()
-            self.assertEqual(len(attempts), 3)
+            self.assertEqual(len(attempts), 1)
+            return json.loads((root / "result").read_text())
 
     def test_controlled_failure_preserves_each_report_and_limits_corrections(self):
         with tempfile.TemporaryDirectory() as tmp:
