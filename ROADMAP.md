@@ -132,7 +132,9 @@ disparam implementação ou correções de código indevidas.
 execução do OpenCode; validações e instalação mantêm 600 s; limite global de
 segurança no Chat de 5 h, acima do pior caso (~281 min: instalação 11 +
 3 × (45 + 40 de validações) + CI 15); folga de 90 s antes do SIGKILL, acima
-da limpeza do Python. Fora do escopo: painel, timeouts de git/gh, retomada e
+da limpeza do Python. Origem: 40 min = 4 validações × 600 s; limpeza do
+OpenCode = `docker rm` 30 s + espera do cliente 30 s + confirmação 10 s = 70 s.
+Fora do escopo: painel, timeouts de git/gh, retomada e
 classificação de falhas (E1-T3). Ordem: E1-T2a → E1-T2b → E1-T2c, um PR cada.
 
 #### E1-T2a — Limite e encerramento do OpenCode
