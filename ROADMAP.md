@@ -170,7 +170,9 @@ classificação de falhas (E1-T3). Ordem: E1-T2a → E1-T2b → E1-T2c, um PR ca
   segurança excedido" e nova demanda liberada. Fechamento sem confirmação:
   não confirmado, nova demanda liberada com aviso. Sem fechamento: não
   confirmado e nova demanda bloqueada. Nunca sucesso após timeout; após
-  SIGKILL o card nunca diz "encerrado".
+  SIGKILL o card nunca diz "encerrado". O estado aparece no card de execução:
+  com fechamento, pelo motivo do resultado (persistido); sem fechamento, como
+  "Execução não confirmada" com aviso de bloqueio.
 - **Testes:** `spawn` e relógio falsos para os três casos.
 
 ### E1-T3 — Separar falha operacional de defeito corrigível

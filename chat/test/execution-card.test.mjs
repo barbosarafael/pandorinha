@@ -161,3 +161,11 @@ test("execução recuperada sem confirmação é neutra e não declara encerrame
   assert.doesNotMatch(html, /bg-(?:red|emerald)-400\/15/);
   assert.match(html, /CI: não confirmado/);
 });
+
+test("limite sem encerramento confirmado não aparece como em andamento", () => {
+  const html = render({ running: true, unconfirmed: true, elapsedMs: 0, events: [], result: null });
+  assert.match(html, /Execução não confirmada/);
+  assert.match(html, /Encerramento não confirmado/);
+  assert.match(html, /nova demanda/i);
+  assert.doesNotMatch(html, /em andamento/);
+});

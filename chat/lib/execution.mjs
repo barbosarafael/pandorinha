@@ -19,6 +19,12 @@ const failureMessages = new Map([
   ["CI_UNCONFIRMED", "O CI não foi confirmado: não foi possível consultar os checks."],
 ]);
 
+// Limite de segurança, não de qualidade: acima do pior caso interno (~281 min:
+// instalação 11 + 3 × (OpenCode 45 + validações 40) + CI 15). A folga antes do
+// SIGKILL supera a limpeza do Python (70 s).
+export const EXECUTION_LIMIT_MS = 5 * 60 * 60 * 1000;
+export const TERMINATION_GRACE_MS = 90 * 1000;
+
 function safeResult(result) {
   if (!result || !["sucesso", "falha"].includes(result.status) ||
       !["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
@@ -44,11 +50,14 @@ export function createExecution(options = {}) {
   const prepareFiles = options.prepare ?? prepare;
   const readResult = options.readResult ?? (async (file) => JSON.parse(await readFile(file, "utf8")));
   const now = options.now ?? Date.now;
+  // unref: o limite não deve, por si só, manter o processo Node ativo.
+  const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms).unref());
+  const clearTimer = options.clearTimer ?? clearTimeout;
   const store = options.store;
   let current = null;
   const jobs = new Map();
   const writes = new Map();
-  const snapshot = (job) => ({ id: job.id, running: job.running, title: job.title, events: job.events.map((event) => ({ ...event })), summary: structuredClone(job.summary), result: job.result && { ...job.result }, elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(!job.running && Number.isInteger(job.endedAt) && Math.abs(job.endedAt) <= 8640000000000000 ? { endedAt: job.endedAt } : {}), ...(job.truncated ? { truncated: true } : {}) });
+  const snapshot = (job) => ({ id: job.id, running: job.running, title: job.title, events: job.events.map((event) => ({ ...event })), summary: structuredClone(job.summary), result: job.result && { ...job.result }, ...(job.running && job.unconfirmed ? { unconfirmed: true } : {}), elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(!job.running && Number.isInteger(job.endedAt) && Math.abs(job.endedAt) <= 8640000000000000 ? { endedAt: job.endedAt } : {}), ...(job.truncated ? { truncated: true } : {}) });
   const persist = (job) => {
     if (!store) return Promise.resolve();
     let state = writes.get(job.session);
@@ -134,15 +143,37 @@ export function createExecution(options = {}) {
         });
         // Docker/model output may contain sensitive data; do not send it to the browser.
         child.stderr.resume();
+        let killTimer = null;
+        let expired = false;
+        let killed = false;
+        const limitTimer = setTimer(() => {
+          expired = true;
+          child.kill("SIGTERM");
+          killTimer = setTimer(() => {
+            killed = true;
+            child.kill("SIGKILL");
+            // Sem fechamento confirmado: mantém a demanda em andamento e bloqueia novas.
+            job.unconfirmed = true;
+            persistLater(job);
+          }, TERMINATION_GRACE_MS);
+        }, EXECUTION_LIMIT_MS);
         const finish = async (code) => {
           if (finished) return;
           finished = true;
+          clearTimer(limitTimer);
+          clearTimer(killTimer);
           job.endedAt = now();
           try { job.result = safeResult(await readResult(files.result)); }
           catch { job.result = { status: "falha", etapa: "execução", motivo: "Processo terminou sem resultado válido." }; }
           if (code !== 0 && job.result?.status === "sucesso")
             job.result = { ...job.result, status: "falha", motivo: "O processo terminou com erro; sucesso não confirmado." };
+          if (expired) {
+            // Encerramento só é confirmado quando o próprio processo registrou a interrupção.
+            const confirmed = !killed && job.result.motivo === infrastructureMessages.EXECUTION_TERMINATED;
+            job.result = { ...job.result, status: "falha", motivo: infrastructureMessages[confirmed ? "SAFETY_LIMIT_EXCEEDED" : "SAFETY_LIMIT_UNCONFIRMED"] };
+          }
           job.running = false;
+          job.unconfirmed = false;
           persistLater(job);
           await files.cleanup().catch(() => {});
         };

@@ -13,5 +13,7 @@
   "INFRA_INSTALL_FAILED": "Não foi possível instalar as dependências da base antes do desenvolvedor.",
   "OPENCODE_TIMEOUT": "A execução do OpenCode excedeu o tempo limite e foi encerrada.",
   "OPENCODE_STOP_UNCONFIRMED": "Não foi possível confirmar o encerramento do contêiner do OpenCode; é necessária inspeção do host.",
-  "EXECUTION_TERMINATED": "A execução foi interrompida por solicitação de encerramento; a etapa em andamento, inclusive publicação, não foi confirmada."
+  "EXECUTION_TERMINATED": "A execução foi interrompida por solicitação de encerramento; a etapa em andamento, inclusive publicação, não foi confirmada.",
+  "SAFETY_LIMIT_EXCEEDED": "A execução excedeu o limite de segurança de 5 horas e foi encerrada.",
+  "SAFETY_LIMIT_UNCONFIRMED": "A execução excedeu o limite de segurança de 5 horas; o encerramento não foi confirmado e é necessária inspeção do host."
 }
