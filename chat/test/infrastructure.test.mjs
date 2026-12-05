@@ -23,6 +23,7 @@ const cases = [
   ["INFRA_INSTALL_FAILED", "Não foi possível instalar as dependências da base antes do desenvolvedor."],
   ["OPENCODE_TIMEOUT", "A execução do OpenCode excedeu o tempo limite e foi encerrada."],
   ["OPENCODE_STOP_UNCONFIRMED", "Não foi possível confirmar o encerramento do contêiner do OpenCode; é necessária inspeção do host."],
+  ["EXECUTION_TERMINATED", "A execução foi interrompida por solicitação de encerramento; a etapa em andamento, inclusive publicação, não foi confirmada."],
   ["UNKNOWN_SECRET", "A etapa não foi concluída."],
 ];
 
