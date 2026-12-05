@@ -11,7 +11,7 @@ import { validPlan, validReviewReason } from "./plan.mjs";
 import infrastructureMessages from "./infrastructure-messages.json" with { type: "json" };
 
 const stages = ["preparação", "planejamento", "execução", "correção", "publicação", "CI"];
-const resultStages = ["preparação", "planejamento", "execução", "implementação", "revisão", "testes", "publicação", "CI"];
+export const RESULT_STAGES = ["preparação", "planejamento", "execução", "correção", "implementação", "revisão", "testes", "publicação", "CI"];
 const reasons = [...Object.values(infrastructureMessages), "Processo concluído.", "Existem alterações locais na cópia de base.", "A base local está à frente ou divergente da base remota.", "Não foi possível buscar a base remota.", "Não foi possível confirmar a base remota.", "O CI não foi concluído dentro do tempo limite.", "O CI não foi confirmado: não foi possível consultar os checks.", "A etapa não foi concluída.", "Processo terminou sem resultado válido.", "O processo terminou com erro; sucesso não confirmado.", "Execução interrompida pelo reinício; resultado não confirmado."];
 
 export function validateCard(card) {
@@ -33,7 +33,7 @@ export function validateCard(card) {
     const r = card.result;
     const decision = r?.status === DECISION;
     if (!r || (decision ? !DECISION_STAGES.includes(r.etapa) || r.motivo !== DECISION_REASON || sanitizeQuestion(r.pergunta) !== r.pergunta
-          : !["sucesso", "falha"].includes(r.status) || !resultStages.includes(r.etapa) || !reasons.includes(r.motivo) || r.pergunta !== undefined) ||
+          : !["sucesso", "falha"].includes(r.status) || !RESULT_STAGES.includes(r.etapa) || !reasons.includes(r.motivo) || r.pergunta !== undefined) ||
         (r.rodadas_correcao !== undefined && ![0, 1, 2].includes(r.rodadas_correcao)) ||
         (r.pr !== undefined && (typeof r.pr !== "string" || !/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(r.pr))) ||
         (r.plano !== undefined && (!validPlan(r.plano) || r.plano.some((task) => Object.keys(task).length !== 2))) ||

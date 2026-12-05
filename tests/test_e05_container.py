@@ -35,6 +35,15 @@ class ContainerConfigurationTest(unittest.TestCase):
             config["agents"]["tdd-guide"]["permissions"],
         )
 
+    def test_external_directories_denied_except_container_tmp(self):
+        # /tmp é tmpfs do próprio contêiner; a regra mais específica vem depois do deny geral.
+        rules = [p for p in json.loads((ROOT / "docker" / "opencode.json").read_text())["permissions"]
+                 if p["action"] == "external_directory"]
+        self.assertEqual(rules, [
+            {"action": "external_directory", "resource": "*", "effect": "deny"},
+            {"action": "external_directory", "resource": "/tmp/*", "effect": "allow"},
+        ])
+
     def test_container_pins_openai_models_for_every_project_agent(self):
         container = json.loads((ROOT / "docker" / "opencode.json").read_text())
         project = json.loads((ROOT / "opencode.json").read_text())
