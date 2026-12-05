@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_e1t2b_termination import DEMAND, PLAN
+
 
 spec = importlib.util.spec_from_file_location(
     "ci_flow", Path(__file__).resolve().parents[1] / "scripts/run_e08.py"
@@ -20,7 +22,7 @@ class CIObservationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             demand, result = root / "demand", root / "result"
-            demand.write_text("demanda sintética")
+            demand.write_text(DEMAND)
             executions, publications = [], []
             checks = iter(checks)
 
@@ -49,14 +51,15 @@ class CIObservationTests(unittest.TestCase):
                 self.fail(f"unexpected subprocess: {args}")
 
             argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
-                    "--demand", str(demand), "--result", str(result)]
-            def fake_opencode(workspace, prompt, session, execution_id, round_number, observation_context):
+                    "--criteria-count", "2", "--demand", str(demand), "--result", str(result)]
+            def fake_opencode(workspace, prompt, session, execution_id, round_number, observation_context, **kwargs):
                 self.assertEqual(session, "ses_test" if executions else None)
                 fake_run(*flow.opencode_command(workspace, prompt, session))
                 return "ses_test", 0
 
             with patch.object(flow.Path, "home", return_value=root), \
                  patch.object(flow, "prepare_base"), patch.object(flow, "check_infrastructure"), patch.object(flow, "install_base"), \
+                 patch.object(flow, "plan_demand", return_value=PLAN), \
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), \
                  patch.object(flow, "run_staging_git") as staging, \

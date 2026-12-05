@@ -106,7 +106,13 @@ export function ExecutionCard({ execution, now }) {
       h("p", { className: "break-words" }, `Resultado: ${result.status} — ${result.etapa}: ${result.motivo}`),
       // Texto não confiável do modelo: somente texto puro, sem markdown ou links.
       result.status === DECISION && typeof result.pergunta === "string" && h("p", { className: "mt-2 whitespace-pre-wrap break-words text-amber-200" }, `Pergunta: ${result.pergunta}`),
-      result.status === DECISION && h("p", { className: "mt-2 text-xs text-zinc-400" }, result.pr ? "O PR não está pronto: não recebeu esta correção. Responda em uma nova demanda." : "Nada foi publicado. Responda em uma nova demanda.")),
+      result.status === DECISION && h("p", { className: "mt-2 text-xs text-zinc-400" }, result.pr ? "O PR não está pronto: não recebeu esta correção. Responda em uma nova demanda." : "Nada foi publicado. Responda em uma nova demanda."),
+      // Plano do PM e motivo da revisão: texto não confiável, somente texto puro.
+      Array.isArray(result.plano) && h("div", { className: "mt-2" },
+        h("p", { className: "text-xs text-zinc-400" }, "Plano do PM (acompanhamento):"),
+        h("ol", { className: "ml-5 list-decimal" }, result.plano.map((task) =>
+          h("li", { key: task.id, className: "whitespace-pre-wrap break-words" }, `${task.id} — ${task.titulo}`)))),
+      typeof result.parecer_motivo === "string" && h("p", { className: "mt-2 whitespace-pre-wrap break-words text-amber-200" }, `Motivo da revisão do plano: ${result.parecer_motivo}`)),
     h("footer", { className: "flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 px-4 py-3 text-xs text-zinc-300 sm:px-5" },
       h("span", null, `CI: ${ci}`),
       result?.pr && h("a", { className: "text-indigo-300 underline underline-offset-2", href: result.pr, target: "_blank", rel: "noreferrer" }, h(GitPullRequest, { size: 14, className: "mr-1 inline", "aria-hidden": true }), prNumber ? `Abrir PR #${prNumber}` : "Abrir PR"),

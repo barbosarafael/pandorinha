@@ -1,10 +1,10 @@
 import { observation } from "./observation.mjs";
 
-const keys = ["preparação", "execução", "correção:1", "correção:2", "publicação", "CI"];
+const keys = ["preparação", "planejamento", "execução", "correção:1", "correção:2", "publicação", "CI"];
 const states = ["iniciada", "concluída", "falhou"];
 
 export function progress(value) {
-  if (!value || !["preparação", "execução", "correção", "publicação", "CI"].includes(value.etapa) ||
+  if (!value || !["preparação", "planejamento", "execução", "correção", "publicação", "CI"].includes(value.etapa) ||
       !states.includes(value.estado) || (value.etapa === "correção" && ![1, 2].includes(value.rodada))) return null;
   return { etapa: value.etapa, estado: value.estado, ...(value.etapa === "correção" ? { rodada: value.rodada } : {}) };
 }

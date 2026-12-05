@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_e1t2b_termination import DEMAND, PLAN
+
 spec = importlib.util.spec_from_file_location(
     "infrastructure_flow", Path(__file__).resolve().parents[1] / "scripts/run_e08.py")
 flow = importlib.util.module_from_spec(spec)
@@ -325,9 +327,9 @@ class InfrastructureTests(unittest.TestCase):
             with self.subTest(code=code), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 demand = root / "demand"
-                demand.write_text("demanda")
+                demand.write_text(DEMAND)
                 argv = ["flow", "--branch", "chat/teste", "--title", "Teste",
-                        "--demand", str(demand), "--result", str(root / "result")]
+                        "--criteria-count", "2", "--demand", str(demand), "--result", str(root / "result")]
                 failure = flow.HostFailure(code, "Diagnóstico fixo.")
                 with contextlib.ExitStack() as stack:
                     stack.enter_context(patch("sys.argv", argv))
@@ -338,6 +340,7 @@ class InfrastructureTests(unittest.TestCase):
                     correct = stack.enter_context(patch.object(flow, "correct_until_ready"))
                     clone = stack.enter_context(patch.object(flow, "run"))
                     install = stack.enter_context(patch.object(flow, "install_base"))
+                    stack.enter_context(patch.object(flow, "plan_demand", return_value=PLAN))
                     events = stack.enter_context(patch.object(flow, "progress"))
                     if code == "INFRA_INSTALL_FAILED":
                         clone.side_effect = lambda *a, **k: (
@@ -367,25 +370,26 @@ class InfrastructureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             demand = root / "demand"
-            demand.write_text("demanda")
+            demand.write_text(DEMAND)
             order = []
 
             def clone(*args, **kwargs):
                 if args[:2] == ("git", "clone"):
                     Path(args[-1]).mkdir()
 
-            def developer(*args):
+            def developer(*args, **kwargs):
                 order.append("developer")
                 # Stop at the boundary: no actual provider, validation or publication.
                 raise flow.HostFailure("TEST_STOP", "Fim da observação.")
 
             with patch("sys.argv", ["flow", "--branch", "chat/teste", "--title", "Teste",
-                                   "--demand", str(demand), "--result", str(root / "result")]), \
+                                   "--criteria-count", "2", "--demand", str(demand), "--result", str(root / "result")]), \
                  patch.object(flow.Path, "home", return_value=root), \
                  patch.object(flow, "prepare_base", side_effect=lambda *a: order.append("base")), \
                  patch.object(flow, "check_infrastructure", side_effect=lambda: order.append("probe")), \
                  patch.object(flow, "run", side_effect=clone), \
                  patch.object(flow, "install_base", side_effect=lambda *a: order.append("install")), \
+                 patch.object(flow, "plan_demand", return_value=PLAN), \
                  patch.object(flow, "run_opencode", side_effect=developer) as agent:
                 with self.assertRaises(SystemExit):
                     flow.main()

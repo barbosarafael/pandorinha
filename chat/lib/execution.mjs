@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
-import { composeDemand } from "./demand.mjs";
+import { composeDemand, criteriaLines } from "./demand.mjs";
+import { validPlan, validReviewReason } from "./plan.mjs";
 import { DECISION, DECISION_REASON, DECISION_STAGES, sanitizeQuestion } from "./decision.mjs";
 import { createExecutionStore, validateCard } from "./execution-store.mjs";
 import { observation, ObservationDedup } from "./observation.mjs";
@@ -21,9 +22,10 @@ const failureMessages = new Map([
   ["CI_UNCONFIRMED", "O CI não foi confirmado: não foi possível consultar os checks."],
 ]);
 
-// Limite de segurança, não de qualidade: acima do pior caso interno (~281 min:
-// instalação 11 + 3 × (OpenCode 45 + validações 40) + CI 15). A folga antes do
-// SIGKILL supera a limpeza do Python (70 s).
+// Limite de segurança, não de qualidade: acima do pior caso interno (~286 min:
+// instalação 11 + PM 10 + revisão do plano 10 + 3 × (desenvolvedor 10 × até 4
+// tasks + validações 40) + CI 15; E2-T2). A folga antes do SIGKILL supera a
+// limpeza do Python (70 s por chamada do OpenCode).
 export const EXECUTION_LIMIT_MS = 5 * 60 * 60 * 1000;
 export const TERMINATION_GRACE_MS = 90 * 1000;
 
@@ -34,7 +36,7 @@ function safeResult(result) {
     return { status: DECISION, etapa: result.etapa, motivo: DECISION_REASON, pergunta, ...extras(result) };
   }
   if (!result || !["sucesso", "falha"].includes(result.status) ||
-      !["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
+      !["preparação", "planejamento", "execução", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
     throw new Error("Resultado inválido");
   return {
     status: result.status, etapa: result.etapa,
@@ -47,6 +49,8 @@ function extras(result) {
   return {
     ...(Number.isInteger(result.rodadas_correcao) && result.rodadas_correcao >= 0 && result.rodadas_correcao <= 2 ? { rodadas_correcao: result.rodadas_correcao } : {}),
     ...(typeof result.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr) ? { pr: result.pr } : {}),
+    ...(validPlan(result.plano) ? { plano: result.plano.map(({ id, titulo }) => ({ id, titulo })) } : {}),
+    ...(result.codigo === "PLAN_REJECTED" && validReviewReason(result.parecer_motivo) ? { parecer_motivo: result.parecer_motivo } : {}),
   };
 }
 
@@ -109,6 +113,7 @@ export function createExecution(options = {}) {
       if (!session || input?.approved !== true) throw new Error("É necessária a aprovação explícita.");
       if (input.demand !== undefined) throw new Error("Demanda incompleta: formato sem resultado, fora do escopo e critérios não é aceito.");
       const demand = composeDemand(input);
+      const criteriaCount = criteriaLines(input.criterios).length;
       if (input.kind !== "implementacao") throw new Error("Escolha implementação; validação operacional não é suportada por este fluxo.");
       if (!validTitle(input.title)) throw new Error("Título inválido: use até 80 caracteres em uma linha.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
@@ -121,7 +126,7 @@ export function createExecution(options = {}) {
         const branch = `chat/demanda-${job.id}`;
         const base = process.env.PANDORINHA_EXECUTION_BASE || "main";
         const child = spawn("python3", [path.join(root, "scripts/run_e08.py"), "--base", base, "--branch", branch,
-          `--title=${input.title}`, "--demand", files.demand, "--result", files.result],
+          `--title=${input.title}`, `--criteria-count=${criteriaCount}`, "--demand", files.demand, "--result", files.result],
         { cwd: root, shell: false, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONUNBUFFERED: "1", PANDORINHA_CHAT_EVENTS: "1" } });
         let buffer = "";
         let finished = false;

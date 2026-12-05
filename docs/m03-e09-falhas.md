@@ -19,6 +19,24 @@ rodada, com código em `chat/lib/infrastructure-messages.json`:
 
 O erro observado fica em `falhas`; o motivo final é a mensagem do código.
 
+**Planejamento (E2-T2):** antes do desenvolvedor, o host chama uma vez o
+`planner` (PM, 10 min) e o `code-reviewer` (revisão do plano, 10 min), cada um
+em sessão própria, com `/workspace` montado somente leitura e apenas
+`.pandorinha-saida/` gravável; a pasta é removida antes do desenvolvedor e
+nunca é publicada. Falhas na etapa `planejamento` encerram sem desenvolvedor,
+correção ou publicação:
+
+| Código | Situação |
+| --- | --- |
+| `PLAN_INVALID` | Plano ausente, malformado, com mais de 4 tasks, id duplicado, dependência que não aponta para task anterior (inexistente, autodependência ou ciclo) ou critério `C1..Cn` sem task |
+| `PLAN_REJECTED` | Revisão do plano diferente de APROVADO (inclusive APROVADO_COM_RESSALVAS); `parecer_motivo` exibido como texto puro |
+| `OPENCODE_REPORT_INVALID` | Parecer da revisão do plano ausente ou malformado |
+
+Timeout e erro do OpenCode no planejamento reutilizam os códigos existentes. O
+desenvolvedor recebe o plano no prompt como dado e tem 10 min por task, em cada
+chamada. O Chat numera os critérios (`C1..Cn`, até 20) e informa
+`--criteria-count`; o host recusa a demanda se a contagem divergir do texto.
+
 **Decisão necessária (E2-T1b):** quando surge informação essencial que altera o
 resultado, os limites ou os critérios aprovados, o OpenCode relata
 `status: "decisão necessária"` com uma `pergunta` (até 1000 caracteres, sem

@@ -260,6 +260,19 @@ em `chat/lib/execution.mjs`. Ordem: E2-T1a → E2-T1b, um PR cada.
   identificador duplicado, dependência inexistente e ciclo.
 - **Aceite:** PM é chamado em todos os cenários válidos; plano inválido não
   inicia desenvolvedor; plano válido prossegue sem aprovação técnica humana.
+- **Decisões humanas:** até 4 tasks; PM e revisão do plano com 10 min cada;
+  desenvolvedor com 10 min × número de tasks até o E3-T1; critérios `C1..Cn`
+  rastreados por task; revisão independente do plano em que só APROVADO
+  libera (exceção registrada no `AGENTS.md`); PM e revisor em workspace
+  somente leitura, comprovado na imagem (agentes `planner` e `code-reviewer`
+  respeitados com `--agent`; gravação fora de `.pandorinha-saida/` recusada).
+- **Implementação:** `plan_demand`, `validate_plan` e `validate_plan_review` em
+  `scripts/run_e08.py`; `chat/lib/plan.mjs` e numeração em `composeDemand`;
+  códigos em `docs/m03-e09-falhas.md`. Testes em
+  `tests/test_e2t2_planner.py` e `chat/test/plan.test.mjs`. Lacunas: os
+  testes provam contrato e fluxo, não a qualidade do plano; a revisão por
+  modelo reduz, mas não elimina erros; o PM usa o `--model` fixo do executor
+  (modelos por papel no E2-T3); 10 min por task pode gerar timeouts.
 
 ### E2-T3a…d — Claude Agent no contêiner (arquivada)
 

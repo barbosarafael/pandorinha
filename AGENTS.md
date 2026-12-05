@@ -52,6 +52,8 @@ APROVADO_COM_RESSALVAS identifica apenas questões não bloqueantes e não obrig
 correção de recomendação opcional. BLOQUEADO exige sanar violações obrigatórias
 ou de segurança; INCONCLUSIVO exige evidência suficiente antes de avançar.
 Não confunda aprovação antecipada do plano com aprovação final da implementação.
+Exceção no E08: na revisão independente do plano do PM, somente APROVADO libera
+o desenvolvedor; APROVADO_COM_RESSALVAS também bloqueia nessa revisão.
 
 Apresente o plano consolidado e peça uma única aprovação humana antes de
 implementar quando aprovação for necessária; uma aprovação já concedida para o

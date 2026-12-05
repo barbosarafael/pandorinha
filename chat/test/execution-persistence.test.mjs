@@ -78,7 +78,7 @@ test("recupera o último cartão de cada conversa após reinício, com a demanda
   assert.doesNotMatch(executionMarkdown(b), /tempo limite|Demanda privada/);
   assert.match(b.result.motivo, /tempo limite/);
   assert.notEqual(a.id, b.id);
-  const approved = "## Resultado esperado\nDemanda privada\n\n## Fora do escopo\nNada\n\n## Critérios de aceite\nOk";
+  const approved = "## Resultado esperado\nDemanda privada\n\n## Fora do escopo\nNada\n\n## Critérios de aceite\nC1. Ok";
   assert.equal(a.demand, approved);
   assert.equal(b.demand, approved);
   assert.doesNotMatch(executionMarkdown(a), /Demanda privada/);

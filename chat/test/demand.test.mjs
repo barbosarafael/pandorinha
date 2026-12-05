@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepareDemand, parsePreparation, composeDemand } from "../lib/demand.mjs";
+import { prepareDemand, parsePreparation, composeDemand, criteriaLines } from "../lib/demand.mjs";
 
 test("prepara contexto delimitado e solicita consolidação e esclarecimentos", () => {
   const prompt = prepareDemand([
@@ -89,7 +89,16 @@ test("rejeita tipos inválidos e campos acima do limite", () => {
 
 test("composeDemand compõe as seções na ordem e rejeita campo vazio", () => {
   assert.equal(composeDemand({ resultado: " R\n", fora_escopo: "F", criterios: "- a\n- b" }),
-    "## Resultado esperado\nR\n\n## Fora do escopo\nF\n\n## Critérios de aceite\n- a\n- b");
+    "## Resultado esperado\nR\n\n## Fora do escopo\nF\n\n## Critérios de aceite\nC1. - a\nC2. - b");
   assert.throws(() => composeDemand({ resultado: "R", fora_escopo: "  ", criterios: "C" }), /incompleta/i);
   assert.throws(() => composeDemand({ resultado: "R", criterios: "C" }), /incompleta/i);
+});
+
+test("E2-T2: critérios numerados um por linha não vazia, no máximo 20", () => {
+  assert.equal(composeDemand({ resultado: "R", fora_escopo: "F", criterios: "  a \n\n \t\nb\r\nC1. c" }),
+    "## Resultado esperado\nR\n\n## Fora do escopo\nF\n\n## Critérios de aceite\nC1. a\nC2. b\nC3. C1. c");
+  assert.deepEqual(criteriaLines("a\n \nb"), ["a", "b"]);
+  const twenty = Array.from({ length: 20 }, (_, i) => `c${i}`).join("\n");
+  assert.match(composeDemand({ resultado: "R", fora_escopo: "F", criterios: twenty }), /\nC20\. c19$/);
+  assert.throws(() => composeDemand({ resultado: "R", fora_escopo: "F", criterios: twenty + "\nmais" }), /20 critérios/);
 });
