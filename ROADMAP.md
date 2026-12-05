@@ -212,6 +212,30 @@ sem exigir aprovação humana da decomposição técnica.
 - **Aceite:** execução ligada à demanda aprovada; não há confirmação adicional
   para cada task nem autorização implícita para mudar o resultado.
 
+**Decisão:** dividir em duas subtarefas por riscos distintos (Chat/persistência
+versus classificação de desfechos no host). Já existem e serão reutilizados:
+preparação com perguntas em `chat/lib/demand.mjs` e aprovação explícita única
+em `chat/lib/execution.mjs`. Ordem: E2-T1a → E2-T1b, um PR cada.
+
+#### E2-T1a — Aprovar resultado estruturado e registrá-lo
+
+- **Escopo:** Chat. A preparação explicita resultado esperado, limites (fora
+  do escopo) e critérios de aceite; a demanda aprovada é persistida no cartão
+  da execução.
+- **Comportamento:** sem algum desses elementos, o Chat pergunta em vez de
+  habilitar a aprovação; a execução fica vinculada ao texto aprovado.
+- **Testes:** falta de aprovação, resultado ambíguo e aprovação válida.
+
+#### E2-T1b — Interromper quando surgir decisão que altere o resultado
+
+- **Escopo:** `scripts/run_e08.py`, prompt do contêiner e exibição no Chat.
+- **Comportamento:** desfecho próprio "decisão necessária", com a pergunta,
+  que não consome tentativa de correção nem é tratado como defeito; a
+  decomposição técnica continua sem novo aceite.
+- **Testes:** decisão necessária descoberta posteriormente; decisão técnica
+  que não altera o resultado segue sem consulta.
+- **Dependências:** E2-T1a.
+
 ### E2-T2 — Acionar PM e validar seu plano
 
 - **Objetivo:** envolver o PM em todas as demandas e produzir trabalho delimitado.
