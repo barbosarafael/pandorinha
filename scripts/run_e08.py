@@ -209,8 +209,10 @@ def validation_diagnostic(data):
     return " ".join(findings) or "Sem classificação segura; reproduza o comando registrado no ambiente de validação."
 
 
-def run_validations(workspace, archive, number, commands=VALIDATIONS):
-    """Executa o contrato do CI no Docker, sem montar dados do OpenCode."""
+def run_validations(workspace, archive, number, commands=VALIDATIONS, keep_node_modules=None):
+    """Executa o contrato do CI no Docker, sem montar dados do OpenCode.
+
+    keep_node_modules: destino para preservar chat/node_modules após sucesso."""
     with tempfile.TemporaryDirectory(prefix="pandorinha-artifacts-") as tmp:
         artifacts = Path(tmp)
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -243,7 +245,10 @@ def run_validations(workspace, archive, number, commands=VALIDATIONS):
                     raise ValueError("artefato não é arquivo regular")
                 with (artifacts / "next-env.d.ts").open("wb") as target:
                     shutil.copyfileobj(source, target)
-            return _run_validations(workspace, archive, number, artifacts, commands)
+            outcome = _run_validations(workspace, archive, number, artifacts, commands)
+            if keep_node_modules is not None and outcome["status"] == "sucesso":
+                shutil.copytree(artifacts / "node_modules", keep_node_modules, symlinks=True)
+            return outcome
 
 
 def remove_validation_container(name, record):
@@ -370,8 +375,14 @@ def install_base(workspace, archive):
         with tempfile.TemporaryDirectory(prefix="pandorinha-install-") as tmp:
             snapshot = Path(tmp) / "workspace"
             shutil.copytree(workspace, snapshot, symlinks=True)
+            # O desenvolvedor recebe as dependências prontas (gitignored, nunca publicadas):
+            # sem elas, npm test/build falham e ele relata impedimento de ambiente.
+            target = Path(workspace) / "chat" / "node_modules"
+            if target.is_symlink() or target.exists():
+                raise ValueError("chat/node_modules inesperado na base")
             outcome = run_validations(snapshot, archive, "instalacao",
-                                      commands=(("/workspace/chat", ("npm", "ci")),))
+                                      commands=(("/workspace/chat", ("npm", "ci")),),
+                                      keep_node_modules=target)
     except (OSError, ValueError):
         raise infrastructure_failure("INFRA_INSTALL_FAILED") from None
     if outcome["status"] != "sucesso":
