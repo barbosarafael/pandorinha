@@ -278,7 +278,8 @@ class InfrastructureTests(unittest.TestCase):
         self.assertNotIn(str(workspace) + ",", joined)
         self.assertNotIn("opencode-data", joined)
         self.assertNotIn("/data", joined)
-        self.assertEqual(sorted(p.name for p in (workspace / "chat").iterdir()), ["package.json"])
+        # E2-T2: só o node_modules instalado é entregue ao desenvolvedor.
+        self.assertEqual(sorted(p.name for p in (workspace / "chat").iterdir()), ["node_modules", "package.json"])
         records = json.loads((private / "validacoes-instalacao.json").read_text())
         self.assertEqual([r["comando"] for r in records], [["npm", "ci"]])
 
