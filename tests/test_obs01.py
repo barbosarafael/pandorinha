@@ -81,7 +81,7 @@ class ObservationTests(unittest.TestCase):
             self.assertEqual(flow.run_opencode("/workspace", "prompt", "ses_abc", run_id, 1,
                                                flow.ObservationContext()),
                              ("ses_abc", 0))
-        verify.assert_called_once_with("/workspace", "ses_abc")
+        verify.assert_called_once_with("/workspace", "ses_abc", run_id, 1)
         first, second = (json.loads(emitter.events.get_nowait().decode().split(" ", 1)[1])
                          for _ in range(2))
         self.assertEqual((first["execucao_id"], first["rodada"], first["recebido_em"]),

@@ -547,9 +547,45 @@ def run(*args, cwd=None):
                    stderr=subprocess.DEVNULL if quiet else None)
 
 
-def docker_opencode(workspace):
+# Uma execução do OpenCode: limite finito para não esperar indefinidamente.
+OPENCODE_TIMEOUT_SECONDS = 45 * 60
+VERIFY_SESSION_TIMEOUT_SECONDS = 60
+# Limpeza: docker rm (30 s) + espera do cliente (30 s) + confirmação (10 s) = 70 s,
+# abaixo da folga de 90 s do Chat antes do SIGKILL.
+CONTAINER_REMOVE_TIMEOUT_SECONDS = 30
+CLIENT_WAIT_TIMEOUT_SECONDS = 30
+CONTAINER_CHECK_TIMEOUT_SECONDS = 10
+
+
+def opencode_container_name(run_id, round_number, purpose):
+    return f"pandorinha-e08-{run_id or uuid.uuid4()}-{round_number or 0}-{purpose}"
+
+
+def stop_opencode_container(name):
+    """Remove the named container and independently confirm its absence."""
+    try:
+        subprocess.run(["docker", "rm", "-f", name], check=False,
+                       timeout=CONTAINER_REMOVE_TIMEOUT_SECONDS,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        remaining = subprocess.run(
+            ["docker", "ps", "-a", "--filter", f"name=^/{name}$", "--format", "{{.Names}}"],
+            check=False, timeout=CONTAINER_CHECK_TIMEOUT_SECONDS, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return remaining.returncode == 0 and not remaining.stdout.strip()
+
+
+def opencode_stop_failure(name, timed_out):
+    confirmed = stop_opencode_container(name)
+    if timed_out and confirmed:
+        return infrastructure_failure("OPENCODE_TIMEOUT")
+    return None if confirmed else infrastructure_failure("OPENCODE_STOP_UNCONFIRMED")
+
+
+def docker_opencode(workspace, name=None):
     return [
-        "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+        "docker", "run", "--rm", *(["--name", name] if name else []), "--user", f"{os.getuid()}:{os.getgid()}",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--pids-limit", "256", "--memory", "2g", "--read-only",
         "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
@@ -671,8 +707,8 @@ def check_infrastructure():
         cleanup_infrastructure_probe(name, owner)
 
 
-def opencode_command(workspace, prompt, session):
-    command = docker_opencode(workspace) + [
+def opencode_command(workspace, prompt, session, name=None):
+    command = docker_opencode(workspace, name) + [
         "run", "--standalone", "--model", "openai/gpt-6.1-terra", "--format", "json"
     ]
     if session:
@@ -735,14 +771,19 @@ def session_id_from_events(stream, observer=None, timestamped_observer=None, exp
     return session
 
 
-def verify_session(workspace, session):
+def verify_session(workspace, session, run_id=None, round_number=None):
     # A CLI pode criar uma sessão inexistente com --session. Confirme antes.
     if not re.fullmatch(r"ses_[A-Za-z0-9]+", session):
         raise ValueError("Sessão OpenCode inválida")
-    command = docker_opencode(workspace) + [
+    name = opencode_container_name(run_id, round_number, "verify")
+    command = docker_opencode(workspace, name) + [
         "api", "--standalone", "get", f"/api/session/{session}"
     ]
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+    try:
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                check=False, timeout=VERIFY_SESSION_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise opencode_stop_failure(name, True) from None
     try:
         data = json.loads(result.stdout)["data"]
         if result.returncode or data["id"] != session or data["location"]["directory"] != "/workspace":
@@ -751,22 +792,58 @@ def verify_session(workspace, session):
         raise ValueError("Sessão OpenCode indisponível") from None
 
 
-def run_opencode(workspace, prompt, session, run_id=None, round_number=None, observation_context=None):
+def run_opencode(workspace, prompt, session, run_id=None, round_number=None, observation_context=None,
+                 timeout=OPENCODE_TIMEOUT_SECONDS):
     if session:
-        verify_session(workspace, session)
-    process = subprocess.Popen(opencode_command(workspace, prompt, session),
+        verify_session(workspace, session, run_id, round_number)
+    name = opencode_container_name(run_id, round_number, "run")
+    process = subprocess.Popen(opencode_command(workspace, prompt, session, name),
                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + timeout
+    expired = threading.Event()
+
+    def expire():
+        # Matar o cliente fecha o stdout e libera a leitura bloqueada.
+        expired.set()
+        process.kill()
+
+    timer = threading.Timer(timeout, expire)
+    timer.daemon = True
+    timer.start()
     error = None
+    code = None
+    completed = False
+    read_done = False
     try:
         emitter = observation_emitter()
         observer = (lambda event, timestamp: emitter(event, run_id, round_number, timestamp, observation_context)) if emitter else None
         found = session_id_from_events(process.stdout, timestamped_observer=observer,
                                        expected_session=session)
+        read_done = True
     except ValueError as exc:
         error = exc
+        read_done = True
     finally:
+        timer.cancel()
         process.stdout.close()
-        code = process.wait()
+        try:
+            # Exceção inesperada na leitura: encerrar já, sem esperar o prazo.
+            if read_done and not expired.is_set():
+                code = process.wait(timeout=max(0.0, deadline - time.monotonic()))
+            completed = read_done and not expired.is_set()
+        except subprocess.TimeoutExpired:
+            expired.set()
+        finally:
+            # Timeout ou qualquer exceção com o cliente vivo: remover e confirmar.
+            if not completed:
+                process.kill()
+                try:
+                    process.wait(timeout=CLIENT_WAIT_TIMEOUT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    pass
+                failure = opencode_stop_failure(name, expired.is_set())
+                if failure is not None:
+                    raise failure from None
     if error:
         if isinstance(error, SessionMismatch):
             raise error

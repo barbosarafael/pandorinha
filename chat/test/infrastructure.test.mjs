@@ -21,6 +21,8 @@ const cases = [
   ["INFRA_TIMEOUT", "A verificação de infraestrutura excedeu o tempo limite."],
   ["INFRA_CLEANUP_UNCONFIRMED", "Não foi possível confirmar a remoção do contêiner de verificação; é necessária inspeção do host."],
   ["INFRA_INSTALL_FAILED", "Não foi possível instalar as dependências da base antes do desenvolvedor."],
+  ["OPENCODE_TIMEOUT", "A execução do OpenCode excedeu o tempo limite e foi encerrada."],
+  ["OPENCODE_STOP_UNCONFIRMED", "Não foi possível confirmar o encerramento do contêiner do OpenCode; é necessária inspeção do host."],
   ["UNKNOWN_SECRET", "A etapa não foi concluída."],
 ];
 
