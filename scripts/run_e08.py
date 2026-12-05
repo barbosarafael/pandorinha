@@ -988,6 +988,31 @@ def wait_checks(branch, attempts=60):
     raise CITimeout("CI não confirmado: checks pendentes ou ausentes após cinco minutos")
 
 
+DECISION = "decisão necessária"
+QUESTION_LIMIT = 1000
+# Controles C0/C1 (exceto \n), bidi e invisíveis que alteram a leitura do texto.
+_UNSAFE_QUESTION_CHARS = re.compile(
+    "[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]")
+
+
+class DecisionRequired(Exception):
+    """Decisão humana que altera o resultado aprovado: não é falha nem defeito."""
+
+    def __init__(self, etapa, pergunta):
+        super().__init__(pergunta)
+        self.etapa = etapa
+        self.pergunta = pergunta
+
+
+def sanitize_question(value):
+    if not isinstance(value, str):
+        raise ValueError("pergunta ausente")
+    question = _UNSAFE_QUESTION_CHARS.sub("", value).strip()
+    if not question or len(question) > QUESTION_LIMIT:
+        raise ValueError("pergunta vazia ou acima do limite")
+    return question
+
+
 def correct_until_ready(execute, initial=None, rounds=0):
     """Uma execução inicial e no máximo duas correções para toda a demanda."""
     result = initial if initial is not None else execute(None)
@@ -1038,7 +1063,13 @@ def container_prompt(demand, previous=None):
         "de ambiente, provedor ou ferramenta, nunca para defeito de código; essa falha "
         "encerra a demanda sem correção. Só declare sucesso após implementação, "
         "revisão e testes locais concluídos; informe falhas com motivo. "
-        "Não execute rodadas adicionais de correção: o host controla o limite.\n\n"
+        "Não execute rodadas adicionais de correção: o host controla o limite. "
+        "Se surgir informação essencial que altere o resultado, os limites ou os critérios de "
+        "aceite aprovados, pare sem prosseguir e escreva no mesmo arquivo status "
+        '"decisão necessária", etapa "implementação", "revisão" ou "testes" e pergunta: '
+        f"uma pergunta objetiva de até {QUESTION_LIMIT} caracteres. Decisões técnicas "
+        "(decomposição, nomes, estrutura, uso de bibliotecas já presentes) não exigem "
+        "consulta: decida e prossiga.\n\n"
         + demand
     )
     if previous:
@@ -1056,6 +1087,11 @@ def container_prompt(demand, previous=None):
 
 
 def validate_container_report(data):
+    if isinstance(data, dict) and data.get("status") == DECISION:
+        if data.get("etapa") not in ("implementação", "revisão", "testes"):
+            raise ValueError("relatório local inválido ou etapa reservada ao host")
+        return {"status": DECISION, "etapa": data["etapa"],
+                "pergunta": sanitize_question(data.get("pergunta"))}
     if (not isinstance(data, dict) or data.get("status") not in ("sucesso", "falha")
             or data.get("etapa") not in ("implementação", "revisão", "testes", "execução")
             or not isinstance(data.get("motivo"), str) or not data["motivo"].strip()):
@@ -1187,6 +1223,10 @@ def main():
                         shutil.rmtree(report)
                     else:
                         report.unlink(missing_ok=True)
+            if outcome["status"] == DECISION:
+                # Interrompe antes das validações do host: não é defeito nem gasta correção.
+                finish("concluída")
+                raise DecisionRequired(outcome["etapa"], outcome["pergunta"])
             outcome = apply_validations(outcome, workspace, archive, correction_round, repo)
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
@@ -1246,6 +1286,14 @@ def main():
                 run_staging_git("push", "origin", f"HEAD:refs/heads/{args.branch}", cwd=repo)
                 finish("concluída")
                 result["etapa"] = "CI"
+    except DecisionRequired as exc:
+        finish("concluída")
+        for key in ("motivo", "codigo"):
+            result.pop(key, None)
+        # Atualização única; branch, falhas e PR já existente são preservados.
+        result.update(status=DECISION, etapa=exc.etapa, pergunta=exc.pergunta,
+                      rodadas_correcao=correction_round)
+        raise SystemExit(f"Fluxo interrompido: {DECISION}") from exc
     except (Exception, KeyboardInterrupt) as exc:
         finish("falhou")
         result["status"] = "falha"

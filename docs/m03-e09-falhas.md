@@ -18,6 +18,15 @@ rodada, com código em `chat/lib/infrastructure-messages.json`:
 | `VALIDATION_INSTALL_FAILED` | `npm ci` falhou sem alteração de `chat/package.json` ou `chat/package-lock.json` em relação ao último estado validado; com alteração, é corrigível |
 
 O erro observado fica em `falhas`; o motivo final é a mensagem do código.
+
+**Decisão necessária (E2-T1b):** quando surge informação essencial que altera o
+resultado, os limites ou os critérios aprovados, o OpenCode relata
+`status: "decisão necessária"` com uma `pergunta` (até 1000 caracteres, sem
+controles nem bidi). O host encerra sem validações, correção, commit ou push;
+não é falha nem defeito. O resultado traz a pergunta e preserva branch, falhas
+anteriores e PR já existente (que permanece sem a correção). Não há retomada:
+a pessoa responde em nova demanda. OpenCode com exit code diferente de zero
+continua `OPENCODE_RUN_FAILED`. O Chat exibe a pergunta só como texto puro.
 Riscos aceitos: código de saída diferente de zero com relatório válido e
 timeout causado por laço infinito são tratados como operacionais.
 

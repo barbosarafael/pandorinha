@@ -2,7 +2,7 @@ const stages = ["preparação", "execução", "correção", "publicação", "CI"
 const states = ["iniciada", "concluída", "falhou"];
 
 export function canExportExecution(execution) {
-  return execution?.running === false && (execution.unconfirmed === true || ["sucesso", "falha"].includes(execution.result?.status));
+  return execution?.running === false && (execution.unconfirmed === true || ["sucesso", "falha", DECISION].includes(execution.result?.status));
 }
 
 export function executionMarkdown(execution) {
@@ -32,8 +32,11 @@ export function executionMarkdown(execution) {
         lines.push(`Falha registrada: ${event.etapa}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}: falhou`);
     }
   }
+  const question = result?.status === DECISION ? sanitizeQuestion(result.pergunta) : null;
+  if (question) lines.push("", `Pergunta: ${question.replace(/\n/g, "\n  ")}`);
   if (typeof result?.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr))
     lines.push("", `PR: ${result.pr}`);
   return `${lines.join("\n")}\n`;
 }
 import { observation } from "../lib/observation.mjs";
+import { DECISION, sanitizeQuestion } from "../lib/decision.mjs";

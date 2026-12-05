@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
 import { composeDemand } from "./demand.mjs";
+import { DECISION, DECISION_REASON, DECISION_STAGES, sanitizeQuestion } from "./decision.mjs";
 import { createExecutionStore, validateCard } from "./execution-store.mjs";
 import { observation, ObservationDedup } from "./observation.mjs";
 import { emptySummary, progress, recordProgress } from "./execution-summary.mjs";
@@ -27,12 +28,23 @@ export const EXECUTION_LIMIT_MS = 5 * 60 * 60 * 1000;
 export const TERMINATION_GRACE_MS = 90 * 1000;
 
 function safeResult(result) {
+  if (result?.status === DECISION) {
+    const pergunta = sanitizeQuestion(result.pergunta);
+    if (!DECISION_STAGES.includes(result.etapa) || !pergunta) throw new Error("Resultado inválido");
+    return { status: DECISION, etapa: result.etapa, motivo: DECISION_REASON, pergunta, ...extras(result) };
+  }
   if (!result || !["sucesso", "falha"].includes(result.status) ||
       !["preparação", "execução", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
     throw new Error("Resultado inválido");
   return {
     status: result.status, etapa: result.etapa,
     motivo: result.status === "sucesso" ? "Processo concluído." : failureMessages.get(result.codigo) ?? "A etapa não foi concluída.",
+    ...extras(result),
+  };
+}
+
+function extras(result) {
+  return {
     ...(Number.isInteger(result.rodadas_correcao) && result.rodadas_correcao >= 0 && result.rodadas_correcao <= 2 ? { rodadas_correcao: result.rodadas_correcao } : {}),
     ...(typeof result.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr) ? { pr: result.pr } : {}),
   };
@@ -177,7 +189,8 @@ export function createExecution(options = {}) {
           if (expired) {
             // Encerramento só é confirmado quando o próprio processo registrou a interrupção.
             const confirmed = !killed && terminated;
-            job.result = { ...job.result, status: "falha", motivo: infrastructureMessages[confirmed ? "SAFETY_LIMIT_EXCEEDED" : "SAFETY_LIMIT_UNCONFIRMED"] };
+            const { pergunta, ...rest } = job.result;
+            job.result = { ...rest, status: "falha", motivo: infrastructureMessages[confirmed ? "SAFETY_LIMIT_EXCEEDED" : "SAFETY_LIMIT_UNCONFIRMED"] };
           }
           job.running = false;
           job.unconfirmed = false;

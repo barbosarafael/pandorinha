@@ -239,6 +239,10 @@ em `chat/lib/execution.mjs`. Ordem: E2-T1a → E2-T1b, um PR cada.
 - **Testes:** decisão necessária descoberta posteriormente; decisão técnica
   que não altera o resultado segue sem consulta.
 - **Dependências:** E2-T1a.
+- **Implementação:** `DecisionRequired` em `scripts/run_e08.py` e
+  `chat/lib/decision.mjs`; regras em `docs/m03-e09-falhas.md`. Testes em
+  `tests/test_e2t1b_decision_required.py` e `chat/test/decision.test.mjs`.
+  Lacuna: os testes provam prompt e fluxo, não o julgamento do modelo.
 
 ### E2-T2 — Acionar PM e validar seu plano
 
