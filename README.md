@@ -44,6 +44,11 @@ A origem, as adaptações e os hashes do subconjunto ECC estão em
 [licença](.opencode/ECC-LICENSE). A referência é ECC `2.2.3`, commit
 `4adeee6732a12d1540f49a4d50a38ce8c97f9a53`.
 
+## Modelos por papel
+
+Os modelos de cada papel do fluxo ficam em `config/modelos.json`, com os
+níveis `baixa`, `media` e `alta` para os papéis que variam por nível.
+
 ## Uso e manutenção
 
 ### Assistente pessoal local
