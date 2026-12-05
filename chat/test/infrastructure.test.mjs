@@ -20,6 +20,7 @@ const cases = [
   ["INFRA_PROBE_FAILED", "Não foi possível executar a verificação de infraestrutura no contêiner."],
   ["INFRA_TIMEOUT", "A verificação de infraestrutura excedeu o tempo limite."],
   ["INFRA_CLEANUP_UNCONFIRMED", "Não foi possível confirmar a remoção do contêiner de verificação; é necessária inspeção do host."],
+  ["INFRA_INSTALL_FAILED", "Não foi possível instalar as dependências da base antes do desenvolvedor."],
   ["UNKNOWN_SECRET", "A etapa não foi concluída."],
 ];
 

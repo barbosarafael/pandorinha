@@ -220,13 +220,108 @@ class InfrastructureTests(unittest.TestCase):
                     flow.check_infrastructure()
                 self.assertEqual(raised.exception.codigo, code)
 
+    def run_install(self, results):
+        """Executa install_base com Docker simulado; results define cada docker run."""
+        calls = []
+        outcomes = iter(results)
+
+        def fake_bounded(args):
+            calls.append(args)
+            value = next(outcomes)
+            if isinstance(value, BaseException):
+                raise value
+            return subprocess.CompletedProcess(args, value), b"SECRET npm output", None
+
+        tmp = Path(tempfile.mkdtemp(prefix="pandorinha-install-test-"))
+        self.addCleanup(__import__("shutil").rmtree, tmp, True)
+        workspace = tmp / "workspace"
+        (workspace / "chat").mkdir(parents=True)
+        (workspace / "chat/package.json").write_text("{}")
+        reports = tmp / "reports"
+        reports.mkdir(mode=0o700)
+        run_id = "00000000-0000-4000-8000-000000000000"
+        archive = flow.ReportArchive(reports, run_id)
+        error = None
+        with patch.object(flow, "run_with_bounded_output", side_effect=fake_bounded):
+            try:
+                flow.install_base(workspace, archive)
+            except BaseException as exc:
+                error = exc
+        return error, calls, workspace, reports / run_id
+
+    def test_install_failure_is_fixed_infrastructure_failure_with_private_log(self):
+        error, calls, workspace, private = self.run_install([1])
+        self.assertIsInstance(error, flow.HostFailure)
+        self.assertEqual(error.codigo, "INFRA_INSTALL_FAILED")
+        self.assertEqual(str(error), flow.INFRASTRUCTURE_MESSAGES["INFRA_INSTALL_FAILED"])
+        self.assertNotIn("SECRET", str(error))
+        self.assertIsNone(error.__cause__)
+        log = private / "validacao-instalacao.log"
+        self.assertEqual(log.read_bytes(), b"SECRET npm output")
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        self.assertTrue((private / "validacoes-instalacao.json").exists())
+        self.assertFalse((private / "validacoes-0.json").exists())
+
+    def test_install_runs_only_npm_ci_isolated_on_a_discarded_snapshot(self):
+        error, calls, workspace, private = self.run_install([0])
+        self.assertIsNone(error)
+        self.assertEqual(len(calls), 1)
+        args = calls[0]
+        self.assertEqual(args[args.index("--entrypoint") + 1], "npm")
+        self.assertEqual(args[-1], "ci")
+        self.assertNotIn("--network", args)
+        self.assertIn("--read-only", args)
+        joined = " ".join(args)
+        self.assertIn("dst=/workspace,readonly", joined)
+        self.assertNotIn(str(workspace) + ",", joined)
+        self.assertNotIn("opencode-data", joined)
+        self.assertNotIn("/data", joined)
+        self.assertEqual(sorted(p.name for p in (workspace / "chat").iterdir()), ["package.json"])
+        records = json.loads((private / "validacoes-instalacao.json").read_text())
+        self.assertEqual([r["comando"] for r in records], [["npm", "ci"]])
+
+    def test_install_timeout_blocks_and_cleanup_failure_propagates(self):
+        with patch.object(flow.subprocess, "run",
+                          return_value=subprocess.CompletedProcess([], 0)):
+            error, _, _, _ = self.run_install([subprocess.TimeoutExpired("npm", 600)])
+        self.assertEqual(error.codigo, "INFRA_INSTALL_FAILED")
+        with patch.object(flow.subprocess, "run",
+                          return_value=subprocess.CompletedProcess([], 1)):
+            error, _, _, _ = self.run_install([subprocess.TimeoutExpired("npm", 600)])
+        self.assertEqual(error.codigo, "VALIDATION_CLEANUP_FAILED")
+
+    def test_install_capture_error_is_fixed_failure(self):
+        error, _, _, _ = self.run_install([OSError("SECRET")])
+        self.assertEqual(error.codigo, "INFRA_INSTALL_FAILED")
+        self.assertNotIn("SECRET", str(error))
+
+    def test_default_validations_still_run_all_commands(self):
+        calls = []
+
+        def fake_bounded(args):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0), b"", None
+
+        tmp = Path(tempfile.mkdtemp(prefix="pandorinha-install-test-"))
+        self.addCleanup(__import__("shutil").rmtree, tmp, True)
+        (tmp / "workspace/chat").mkdir(parents=True)
+        reports = tmp / "reports"
+        reports.mkdir(mode=0o700)
+        archive = flow.ReportArchive(reports, "00000000-0000-4000-8000-000000000001")
+        with patch.object(flow, "run_with_bounded_output", side_effect=fake_bounded):
+            outcome = flow.run_validations(tmp / "workspace", archive, 0)
+        self.assertEqual(outcome["status"], "sucesso")
+        self.assertEqual(
+            [(a[a.index("--entrypoint") + 1], a[a.index("pandorinha-e05:local") + 1:]) for a in calls],
+            [(c[0], list(c[1:])) for _, c in flow.VALIDATIONS])
+
     def test_main_gate_blocks_every_failure_before_developer_or_corrections(self):
         for code in ("INFRA_DOCKER_MISSING", "INFRA_DOCKER_UNAVAILABLE",
                      "INFRA_IMAGE_UNAVAILABLE", "INFRA_VOLUME_UNAVAILABLE",
                      "INFRA_VOLUME_UNVERIFIED", "INFRA_CLI_MISSING",
                      "INFRA_CONFIG_UNAVAILABLE", "INFRA_DATA_UNAVAILABLE",
                      "INFRA_PROBE_FAILED", "INFRA_TIMEOUT", "INFRA_CLEANUP_UNCONFIRMED",
-                     "LOCAL_CHANGES"):
+                     "LOCAL_CHANGES", "INFRA_INSTALL_FAILED"):
             with self.subTest(code=code), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 demand = root / "demand"
@@ -242,14 +337,26 @@ class InfrastructureTests(unittest.TestCase):
                     developer = stack.enter_context(patch.object(flow, "run_opencode"))
                     correct = stack.enter_context(patch.object(flow, "correct_until_ready"))
                     clone = stack.enter_context(patch.object(flow, "run"))
-                    (base if code == "LOCAL_CHANGES" else probe).side_effect = failure
+                    install = stack.enter_context(patch.object(flow, "install_base"))
+                    events = stack.enter_context(patch.object(flow, "progress"))
+                    if code == "INFRA_INSTALL_FAILED":
+                        clone.side_effect = lambda *a, **k: (
+                            Path(a[-1]).mkdir() if a[:2] == ("git", "clone") else None)
+                        install.side_effect = failure
+                    else:
+                        (base if code == "LOCAL_CHANGES" else probe).side_effect = failure
                     with self.assertRaises(SystemExit):
                         flow.main()
                     developer.assert_not_called()
                     correct.assert_not_called()
-                    clone.assert_not_called()
+                    if code == "INFRA_INSTALL_FAILED":
+                        install.assert_called_once()
+                    else:
+                        clone.assert_not_called()
+                        install.assert_not_called()
                     if code == "LOCAL_CHANGES":
                         probe.assert_not_called()
+                    self.assertEqual(events.call_args_list[-1].args[:2], ("preparação", "falhou"))
                 result = json.loads((root / "result").read_text())
                 self.assertEqual(result["codigo"], code)
                 self.assertEqual(result["etapa"], "preparação")
@@ -278,8 +385,9 @@ class InfrastructureTests(unittest.TestCase):
                  patch.object(flow, "prepare_base", side_effect=lambda *a: order.append("base")), \
                  patch.object(flow, "check_infrastructure", side_effect=lambda: order.append("probe")), \
                  patch.object(flow, "run", side_effect=clone), \
+                 patch.object(flow, "install_base", side_effect=lambda *a: order.append("install")), \
                  patch.object(flow, "run_opencode", side_effect=developer) as agent:
                 with self.assertRaises(SystemExit):
                     flow.main()
-            self.assertEqual(order, ["base", "probe", "developer"])
+            self.assertEqual(order, ["base", "probe", "install", "developer"])
             agent.assert_called_once()
