@@ -14,7 +14,7 @@ Ambiente: Python 3.10.12, Node v22.23.3, npm 10.9.9.
 
 | Comando | Resultado observado |
 | --- | --- |
-| `python3 -m unittest discover -s tests` | exit 0; 116 testes aprovados |
+| `python3 -m unittest discover -s tests` | exit 0; 116 testes aprovados (121 após o gate de instalação, em 05/12/2026) |
 | `npm ci --cache /tmp/opencode/pandorinha-e1-t1-npm-cache-20261204` em `chat` | exit 0; 167 pacotes instalados; 0 vulnerabilidades reportadas |
 | `npm test` em `chat` | exit 0; 101 testes aprovados |
 | `npm run build` em `chat` | exit 1; `NODE_ENV=development` herdado do ambiente; falha ao gerar `/_global-error` |
@@ -46,3 +46,45 @@ a limpeza do contêiner temporário. Nenhuma saída bruta, credencial ou dado
 operacional foi registrado. Isso comprova o preflight neste ambiente
 observado, não garante disponibilidade futura: indisponibilidade é bloqueio,
 não teste aprovado. Não se atribui aqui aceite funcional, CI remoto ou merge.
+
+## Instalação antes do desenvolvedor
+
+O roadmap exige que instalação ou preflight reprovados impeçam o desenvolvedor.
+Antes desta alteração, o `npm ci` só rodava como validação após o desenvolvedor.
+Agora `main()` executa, após `check_infrastructure()` e o clone da base,
+`install_base()`: `npm ci` em `chat/` sobre uma cópia descartável da base, no
+mesmo contêiner restrito das validações (rede apenas para `npm ci`, workspace
+somente leitura, sem dados do OpenCode, limite de 600 s). Falha, timeout ou erro
+de captura encerra a preparação com `INFRA_INSTALL_FAILED` e mensagem fixa, sem
+desenvolvedor, correção ou PR. A saída fica somente em
+`validacao-instalacao.log` no diretório privado (0600); os registros em
+`validacoes-instalacao.json`. Falha de limpeza do contêiner mantém
+`VALIDATION_CLEANUP_FAILED`.
+
+## Dependências verificadas e não verificadas
+
+| Verificado antes do desenvolvedor | Não verificado |
+| --- | --- |
+| Docker disponível; imagem e volume locais | Validade das credenciais do provedor |
+| CLI, configuração e dados do OpenCode (presença/leitura) | Acesso ao modelo |
+| `npm ci` de `chat/` a partir do lockfile da base, com rede | Autenticação do `gh` e publicação |
+| Árvore local limpa e base sincronizada com a remota | `npm ci` após alterações do desenvolvedor; dependências Python (não há instalação) |
+
+## Limitações
+
+- A preparação passa a incluir um download completo das dependências (até
+  600 s), repetido nas validações posteriores; não há cache compartilhado.
+- Se gravar o registro privado falhar durante outra falha, esse `OSError` pode
+  substituí-la e resultar em `INFRA_INSTALL_FAILED` (comportamento preexistente).
+- `VALIDATION_CLEANUP_FAILED` aparece no Chat com a mensagem genérica.
+- A falha de `npm ci` após o desenvolvedor não foi alterada por esta task.
+
+## Execução real no host (05/12/2026)
+
+Com confirmação humana, `check_infrastructure()` e `install_base()` foram
+executados diretamente no host sobre `git archive` de `HEAD`, sem `main()`,
+desenvolvedor, corretor ou provedor: `preflight=PASS code=OK` (0,2 s) e
+`install=PASS code=OK` (18,0 s). O registro privado gerado foi apenas
+`validacoes-instalacao.json` (0600); a cópia da base não recebeu
+`node_modules` nem `.next` e nenhum contêiner `pandorinha-*` permaneceu.
+Isso comprova o ambiente observado, não disponibilidade futura.

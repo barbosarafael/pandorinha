@@ -208,7 +208,7 @@ def validation_diagnostic(data):
     return " ".join(findings) or "Sem classificação segura; reproduza o comando registrado no ambiente de validação."
 
 
-def run_validations(workspace, archive, number):
+def run_validations(workspace, archive, number, commands=VALIDATIONS):
     """Executa o contrato do CI no Docker, sem montar dados do OpenCode."""
     with tempfile.TemporaryDirectory(prefix="pandorinha-artifacts-") as tmp:
         artifacts = Path(tmp)
@@ -242,13 +242,13 @@ def run_validations(workspace, archive, number):
                     raise ValueError("artefato não é arquivo regular")
                 with (artifacts / "next-env.d.ts").open("wb") as target:
                     shutil.copyfileobj(source, target)
-            return _run_validations(workspace, archive, number, artifacts)
+            return _run_validations(workspace, archive, number, artifacts, commands)
 
 
-def _run_validations(workspace, archive, number, artifacts):
+def _run_validations(workspace, archive, number, artifacts, commands=VALIDATIONS):
     records = []
     try:
-        for directory, command in VALIDATIONS:
+        for directory, command in commands:
             name = "pandorinha-validation-" + uuid.uuid4().hex
             args = [
                 "docker", "run", "--rm", "--name", name, "--user", f"{os.getuid()}:{os.getgid()}",
@@ -324,6 +324,20 @@ def apply_validations(outcome, workspace, archive, number, repo=None):
             return {"status": "falha", "etapa": "testes",
                     "motivo": "Validação alterou arquivos publicáveis"}
         return outcome
+
+
+def install_base(workspace, archive):
+    """Instala as dependências da base antes do desenvolvedor, em snapshot descartável."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="pandorinha-install-") as tmp:
+            snapshot = Path(tmp) / "workspace"
+            shutil.copytree(workspace, snapshot, symlinks=True)
+            outcome = run_validations(snapshot, archive, "instalacao",
+                                      commands=(("/workspace/chat", ("npm", "ci")),))
+    except (OSError, ValueError):
+        raise infrastructure_failure("INFRA_INSTALL_FAILED") from None
+    if outcome["status"] != "sucesso":
+        raise infrastructure_failure("INFRA_INSTALL_FAILED") from None
 
 
 def progress(stage, state="iniciada", round_number=None):
@@ -997,6 +1011,7 @@ def main():
         run("git", "switch", "-c", args.branch, cwd=repo)
         shutil.copytree(repo, workspace, ignore=shutil.ignore_patterns(".git"))
         report = workspace / ".pandorinha-resultado.json"
+        install_base(workspace, archive)
         finish("concluída")
 
         session_id = None

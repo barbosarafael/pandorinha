@@ -56,7 +56,7 @@ class CIObservationTests(unittest.TestCase):
                 return "ses_test", 0
 
             with patch.object(flow.Path, "home", return_value=root), \
-                 patch.object(flow, "prepare_base"), patch.object(flow, "check_infrastructure"), \
+                 patch.object(flow, "prepare_base"), patch.object(flow, "check_infrastructure"), patch.object(flow, "install_base"), \
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), \
                  patch.object(flow, "run_staging_git") as staging, \

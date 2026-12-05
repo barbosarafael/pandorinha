@@ -95,7 +95,9 @@ O host registra o resultado e os motivos em `--result`, fora do repositório.
 O host também preserva os relatórios de cada tentativa existentes em
 `~/.local/state/pandorinha/e08/<uuid>/tentativa-0.json` (inicial),
 `tentativa-1.json` e `tentativa-2.json`, os resultados objetivos em
-`validacoes-<número>.json` para cada tentativa que chegou à validação, e o resultado do host em
+`validacoes-<número>.json` para cada tentativa que chegou à validação, a
+instalação da base anterior ao desenvolvedor em `validacoes-instalacao.json`
+(e `validacao-instalacao.log` se falhar), e o resultado do host em
 `resultado.json`. No chat o UUID é o sufixo da branch `chat/demanda-<uuid>`;
 no uso direto é gerado pelo host. Para consultar localmente, liste os diretórios
 por data com `ls -lt ~/.local/state/pandorinha/e08/` e leia os arquivos da

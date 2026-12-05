@@ -167,7 +167,7 @@ class ValidationTests(unittest.TestCase):
             (chat / "next-env.d.ts").write_text("conteúdo existente")
             archive = flow.ReportArchive(root / "archive", str(uuid.uuid4()))
 
-            def inspect(workspace, archive, number, artifacts):
+            def inspect(workspace, archive, number, artifacts, commands):
                 self.assertEqual((artifacts / "next-env.d.ts").read_text(), "conteúdo existente")
                 (artifacts / "next-env.d.ts").write_text("gerado")
                 return {"status": "sucesso"}
@@ -303,7 +303,7 @@ class ValidationTests(unittest.TestCase):
                 return "ses_test", 0
 
             with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
-                 patch.object(flow, "check_infrastructure"), \
+                 patch.object(flow, "check_infrastructure"), patch.object(flow, "install_base"), \
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), \
                  patch.object(flow, "run_validations", return_value=failed) as validations, \
