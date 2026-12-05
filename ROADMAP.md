@@ -270,8 +270,12 @@ tem esse provedor e o E08 falhou com o code-reviewer indisponível.
 **Decisão humana:** usar Claude Agent (assinatura, Claude Code no contêiner),
 não API key. **Pendente:** conta dedicada ou pessoal; recomenda-se dedicada,
 pois o agente tem shell e consegue ler a credencial no volume.
-**Antes das subtarefas:** PR revertendo `fce0b55` para `openai/...`, para
-destravar o E08. Ordem: E2-T3a → E2-T3b → E2-T3c → E2-T3d, um PR cada.
+**Feito antes das subtarefas:** a PR #76 reverteu `fce0b55` para
+`openai/...` e destravou o E08. Depois, a configuração foi separada: `opencode.json` voltou a
+`claude-agent/...` para uso local, e `docker/opencode.json` (carregado depois,
+em `/etc/opencode`) fixa `openai/...` para todos os agentes no contêiner,
+comprovado com `opencode debug agents --standalone` na imagem.
+Ordem: E2-T3a → E2-T3b → E2-T3c → E2-T3d, um PR cada.
 Fora do escopo: o `--model` fixo do agente principal e os modelos por papel
 (E2-T3); montar `~/.claude` do host (proibido).
 
@@ -317,10 +321,12 @@ Fora do escopo: o `--model` fixo do agente principal e os modelos por papel
 
 #### E2-T3d — Execução real e rollback
 
-- **Escopo:** reaplicar `claude-agent` somente ao code-reviewer; demais papéis
-  continuam `openai/...` até a E2-T3. Execução E08 real como evidência manual.
+- **Escopo:** em `docker/opencode.json`, trocar o modelo do code-reviewer para
+  `claude-agent`; demais papéis continuam `openai/...` até a E2-T3. Execução
+  E08 real como evidência manual.
 - **Aceite:** revisão independente concluída pelo code-reviewer em Claude
-  Agent; rollback documentado (reverter o modelo e revogar a credencial).
+  Agent; rollback documentado (voltar o modelo em `docker/opencode.json` e
+  revogar a credencial).
 
 ### E2-T3 — Configurar modelos por papel e complexidade
 

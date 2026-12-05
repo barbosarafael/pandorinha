@@ -29,7 +29,7 @@
           "effect": "ask"
         }
       ],
-      "model": "openai/gpt-5.6-luna#low"
+      "model": "claude-agent/sonnet#low"
     },
     "architect": {
       "description": "ECC architecture specialist for design and technical trade-offs.",
@@ -47,7 +47,7 @@
           "effect": "ask"
         }
       ],
-      "model": "openai/gpt-6-sol#medium"
+      "model": "claude-agent/opus#medium"
     },
     "tdd-guide": {
       "description": "ECC test-driven development specialist.",
@@ -65,7 +65,7 @@
           "effect": "ask"
         }
       ],
-      "model": "openai/gpt-5.6-luna#low"
+      "model": "claude-agent/haiku#low"
     },
     "code-reviewer": {
       "description": "ECC code reviewer for quality, correctness, and security.",
@@ -83,17 +83,17 @@
           "effect": "ask"
         }
       ],
-      "model": "openai/gpt-6.1-terra#low"
+      "model": "claude-agent/sonnet#low"
     },
     "plan": {
-      "model": "openai/gpt-6-sol#low"
+      "model": "claude-agent/sonnet#low"
     },
     "build": {
-      "model": "openai/gpt-6.1-sol#low"
+      "model": "claude-agent/sonnet#low"
     },
     "executor": {
-      "model": "openai/gpt-6-luna#low"
+      "model": "claude-agent/haiku#low"
     }
   },
-  "model": "openai/gpt-6-sol"
+  "model": "claude-agent/sonnet"
 }

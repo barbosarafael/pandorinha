@@ -35,6 +35,15 @@ class ContainerConfigurationTest(unittest.TestCase):
             config["agents"]["tdd-guide"]["permissions"],
         )
 
+    def test_container_pins_openai_models_for_every_project_agent(self):
+        container = json.loads((ROOT / "docker" / "opencode.json").read_text())
+        project = json.loads((ROOT / "opencode.json").read_text())
+        self.assertTrue(container["model"].startswith("openai/"))
+        for agent in project["agents"]:
+            self.assertTrue(
+                container["agents"][agent]["model"].startswith("openai/"), agent
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
