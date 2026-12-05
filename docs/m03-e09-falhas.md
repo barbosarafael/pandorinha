@@ -28,9 +28,30 @@ correção ou publicação:
 
 | Código | Situação |
 | --- | --- |
-| `PLAN_INVALID` | Plano ausente, malformado, com mais de 4 tasks, id duplicado, dependência que não aponta para task anterior (inexistente, autodependência ou ciclo) ou critério `C1..Cn` sem task |
-| `PLAN_REJECTED` | Revisão do plano diferente de APROVADO (inclusive APROVADO_COM_RESSALVAS); `parecer_motivo` exibido como texto puro |
-| `OPENCODE_REPORT_INVALID` | Parecer da revisão do plano ausente ou malformado |
+| `PLAN_INVALID` | Plano ausente, malformado, com mais de 4 tasks, id duplicado, dependência que não aponta para task anterior (inexistente, autodependência ou ciclo), critério `C1..Cn` sem task ou `complexidade` fora de `baixa`/`media`/`alta` (E2-T3) |
+| `PLAN_REJECTED` | Arquiteto com BLOQUEADO ou INCONCLUSIVO (`parecer_motivo` prefixado com "Arquiteto:") ou revisão do plano diferente de APROVADO (inclusive APROVADO_COM_RESSALVAS); `parecer_motivo` exibido como texto puro |
+| `OPENCODE_REPORT_INVALID` | Parecer do arquiteto ou da revisão do plano ausente ou malformado |
+
+**Arquiteto (E2-T3):** roda entre o PM e o revisor do plano, com as mesmas
+restrições (sessão própria, somente leitura, 10 min). Grava `arquitetura.json`
+com `parecer`, `motivo` e `orientacoes` (até 4000 caracteres). APROVADO e
+APROVADO_COM_RESSALVAS seguem; as orientações chegam ao revisor do plano e ao
+desenvolvedor serializadas em JSON, como dados.
+
+**Modelos (E2-T3):** `config/modelos.json` define o modelo de cada papel e
+nível (`baixa`, `media`, `alta`). O host lê o arquivo do repositório (nunca do
+workspace), depois de sincronizar a base e antes de qualquer agente, e passa o
+modelo em `--model`, que prevalece sobre o modelo do `--agent`. PM e revisor do
+plano têm modelo fixo; arquiteto, desenvolvedor e correção usam o nível mais
+alto entre as tasks. O revisor final é subagente do desenvolvedor e usa o
+modelo de `docker/opencode.json`; fica registrado com `aplicado: false` até o
+E3. A fonte de verdade dos modelos é `config/modelos.json`: os modelos dos
+agentes em `docker/opencode.json` só valem para subagentes. O resultado registra em `modelos` o papel, o nível e o modelo solicitado,
+antes de cada chamada. Configuração inválida para sem fallback:
+
+| Código | Situação |
+| --- | --- |
+| `MODEL_CONFIG_INVALID` | `config/modelos.json` ausente, JSON inválido, papel ou nível ausente ou desconhecido, valor que não é texto ou modelo fora do formato `openai/<modelo>` com variante opcional `#low`, `#medium` ou `#high`. Nenhum agente é chamado e nenhuma correção é gasta |
 
 No contêiner, `external_directory` continua negado, exceto `/tmp/*` (tmpfs do
 próprio contêiner): o desenvolvedor pode validar numa cópia descartável em

@@ -21,7 +21,9 @@ DEMAND = ("## Resultado esperado\nR\n\n## Fora do escopo\nF\n\n"
           "## Critérios de aceite\nC1. exporta CSV\nC2. botão visível")
 # Plano aprovado de uma task: testes anteriores ao E2-T2 não exercitam o PM.
 PLAN = [{"id": "T1", "titulo": "Tarefa", "objetivo": "o", "escopo": "e", "criterios": ["c"],
-         "dependencias": [], "atende": ["C1", "C2"]}]
+         "dependencias": [], "atende": ["C1", "C2"], "complexidade": "baixa"}]
+# E2-T3: plan_demand devolve o plano e as orientações do arquiteto.
+PLANNED = (PLAN, "orientações do arquiteto")
 
 
 def terminate_self(*args, **kwargs):
@@ -45,7 +47,7 @@ class MainHarness:
         enter(patch.object(flow, "check_infrastructure"))
         enter(patch.object(flow, "install_base"))
         if plan:
-            enter(patch.object(flow, "plan_demand", return_value=PLAN))
+            enter(patch.object(flow, "plan_demand", return_value=PLANNED))
         self.progress = enter(patch.object(flow, "progress"))
         self.run = enter(patch.object(flow, "run", side_effect=self.clone))
         self.developer = enter(patch.object(flow, "run_opencode"))

@@ -15,3 +15,22 @@ export function validPlan(value) {
 }
 
 export const validReviewReason = (value) => clean(value, 1000);
+
+// E2-T3: modelo solicitado por papel e nível. No máximo 5 papéis + 2 rodadas de correção.
+const MODEL_ROLES = ["pm", "arquiteto", "revisor_plano", "revisor_final", "desenvolvedor", "correcao"];
+const LEVELS = ["baixa", "media", "alta"];
+const MODEL = /^openai\/[A-Za-z0-9._-]+(#(low|medium|high))?$/;
+
+export function validModels(value) {
+  return Array.isArray(value) && value.length >= 1 && value.length <= 8 && value.every((item) => {
+    if (!item || typeof item !== "object" || !MODEL_ROLES.includes(item.papel) ||
+        typeof item.modelo !== "string" || !MODEL.test(item.modelo)) return false;
+    const fixed = item.papel === "pm" || item.papel === "revisor_plano";
+    const keys = ["papel", "nivel", "modelo",
+      ...(item.papel === "revisor_final" ? ["aplicado"] : []), ...(item.papel === "correcao" ? ["rodada"] : [])];
+    return (fixed ? item.nivel === null : LEVELS.includes(item.nivel)) &&
+      Object.keys(item).length === keys.length && keys.every((key) => key in item) &&
+      (item.papel !== "revisor_final" || item.aplicado === false) &&
+      (item.papel !== "correcao" || [1, 2].includes(item.rodada));
+  });
+}

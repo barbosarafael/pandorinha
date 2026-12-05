@@ -39,11 +39,11 @@ class SessionTests(unittest.TestCase):
         process.stdout = io.BytesIO(b"")
         process.wait.return_value = 1
         with self.assertRaises(flow.OpenCodeStartupError):
-            flow.run_opencode("/workspace", "demand", None)
+            flow.run_opencode("/workspace", "demand", None, model="openai/x")
 
     def test_resume_command_uses_specific_session_and_never_continue(self):
-        initial = flow.opencode_command("/workspace", "demand", None)
-        resumed = flow.opencode_command("/workspace", "correction", "ses_abc123")
+        initial = flow.opencode_command("/workspace", "demand", None, model="openai/x")
+        resumed = flow.opencode_command("/workspace", "correction", "ses_abc123", model="openai/x")
         self.assertIn("--format", initial)
         self.assertNotIn("--session", initial)
         self.assertEqual(resumed[resumed.index("--session") + 1], "ses_abc123")
@@ -54,7 +54,7 @@ class SessionTests(unittest.TestCase):
     def test_missing_session_does_not_start_correction(self, subprocess, verify):
         verify.side_effect = ValueError("unavailable")
         with self.assertRaises(ValueError):
-            flow.run_opencode("/workspace", "correction", "ses_abc123")
+            flow.run_opencode("/workspace", "correction", "ses_abc123", model="openai/x")
         subprocess.Popen.assert_not_called()
 
     @patch.object(flow, "verify_session")
@@ -64,7 +64,7 @@ class SessionTests(unittest.TestCase):
             b'{"type":"step_start","sessionID":"ses_other"}\n')
         popen.return_value.wait.return_value = 1
         with self.assertRaisesRegex(ValueError, "Sessão OpenCode divergente") as raised:
-            flow.run_opencode("/workspace", "correction", "ses_abc123")
+            flow.run_opencode("/workspace", "correction", "ses_abc123", model="openai/x")
         self.assertNotIsInstance(raised.exception, flow.OpenCodeStartupError)
 
 

@@ -93,7 +93,7 @@ class IdentityTests(unittest.TestCase):
                 popen.return_value.stdout = io.BytesIO(payload)
                 popen.return_value.wait.return_value = 0
                 self.assertEqual(flow.run_opencode("/workspace", "prompt", "ses_abc",
-                                                  None, round_number, context), ("ses_abc", 0))
+                                                  None, round_number, context, model="openai/x"), ("ses_abc", 0))
         self.assertEqual(emitter.events.qsize(), 1)
 
     def test_nested_session_mismatch_not_emitted(self):

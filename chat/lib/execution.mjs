@@ -5,7 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
 import { composeDemand, criteriaLines } from "./demand.mjs";
-import { validPlan, validReviewReason } from "./plan.mjs";
+import { validModels, validPlan, validReviewReason } from "./plan.mjs";
 import { DECISION, DECISION_REASON, DECISION_STAGES, sanitizeQuestion } from "./decision.mjs";
 import { createExecutionStore, validateCard, RESULT_STAGES } from "./execution-store.mjs";
 import { observation, ObservationDedup } from "./observation.mjs";
@@ -22,11 +22,11 @@ const failureMessages = new Map([
   ["CI_UNCONFIRMED", "O CI não foi confirmado: não foi possível consultar os checks."],
 ]);
 
-// Limite de segurança, não de qualidade: acima do pior caso interno (~286 min:
-// instalação 11 + PM 10 + revisão do plano 10 + 3 × (desenvolvedor 10 × até 4
-// tasks + validações 40) + CI 15; E2-T2). A folga antes do SIGKILL supera a
-// limpeza do Python (70 s por chamada do OpenCode).
-export const EXECUTION_LIMIT_MS = 5 * 60 * 60 * 1000;
+// Limite de segurança, não de qualidade: acima do pior caso interno (~296 min:
+// instalação 11 + PM 10 + arquiteto 10 + revisão do plano 10 + 3 × (desenvolvedor
+// 10 × até 4 tasks + validações 40) + CI 15; E2-T3), com margem para a limpeza do
+// Python (70 s por chamada do OpenCode). A folga antes do SIGKILL supera essa limpeza.
+export const EXECUTION_LIMIT_MS = (5 * 60 + 10) * 60 * 1000;
 export const TERMINATION_GRACE_MS = 90 * 1000;
 
 function safeResult(result) {
@@ -51,6 +51,7 @@ function extras(result) {
     ...(typeof result.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr) ? { pr: result.pr } : {}),
     ...(validPlan(result.plano) ? { plano: result.plano.map(({ id, titulo }) => ({ id, titulo })) } : {}),
     ...(result.codigo === "PLAN_REJECTED" && validReviewReason(result.parecer_motivo) ? { parecer_motivo: result.parecer_motivo } : {}),
+    ...(validModels(result.modelos) ? { modelos: result.modelos.map((item) => ({ ...item })) } : {}),
   };
 }
 

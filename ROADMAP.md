@@ -130,7 +130,7 @@ disparam implementação ou correções de código indevidas.
 
 **Limites (constantes no código; prazo injetável só nos testes):** 45 min por
 execução do OpenCode; validações e instalação mantêm 600 s; limite global de
-segurança no Chat de 5 h, acima do pior caso (~281 min: instalação 11 +
+segurança no Chat de 5 h (5 h 10 min desde o E2-T3; pior caso ~296 min, ver E2-T3), acima do pior caso (~281 min: instalação 11 +
 3 × (45 + 40 de validações) + CI 15); folga de 90 s antes do SIGKILL, acima
 da limpeza do Python. Origem: 40 min = 4 validações × 600 s; limpeza do
 OpenCode = `docker rm` 30 s + espera do cliente 30 s + confirmação 10 s = 70 s.
@@ -271,8 +271,8 @@ em `chat/lib/execution.mjs`. Ordem: E2-T1a → E2-T1b, um PR cada.
   códigos em `docs/m03-e09-falhas.md`. Testes em
   `tests/test_e2t2_planner.py` e `chat/test/plan.test.mjs`. Lacunas: os
   testes provam contrato e fluxo, não a qualidade do plano; a revisão por
-  modelo reduz, mas não elimina erros; o PM usa o `--model` fixo do executor
-  (modelos por papel no E2-T3); 10 min por task pode gerar timeouts.
+  modelo reduz, mas não elimina erros; 10 min por task pode gerar timeouts.
+  O `--model` fixo do executor foi substituído por modelos por papel no E2-T3.
 
 ### E2-T3a…d — Claude Agent no contêiner (arquivada)
 
@@ -303,6 +303,27 @@ simples que não exponha a credencial ao agente.
   configuração, sem chamadas reais ao provedor nos testes automatizados.
 - **Aceite:** configuração altera o modelo do papel/caso esperado sem editar
   lógica do fluxo; não há fallback silencioso ou credenciais no repositório.
+- **Decisões humanas:** três níveis (`baixa`, `media`, `alta`) informados pelo
+  PM em cada task; modelos `openai/...` do `docker/opencode.json` variando o
+  esforço por nível; arquiteto como nova chamada bloqueante, na ordem PM →
+  arquiteto → revisor do plano → desenvolvedor; configuração inválida bloqueia
+  sem fallback; revisor final registrado como "não aplicado" até o E3.
+- **Implementação:** matriz em `config/modelos.json` (o OpenCode descarta
+  chaves desconhecidas do `opencode.json`), `load_models`, `max_level`,
+  `architect_prompt` e `validate_architecture` em `scripts/run_e08.py`;
+  `validModels` em `chat/lib/plan.mjs` e exibição no card; limite de segurança
+  do Chat de 5 h 10 min. Regras e código `MODEL_CONFIG_INVALID` em
+  `docs/m03-e09-falhas.md`. Testes em `tests/test_e2t3_models.py` e
+  `chat/test/plan.test.mjs`. Variantes `#low`/`#high` e precedência de
+  `--model` sobre `--agent` e `--session` comprovadas com o OpenCode v2.4.4.
+- **Lacunas:** o desenvolvedor roda uma vez para todas as tasks e usa o nível
+  mais alto até o E3-T1, encarecendo tasks simples; o revisor final usa o
+  modelo do `docker/opencode.json` até o E3; a imagem usa o OpenCode v2.4.3 e
+  a precedência foi comprovada na v2.4.4; o formato do modelo é validado, mas
+  um modelo inexistente no provedor só falha na chamada real; a classificação
+  de complexidade depende do julgamento do PM; o código `PLAN_REJECTED` mantém
+  a mensagem da revisão do plano também quando o arquiteto bloqueia
+  (diferenciado pelo prefixo "Arquiteto:" no motivo).
 
 ## E3 — Tasks sequenciais, revisão e acompanhamento
 

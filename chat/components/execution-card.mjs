@@ -26,6 +26,15 @@ function EndedAt({ value }) {
   return formatted && h("p", { className: "px-4 pb-4 text-xs text-zinc-400" }, `Encerrada em: ${formatted}`);
 }
 
+const MODEL_ROLE_LABELS = { pm: "PM", arquiteto: "Arquiteto", revisor_plano: "Revisor do plano",
+  revisor_final: "Revisor final", desenvolvedor: "Desenvolvedor", correcao: "Correção" };
+
+function modelLine(item) {
+  const role = MODEL_ROLE_LABELS[item.papel] + (item.rodada ? `, rodada ${item.rodada}` : "");
+  return `${role}${item.nivel ? ` (${item.nivel})` : ""}: ${item.modelo}` +
+    (item.aplicado === false ? " — não aplicado; usa o modelo do agente até o E3" : "");
+}
+
 export function ExecutionCard({ execution, now }) {
   const { id, running, unconfirmed, elapsedMs, events, result } = execution;
   const last = execution.summary ? execution.summary.lastProgress : (!execution.truncated && !execution.summaryUnconfirmed ? events.filter((event) => event.etapa).at(-1) : null);
@@ -112,7 +121,12 @@ export function ExecutionCard({ execution, now }) {
         h("p", { className: "text-xs text-zinc-400" }, "Plano do PM (acompanhamento):"),
         h("ol", { className: "ml-5 list-decimal" }, result.plano.map((task) =>
           h("li", { key: task.id, className: "whitespace-pre-wrap break-words" }, `${task.id} — ${task.titulo}`)))),
-      typeof result.parecer_motivo === "string" && h("p", { className: "mt-2 whitespace-pre-wrap break-words text-amber-200" }, `Motivo da revisão do plano: ${result.parecer_motivo}`)),
+      typeof result.parecer_motivo === "string" && h("p", { className: "mt-2 whitespace-pre-wrap break-words text-amber-200" }, `Motivo da revisão do plano: ${result.parecer_motivo}`),
+      // E2-T3: modelo solicitado por papel e nível.
+      Array.isArray(result.modelos) && h("div", { className: "mt-2" },
+        h("p", { className: "text-xs text-zinc-400" }, "Modelos por papel:"),
+        h("ul", { className: "ml-5 list-disc text-xs" }, result.modelos.map((item, index) =>
+          h("li", { key: index, className: "break-words" }, modelLine(item)))))),
     h("footer", { className: "flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 px-4 py-3 text-xs text-zinc-300 sm:px-5" },
       h("span", null, `CI: ${ci}`),
       result?.pr && h("a", { className: "text-indigo-300 underline underline-offset-2", href: result.pr, target: "_blank", rel: "noreferrer" }, h(GitPullRequest, { size: 14, className: "mr-1 inline", "aria-hidden": true }), prNumber ? `Abrir PR #${prNumber}` : "Abrir PR"),

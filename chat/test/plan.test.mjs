@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createExecution } from "../lib/execution.mjs";
 import { createExecutionStore, validateCard } from "../lib/execution-store.mjs";
-import { validPlan } from "../lib/plan.mjs";
+import { validModels, validPlan } from "../lib/plan.mjs";
 import { ExecutionCard } from "../components/execution-card.mjs";
 import messages from "../lib/infrastructure-messages.json" with { type: "json" };
 
@@ -109,4 +109,51 @@ test("E2-T2: cartão mostra plano e motivo como texto puro", () => {
   assert.match(html, /T1 — &lt;b&gt;x&lt;\/b&gt;/);
   assert.match(html, /Motivo da revisão do plano: &lt;a href=x&gt;y&lt;\/a&gt;/);
   assert.doesNotMatch(html, /<b>x<\/b>|<a href=x>/);
+});
+
+const modelos = [
+  { papel: "pm", nivel: null, modelo: "openai/gpt-5.6-luna#low" },
+  { papel: "arquiteto", nivel: "alta", modelo: "openai/gpt-6-sol#high" },
+  { papel: "revisor_final", nivel: "alta", modelo: "openai/gpt-6.1-terra#high", aplicado: false },
+  { papel: "correcao", nivel: "alta", modelo: "openai/gpt-6.1-sol#high", rodada: 1 },
+];
+
+test("E2-T3: validModels aceita só papel, nível e modelo openai conhecidos", () => {
+  assert.ok(validModels(modelos));
+  for (const bad of [
+    [], "x", [{ ...modelos[0], papel: "outro" }], [{ ...modelos[0], nivel: "extrema" }],
+    [{ ...modelos[0], modelo: "claude-agent/sonnet" }], [{ ...modelos[0], modelo: "openai/x#hihg" }],
+    [{ ...modelos[0], extra: 1 }], [{ ...modelos[1], aplicado: false }], [{ ...modelos[2], aplicado: true }],
+    [{ ...modelos[3], rodada: 3 }], [{ ...modelos[1], rodada: 1 }], Array(9).fill(modelos[0]),
+  ]) assert.equal(validModels(bad), false, JSON.stringify(bad).slice(0, 80));
+});
+
+test("E2-T3: modelos sobrevivem à persistência; inválidos são descartados", async () => {
+  const { live, restored } = await run({ status: "falha", etapa: "planejamento", codigo: "PLAN_REJECTED",
+    parecer_motivo: "Arquiteto: x", modelos, rodadas_correcao: 0 });
+  assert.deepEqual(live.result.modelos, modelos);
+  assert.deepEqual(restored.result, live.result);
+  const bad = await run({ status: "falha", etapa: "preparação", codigo: "MODEL_CONFIG_INVALID",
+    modelos: [{ papel: "pm", nivel: null, modelo: "anthropic/x" }] });
+  assert.equal(bad.live.result.modelos, undefined);
+  assert.equal(bad.live.result.motivo, messages.MODEL_CONFIG_INVALID);
+});
+
+test("E2-T3: validateCard rejeita modelos adulterados e aceita cartões antigos", () => {
+  const base = { id: "12345678-1234-1234-1234-123456789abc", running: false, events: [], elapsedMs: 0,
+    result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído." } };
+  assert.deepEqual(validateCard({ ...base, result: { ...base.result, modelos } }).result.modelos, modelos);
+  assert.throws(() => validateCard({ ...base, result: { ...base.result, modelos: [{ ...modelos[0], extra: 1 }] } }), /corrompido/);
+  // Cartões persistidos antes do E2-T3 com o texto do limite de 5 h continuam válidos.
+  assert.ok(validateCard({ ...base, result: { status: "falha", etapa: "execução",
+    motivo: "A execução excedeu o limite de segurança de 5 horas e foi encerrada." } }));
+});
+
+test("E2-T3: cartão mostra modelos e marca o revisor final não aplicado", () => {
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: false, elapsedMs: 0, events: [],
+    result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído.", modelos } } }));
+  assert.match(html, /Arquiteto \(alta\): openai\/gpt-6-sol#high/);
+  assert.match(html, /PM: openai\/gpt-5.6-luna#low/);
+  assert.match(html, /Correção, rodada 1 \(alta\): openai\/gpt-6.1-sol#high/);
+  assert.match(html, /Revisor final \(alta\): openai\/gpt-6.1-terra#high — não aplicado; usa o modelo do agente até o E3/);
 });
