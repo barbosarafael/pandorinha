@@ -95,6 +95,20 @@ class ValidatePlanTests(unittest.TestCase):
         self.assert_invalid(plan(task(titulo="x" * 121)))
 
 
+class NonInteractivePromptTests(unittest.TestCase):
+    def test_planning_prompts_authorize_output_write_without_questions(self):
+        for prompt in (flow.planner_prompt(DEMAND, 2), flow.plan_review_prompt(DEMAND, [task()])):
+            with self.subTest(prompt=prompt[:30]):
+                self.assertIn("não é interativa", prompt)
+                self.assertIn("não faça perguntas nem peça confirmação", prompt)
+                self.assertIn("autorizado a usar o shell somente para gravar o arquivo de saída", prompt)
+
+    def test_reviewer_prompt_defers_shell_to_configured_permissions(self):
+        reviewer = " ".join((flow.ROOT / ".opencode/prompts/agents/code-reviewer.txt").read_text().split())
+        self.assertNotIn("request approval before", reviewer)
+        self.assertIn("shell commands follow the configured permissions", reviewer)
+
+
 class ReviewAndCriteriaTests(unittest.TestCase):
     def test_review_requires_known_verdict_and_reason(self):
         self.assertEqual(flow.validate_plan_review(APPROVED), APPROVED)

@@ -132,5 +132,5 @@ Add your project-specific checks here. Examples:
 ## Post-Review Actions
 
 Report suggested formatting, type checks, debug statements and tests without
-modifying files. Use the project's actual tooling and request approval before
-running shell commands.
+modifying files. Use the project's actual tooling; shell commands follow the
+configured permissions.
