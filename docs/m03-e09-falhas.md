@@ -32,6 +32,13 @@ correção ou publicação:
 | `PLAN_REJECTED` | Revisão do plano diferente de APROVADO (inclusive APROVADO_COM_RESSALVAS); `parecer_motivo` exibido como texto puro |
 | `OPENCODE_REPORT_INVALID` | Parecer da revisão do plano ausente ou malformado |
 
+No contêiner, `external_directory` continua negado, exceto `/tmp/*` (tmpfs do
+próprio contêiner): o desenvolvedor pode validar numa cópia descartável em
+`/tmp`, enquanto `/etc` e demais caminhos seguem negados (comprovado na imagem).
+A alteração exige reconstruir a imagem (`docker build -t pandorinha-e05:local
+docker`). Falha operacional numa rodada de correção é exibida no Chat com a
+etapa `correção` e o motivo do código, em vez de "sem resultado válido".
+
 Timeout e erro do OpenCode no planejamento reutilizam os códigos existentes. O
 desenvolvedor recebe o plano no prompt como dado e tem 10 min por task, em cada
 chamada. O Chat numera os critérios (`C1..Cn`, até 20) e informa

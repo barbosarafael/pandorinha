@@ -7,7 +7,7 @@ import { validTitle } from "./title.mjs";
 import { composeDemand, criteriaLines } from "./demand.mjs";
 import { validPlan, validReviewReason } from "./plan.mjs";
 import { DECISION, DECISION_REASON, DECISION_STAGES, sanitizeQuestion } from "./decision.mjs";
-import { createExecutionStore, validateCard } from "./execution-store.mjs";
+import { createExecutionStore, validateCard, RESULT_STAGES } from "./execution-store.mjs";
 import { observation, ObservationDedup } from "./observation.mjs";
 import { emptySummary, progress, recordProgress } from "./execution-summary.mjs";
 import infrastructureMessages from "./infrastructure-messages.json" with { type: "json" };
@@ -36,7 +36,7 @@ function safeResult(result) {
     return { status: DECISION, etapa: result.etapa, motivo: DECISION_REASON, pergunta, ...extras(result) };
   }
   if (!result || !["sucesso", "falha"].includes(result.status) ||
-      !["preparação", "planejamento", "execução", "implementação", "revisão", "testes", "publicação", "CI"].includes(result.etapa))
+      !RESULT_STAGES.includes(result.etapa))
     throw new Error("Resultado inválido");
   return {
     status: result.status, etapa: result.etapa,

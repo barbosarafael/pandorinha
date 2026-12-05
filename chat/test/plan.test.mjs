@@ -69,6 +69,16 @@ test("E2-T2: falhas de planejamento exibem mensagens fixas e o motivo da revisã
   assert.deepEqual(rejected.restored.result, rejected.live.result);
 });
 
+test("falha operacional na correção mostra o motivo real, inclusive após reinício", async () => {
+  // Resultado real (execução ae1341d5): etapa "correção" era rejeitada e virava "sem resultado válido".
+  const { live, restored } = await run({ status: "falha", etapa: "correção", motivo: "SECRET", rodadas_correcao: 1,
+    codigo: "OPENCODE_EXECUTION_FAILED", plano: [{ id: "T1", titulo: "Documentar o fluxo de planejamento" }] });
+  assert.equal(live.result.etapa, "correção");
+  assert.equal(live.result.motivo, messages.OPENCODE_EXECUTION_FAILED);
+  assert.equal(live.result.rodadas_correcao, 1);
+  assert.deepEqual(restored.result, live.result);
+});
+
 test("E2-T2: plano ou motivo malformados são descartados, sem motivo fora de PLAN_REJECTED", async () => {
   for (const bad of [[], [{ id: "T 1", titulo: "x" }], [{ id: "T1", titulo: "a‮" }], [{ id: "T1", titulo: "x" }, { id: "T1", titulo: "y" }],
     Array.from({ length: 5 }, (_, i) => ({ id: `T${i}`, titulo: "x" })), "T1", [{ id: "T1", titulo: "x".repeat(121) }]]) {
