@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { observation } from "./observation.mjs";
 import { validateSummary } from "./execution-summary.mjs";
 import { validTitle } from "./title.mjs";
+import { DEMAND_LIMIT } from "./demand.mjs";
 import infrastructureMessages from "./infrastructure-messages.json" with { type: "json" };
 
 const stages = ["preparação", "execução", "correção", "publicação", "CI"];
@@ -36,11 +37,13 @@ export function validateCard(card) {
   }
   if (card.running && result || !card.running && !result) throw Error("Snapshot de execução corrompido.");
   if (card.endedAt !== undefined && (card.running || !Number.isInteger(card.endedAt) || Math.abs(card.endedAt) > 8640000000000000)) throw Error("Snapshot de execução corrompido.");
+  if (card.demand !== undefined && (typeof card.demand !== "string" || !card.demand.trim() || card.demand.length > DEMAND_LIMIT)) throw Error("Snapshot de execução corrompido.");
   if (card.truncated !== undefined && typeof card.truncated !== "boolean") throw Error("Snapshot de execução corrompido.");
   const summary = validateSummary(card.summary);
   return { id: card.id, running: card.running, events, result, elapsedMs: card.elapsedMs,
     ...(card.endedAt !== undefined ? { endedAt: card.endedAt } : {}),
     ...(validTitle(card.title) ? { title: card.title } : {}),
+    ...(card.demand !== undefined ? { demand: card.demand } : {}),
     ...(summary ? { summary } : {}),
     ...((card.summary !== undefined && !summary || card.summaryUnconfirmed === true) ? { summaryUnconfirmed: true } : {}),
     ...(card.truncated ? { truncated: true } : {}) };

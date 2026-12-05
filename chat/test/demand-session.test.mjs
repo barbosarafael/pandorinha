@@ -80,7 +80,10 @@ test("seleção manual é opcional e aprovação explícita continua obrigatóri
   assert.match(page, /<details[^>]*>[\s\S]*id="demand-start"/);
   assert.doesNotMatch(page, /if \(demandStart === null\)/);
   assert.match(page, /approved: true/);
-  assert.match(page, /<textarea id="demand"/);
+  assert.match(page, /<textarea id=\{`demand-\$\{field\}`\}/);
+  for (const field of ["resultado", "fora_escopo", "criterios"]) assert.match(page, new RegExp(`\\["${field}", "`));
+  assert.match(page, /\.\.\.draft, title, approved: true/);
+  assert.match(page, /disabled=\{busy \|\| !!execution\?\.running \|\| !completeDraft\(draft\)/);
 });
 
 test("a aprovação exige escolha explícita de implementação e avisa sobre validação operacional", async () => {
@@ -88,7 +91,7 @@ test("a aprovação exige escolha explícita de implementação e avisa sobre va
   assert.match(page, /validaç[ãa]o operacional[^<]*não (?:é|são) suportad/i);
   assert.match(page, /kind:\s*executionKind/);
   assert.match(page, /executionKind !== "implementacao"/);
-  assert.match(page, /<textarea id="demand"[^>]*disabled=\{busy\}[^>]*onChange=\{\(e\) => \{ setDraft\(e\.target\.value\); setExecutionKind\(""\);/);
+  assert.match(page, /<textarea id=\{`demand-\$\{field\}`\}[^>]*disabled=\{busy\}[^>]*onChange=\{\(e\) => \{ setDraft\(\{ \.\.\.draft, \[field\]: e\.target\.value \}\); setExecutionKind\(""\);/);
   assert.match(page, /<select id="execution-kind"[^>]*disabled=\{busy\}/);
   assert.match(page, /<button[^>]*disabled=\{busy\}[^>]*onClick=\{\(\) => setDraft\(null\)\}>Cancelar/);
 });

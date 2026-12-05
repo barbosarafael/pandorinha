@@ -10,7 +10,7 @@ import { createExecutionStore } from "../lib/execution-store.mjs";
 import messages from "../lib/infrastructure-messages.json" with { type: "json" };
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-const input = { demand: "teste", title: "Teste", approved: true, kind: "implementacao" };
+const input = { resultado: "teste", fora_escopo: "Nada", criterios: "Ok", title: "Teste", approved: true, kind: "implementacao" };
 
 function harness({ result, store } = {}) {
   const timers = [];

@@ -225,6 +225,10 @@ em `chat/lib/execution.mjs`. Ordem: E2-T1a → E2-T1b, um PR cada.
 - **Comportamento:** sem algum desses elementos, o Chat pergunta em vez de
   habilitar a aprovação; a execução fica vinculada ao texto aprovado.
 - **Testes:** falta de aprovação, resultado ambíguo e aprovação válida.
+- **Implementação:** campos `resultado`, `fora_escopo` e `criterios` (até
+  6500 caracteres cada); `composeDemand` em `chat/lib/demand.mjs` gera o texto
+  único executado e persistido em `card.demand`, também retornado no `GET`.
+  A exportação Markdown continua sem a demanda.
 
 #### E2-T1b — Interromper quando surgir decisão que altere o resultado
 

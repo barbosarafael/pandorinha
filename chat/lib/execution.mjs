@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
+import { composeDemand } from "./demand.mjs";
 import { createExecutionStore, validateCard } from "./execution-store.mjs";
 import { observation, ObservationDedup } from "./observation.mjs";
 import { emptySummary, progress, recordProgress } from "./execution-summary.mjs";
@@ -57,7 +58,7 @@ export function createExecution(options = {}) {
   let current = null;
   const jobs = new Map();
   const writes = new Map();
-  const snapshot = (job) => ({ id: job.id, running: job.running, title: job.title, events: job.events.map((event) => ({ ...event })), summary: structuredClone(job.summary), result: job.result && { ...job.result }, ...(job.running && job.unconfirmed ? { unconfirmed: true } : {}), elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(!job.running && Number.isInteger(job.endedAt) && Math.abs(job.endedAt) <= 8640000000000000 ? { endedAt: job.endedAt } : {}), ...(job.truncated ? { truncated: true } : {}) });
+  const snapshot = (job) => ({ id: job.id, running: job.running, title: job.title, ...(job.demand !== undefined ? { demand: job.demand } : {}), events: job.events.map((event) => ({ ...event })), summary: structuredClone(job.summary), result: job.result && { ...job.result }, ...(job.running && job.unconfirmed ? { unconfirmed: true } : {}), elapsedMs: Math.max(0, (job.endedAt ?? now()) - job.startedAt), ...(!job.running && Number.isInteger(job.endedAt) && Math.abs(job.endedAt) <= 8640000000000000 ? { endedAt: job.endedAt } : {}), ...(job.truncated ? { truncated: true } : {}) });
   const persist = (job) => {
     if (!store) return Promise.resolve();
     let state = writes.get(job.session);
@@ -94,16 +95,17 @@ export function createExecution(options = {}) {
     },
     async start(session, input) {
       if (!session || input?.approved !== true) throw new Error("É necessária a aprovação explícita.");
-      if (typeof input.demand !== "string" || !input.demand.trim() || input.demand.length > 20000) throw new Error("Demanda inválida.");
+      if (input.demand !== undefined) throw new Error("Demanda incompleta: formato sem resultado, fora do escopo e critérios não é aceito.");
+      const demand = composeDemand(input);
       if (input.kind !== "implementacao") throw new Error("Escolha implementação; validação operacional não é suportada por este fluxo.");
       if (!validTitle(input.title)) throw new Error("Título inválido: use até 80 caracteres em uma linha.");
       if (current?.running) throw new Error("Já existe uma demanda em andamento.");
-      const job = current = { id: randomUUID(), session, title: input.title, running: true, events: [], seen: new ObservationDedup(), summary: emptySummary(), result: null, startedAt: now(), endedAt: null };
+      const job = current = { id: randomUUID(), session, title: input.title, demand, running: true, events: [], seen: new ObservationDedup(), summary: emptySummary(), result: null, startedAt: now(), endedAt: null };
       let files;
       try {
         await persist(job);
         jobs.set(session, job);
-        files = await prepareFiles(input.demand);
+        files = await prepareFiles(demand);
         const branch = `chat/demanda-${job.id}`;
         const base = process.env.PANDORINHA_EXECUTION_BASE || "main";
         const child = spawn("python3", [path.join(root, "scripts/run_e08.py"), "--base", base, "--branch", branch,

@@ -21,7 +21,7 @@ test("progresso posterior ao limite substitui observação e mantém resumo", as
       return child;
     },
   });
-  await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
+  await execution.start("s", { resultado: "teste", fora_escopo: "Nada", criterios: "Ok", title: "Teste", approved: true, kind: "implementacao" });
   const line = (value) => `PANDORINHA_EVENT ${JSON.stringify(value)}\n`;
   const obs = { tipo: "observacao", versao: 1, atividade: "shell", estado: "concluida", execucao_id: null, atividade_id: null, recebido_em: "2026-12-03T12:00:00Z", rodada: 0 };
   child.stdout.write(line(obs).repeat(10001));
@@ -119,7 +119,7 @@ test("saída com erro impede confirmação de sucesso", async () => {
     readResult: async () => ({ status: "sucesso", etapa: "CI" }),
     spawn: () => { child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); return child; },
   });
-  await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
+  await execution.start("s", { resultado: "teste", fora_escopo: "Nada", criterios: "Ok", title: "Teste", approved: true, kind: "implementacao" });
   child.emit("close", 1);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(execution.get("s").result.status, "falha");
@@ -168,7 +168,7 @@ test("duplicatas atualizam timestamp e resumo sobrevive à persistência e recup
   const options = { store, prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
     spawn: () => { child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); return child; } };
   const execution = createExecution(options);
-  await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
+  await execution.start("s", { resultado: "teste", fora_escopo: "Nada", criterios: "Ok", title: "Teste", approved: true, kind: "implementacao" });
   const line = (value) => `PANDORINHA_EVENT ${JSON.stringify(value)}\n`;
   const obs = { tipo: "observacao", versao: 1, atividade: "shell", estado: "concluida", execucao_id: null, atividade_id: "50f2d2ed-6f4f-44b3-8326-b0d577d8d8fd", recebido_em: "2026-12-03T12:00:00Z", rodada: 0 };
   child.stdout.write(line({ etapa: "execução", estado: "falhou" }));
@@ -189,7 +189,7 @@ test("progresso substitui oficial mais antigo quando não há observações", as
   let child;
   const execution = createExecution({ prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
     spawn: () => { child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); return child; } });
-  await execution.start("s", { demand: "teste", title: "Teste", approved: true, kind: "implementacao" });
+  await execution.start("s", { resultado: "teste", fora_escopo: "Nada", criterios: "Ok", title: "Teste", approved: true, kind: "implementacao" });
   const line = (value) => `PANDORINHA_EVENT ${JSON.stringify(value)}\n`;
   child.stdout.write(line({ etapa: "execução", estado: "falhou" }).repeat(10000));
   child.stdout.write(line({ etapa: "CI", estado: "iniciada" }));
