@@ -128,6 +128,49 @@ disparam implementação ou correções de código indevidas.
 - **Aceite:** teste demonstra limite finito, tentativa de encerramento e estado
   fiel à evidência; sucesso normal continua funcionando.
 
+**Limites (constantes no código; prazo injetável só nos testes):** 45 min por
+execução do OpenCode; validações e instalação mantêm 600 s; limite global de
+segurança no Chat de 5 h, acima do pior caso (~281 min: instalação 11 +
+3 × (45 + 40 de validações) + CI 15); folga de 90 s antes do SIGKILL, acima
+da limpeza do Python. Fora do escopo: painel, timeouts de git/gh, retomada e
+classificação de falhas (E1-T3). Ordem: E1-T2a → E1-T2b → E1-T2c, um PR cada.
+
+#### E1-T2a — Limite e encerramento do OpenCode
+
+- **Escopo:** `scripts/run_e08.py`. Contêineres de `run_opencode` e
+  `verify_session` nomeados com sufixos distintos (`-run`, `-verify`).
+- **Comportamento:** no prazo ou em qualquer exceção, o `finally` executa
+  `docker rm -f`, encerra o processo e confirma a ausência do contêiner:
+  `OPENCODE_TIMEOUT` (confirmado) ou `OPENCODE_STOP_UNCONFIRMED`. O timeout é
+  checado antes de sessão divergente ou falha de inicialização. Mensagens em
+  `chat/lib/infrastructure-messages.json`.
+- **Testes:** sucesso sem remoção; timeout confirmado; timeout não
+  confirmado; processo sem saída expira; `verify_session` limitado; nomes
+  sem colisão.
+
+#### E1-T2b — Interromper o fluxo após timeout ou SIGTERM
+
+- **Escopo:** `main()` e `_run_validations` em `scripts/run_e08.py`.
+- **Comportamento:** o primeiro SIGTERM vira `EXECUTION_TERMINATED` e os
+  seguintes são ignorados, preservando a gravação do resultado pelo
+  `except`/`finally` existente. A limpeza dos contêineres de validação vale
+  para qualquer exceção, que continua propagada. `HostFailure` já impede
+  correção e publicação.
+- **Testes (sem Docker real):** timeout não publica nem abre rodada e grava
+  falha com código; SIGTERM em subprocesso grava o resultado; SIGTERM na
+  publicação registra a etapa sem afirmar ausência de PR.
+
+#### E1-T2c — Limite de segurança no Chat
+
+- **Escopo:** `chat/lib/execution.mjs`.
+- **Comportamento:** ao atingir 5 h, SIGTERM, espera de 90 s e SIGKILL se
+  necessário. Fechamento com encerramento confirmado: falha "limite de
+  segurança excedido" e nova demanda liberada. Fechamento sem confirmação:
+  não confirmado, nova demanda liberada com aviso. Sem fechamento: não
+  confirmado e nova demanda bloqueada. Nunca sucesso após timeout; após
+  SIGKILL o card nunca diz "encerrado".
+- **Testes:** `spawn` e relógio falsos para os três casos.
+
 ### E1-T3 — Separar falha operacional de defeito corrigível
 
 - **Objetivo:** impedir chamadas corretivas sem um problema concreto.
