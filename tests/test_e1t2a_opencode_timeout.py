@@ -142,6 +142,25 @@ class OpenCodeTimeoutTests(unittest.TestCase):
                 flow.run_opencode("/workspace", "demand", None, timeout=0.2)
         self.assertEqual(raised.exception.codigo, "OPENCODE_STOP_UNCONFIRMED")
 
+    def test_unexpected_read_error_stops_live_client_immediately(self):
+        created = []
+
+        def popen(command, **kwargs):
+            created.append(FakeProcess(command, exits=False))
+            return created[-1]
+
+        docker = DockerCalls()
+        with patch.object(flow.subprocess, "Popen", popen), \
+                patch.object(flow.subprocess, "run", docker), \
+                patch.object(flow, "session_id_from_events", side_effect=RuntimeError("leitura")):
+            started = time.monotonic()
+            with self.assertRaisesRegex(RuntimeError, "leitura"):
+                flow.run_opencode("/workspace", "demand", None, timeout=60)
+            elapsed = time.monotonic() - started
+        self.assertTrue(created[0].killed)
+        self.assertEqual(len(docker.removed()), 1)
+        self.assertLess(elapsed, 5)
+
     def test_verify_session_is_bounded_and_uses_distinct_name(self):
         docker = DockerCalls()
         verify_calls = []

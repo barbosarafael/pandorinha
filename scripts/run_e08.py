@@ -799,6 +799,7 @@ def run_opencode(workspace, prompt, session, run_id=None, round_number=None, obs
     name = opencode_container_name(run_id, round_number, "run")
     process = subprocess.Popen(opencode_command(workspace, prompt, session, name),
                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + timeout
     expired = threading.Event()
 
     def expire():
@@ -812,20 +813,24 @@ def run_opencode(workspace, prompt, session, run_id=None, round_number=None, obs
     error = None
     code = None
     completed = False
+    read_done = False
     try:
         emitter = observation_emitter()
         observer = (lambda event, timestamp: emitter(event, run_id, round_number, timestamp, observation_context)) if emitter else None
         found = session_id_from_events(process.stdout, timestamped_observer=observer,
                                        expected_session=session)
+        read_done = True
     except ValueError as exc:
         error = exc
+        read_done = True
     finally:
         timer.cancel()
         process.stdout.close()
         try:
-            if not expired.is_set():
-                code = process.wait(timeout=max(0.0, timeout))
-            completed = not expired.is_set()
+            # Exceção inesperada na leitura: encerrar já, sem esperar o prazo.
+            if read_done and not expired.is_set():
+                code = process.wait(timeout=max(0.0, deadline - time.monotonic()))
+            completed = read_done and not expired.is_set()
         except subprocess.TimeoutExpired:
             expired.set()
         finally:
