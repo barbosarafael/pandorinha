@@ -6,6 +6,7 @@ import { observation } from "./observation.mjs";
 import { validateSummary } from "./execution-summary.mjs";
 import { validTitle } from "./title.mjs";
 import { DEMAND_LIMIT } from "./demand.mjs";
+import { DECISION, DECISION_REASON, DECISION_STAGES, sanitizeQuestion } from "./decision.mjs";
 import infrastructureMessages from "./infrastructure-messages.json" with { type: "json" };
 
 const stages = ["preparação", "execução", "correção", "publicação", "CI"];
@@ -29,11 +30,13 @@ export function validateCard(card) {
   let result = null;
   if (card.result !== null) {
     const r = card.result;
-    if (!r || !["sucesso", "falha"].includes(r.status) || !resultStages.includes(r.etapa) || !reasons.includes(r.motivo) ||
+    const decision = r?.status === DECISION;
+    if (!r || (decision ? !DECISION_STAGES.includes(r.etapa) || r.motivo !== DECISION_REASON || sanitizeQuestion(r.pergunta) !== r.pergunta
+          : !["sucesso", "falha"].includes(r.status) || !resultStages.includes(r.etapa) || !reasons.includes(r.motivo) || r.pergunta !== undefined) ||
         (r.rodadas_correcao !== undefined && ![0, 1, 2].includes(r.rodadas_correcao)) ||
         (r.pr !== undefined && (typeof r.pr !== "string" || !/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(r.pr))))
       throw Error("Snapshot de execução corrompido.");
-    result = { status: r.status, etapa: r.etapa, motivo: r.motivo, ...(r.rodadas_correcao !== undefined ? { rodadas_correcao: r.rodadas_correcao } : {}), ...(r.pr ? { pr: r.pr } : {}) };
+    result = { status: r.status, etapa: r.etapa, motivo: r.motivo, ...(decision ? { pergunta: r.pergunta } : {}), ...(r.rodadas_correcao !== undefined ? { rodadas_correcao: r.rodadas_correcao } : {}), ...(r.pr ? { pr: r.pr } : {}) };
   }
   if (card.running && result || !card.running && !result) throw Error("Snapshot de execução corrompido.");
   if (card.endedAt !== undefined && (card.running || !Number.isInteger(card.endedAt) || Math.abs(card.endedAt) > 8640000000000000)) throw Error("Snapshot de execução corrompido.");

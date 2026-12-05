@@ -2,6 +2,7 @@ import { createElement as h, useEffect, useState } from "react";
 import { CheckCircle2, Circle, Clock3, GitPullRequest, XCircle } from "lucide-react";
 import { canExportExecution, executionMarkdown } from "./execution-export.mjs";
 import { downloadMarkdown } from "./markdown-download.mjs";
+import { DECISION } from "../lib/decision.mjs";
 
 const styles = {
   iniciada: ["text-indigo-300", Circle],
@@ -78,7 +79,7 @@ export function ExecutionCard({ execution, now }) {
       h("div", null,
         h("h2", { className: "font-semibold text-zinc-100" }, execution.title || "Acompanhamento da execução"),
         h("p", { className: "mt-1 text-xs text-zinc-400" }, running && unconfirmed ? "Encerramento não confirmado; nova demanda bloqueada até inspeção do host." : running ? (current ? `Etapa atual: ${current.etapa}${current.rodada != null ? ` — rodada ${current.rodada}` : ""}` : "Etapa atual não confirmada") : unconfirmed ? "Resultado não confirmado; o processo pode ainda estar ativo." : "Execução encerrada")),
-      h("span", { className: `rounded-full px-3 py-1 text-xs font-semibold ${unconfirmed ? "bg-zinc-400/15 text-zinc-300" : running ? "bg-indigo-400/15 text-indigo-300" : result?.status === "falha" ? "bg-red-400/15 text-red-300" : "bg-emerald-400/15 text-emerald-300"}` }, `Execução ${status}`)),
+      h("span", { className: `rounded-full px-3 py-1 text-xs font-semibold ${unconfirmed ? "bg-zinc-400/15 text-zinc-300" : running ? "bg-indigo-400/15 text-indigo-300" : result?.status === "falha" ? "bg-red-400/15 text-red-300" : result?.status === DECISION ? "bg-amber-400/15 text-amber-300" : "bg-emerald-400/15 text-emerald-300"}` }, `Execução ${status}`)),
     h("div", { className: "px-4 py-4 sm:px-5" },
       h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-xl font-semibold text-zinc-200" }, h(Clock3, { size: 15, className: "mr-2 inline text-zinc-400", "aria-hidden": true }), `Tempo decorrido: ${Math.floor(elapsedSeconds / 60)}min ${String(elapsedSeconds % 60).padStart(2, "0")}s`)),
     !running && !unconfirmed && h(EndedAt, { value: execution.endedAt }),
@@ -102,7 +103,10 @@ export function ExecutionCard({ execution, now }) {
           h("ol", null, item.items.map(renderItem))))
         : renderItem(item, i)))),
     result && h("div", { className: "mx-4 mb-4 rounded-xl border border-white/10 bg-white/5 p-3 text-zinc-200 sm:mx-5" },
-      h("p", { className: "break-words" }, `Resultado: ${result.status} — ${result.etapa}: ${result.motivo}`)),
+      h("p", { className: "break-words" }, `Resultado: ${result.status} — ${result.etapa}: ${result.motivo}`),
+      // Texto não confiável do modelo: somente texto puro, sem markdown ou links.
+      result.status === DECISION && typeof result.pergunta === "string" && h("p", { className: "mt-2 whitespace-pre-wrap break-words text-amber-200" }, `Pergunta: ${result.pergunta}`),
+      result.status === DECISION && h("p", { className: "mt-2 text-xs text-zinc-400" }, result.pr ? "O PR não está pronto: não recebeu esta correção. Responda em uma nova demanda." : "Nada foi publicado. Responda em uma nova demanda.")),
     h("footer", { className: "flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 px-4 py-3 text-xs text-zinc-300 sm:px-5" },
       h("span", null, `CI: ${ci}`),
       result?.pr && h("a", { className: "text-indigo-300 underline underline-offset-2", href: result.pr, target: "_blank", rel: "noreferrer" }, h(GitPullRequest, { size: 14, className: "mr-1 inline", "aria-hidden": true }), prNumber ? `Abrir PR #${prNumber}` : "Abrir PR"),
