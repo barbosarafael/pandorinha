@@ -17,7 +17,7 @@ def reporting(*reports, code=0):
     """run_opencode falso: escreve cada relatório em sequência no workspace."""
     calls = []
 
-    def fake(workspace, prompt, session, *args):
+    def fake(workspace, prompt, session, *args, **kwargs):
         report = reports[len(calls)]
         calls.append(prompt)
         target = Path(workspace) / REPORT
@@ -120,8 +120,8 @@ class TerminalFailureTests(unittest.TestCase):
     def test_operational_failure_after_ci_failure_keeps_round_count_and_no_push(self):
         developer = reporting(SUCCESS, SUCCESS, code=0)
 
-        def run_opencode(*args):
-            outcome = developer(*args)
+        def run_opencode(*args, **kwargs):
+            outcome = developer(*args, **kwargs)
             if len(developer.calls) == 2:
                 return outcome[0], 1
             return outcome

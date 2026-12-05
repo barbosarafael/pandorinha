@@ -35,6 +35,11 @@ class EngineeringProcessContractTests(unittest.TestCase):
             with self.subTest(clause=clause):
                 self.assertIn(clause, text)
 
+    def test_plan_review_exception_is_scoped_to_e08(self):
+        text = self.read("AGENTS.md")
+        self.assertIn("Exceção no E08: na revisão independente do plano do PM, somente APROVADO libera", text)
+        self.assertIn("APROVADO_COM_RESSALVAS também bloqueia nessa revisão", text)
+
     def test_process_requires_independent_review_and_testable_behaviors(self):
         text = self.read("AGENTS.md")
         for clause in (

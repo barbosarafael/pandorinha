@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+from test_e1t2b_termination import DEMAND, PLAN
 from subprocess import CompletedProcess
 
 
@@ -136,13 +138,13 @@ class FlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             demand, result = root / "demand", root / "result.json"
-            demand.write_text("Uma demanda")
+            demand.write_text(DEMAND)
             lock_path = root / f"pandorinha-e08-{os.getuid()}.lock"
             with lock_path.open("w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 proc = subprocess.run(
                     [sys.executable, str(SPEC.origin), "--branch", "chat/teste",
-                     "--title", "Teste", "--demand", str(demand), "--result", str(result)],
+                     "--title", "Teste", "--criteria-count", "2", "--demand", str(demand), "--result", str(result)],
                     env={**os.environ, "TMPDIR": tmp, "PANDORINHA_CHAT_EVENTS": "1"},
                     text=True, capture_output=True,
                 )

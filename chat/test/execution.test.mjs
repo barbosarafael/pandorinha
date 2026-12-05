@@ -78,7 +78,8 @@ test("a demanda aprovada aciona somente o E08 com argumentos controlados e mostr
   });
   await assert.rejects(execution.start("sessão", { resultado: "teste", fora_escopo: "Nada", criterios: "Ok" }), /aprovação/);
   await execution.start("sessão", { resultado: "  Uma demanda real\n", fora_escopo: "Nada", criterios: "Ok", title: "Demanda real", approved: true, kind: "implementacao" });
-  assert.equal(approvedText, "## Resultado esperado\nUma demanda real\n\n## Fora do escopo\nNada\n\n## Critérios de aceite\nOk");
+  assert.equal(approvedText, "## Resultado esperado\nUma demanda real\n\n## Fora do escopo\nNada\n\n## Critérios de aceite\nC1. Ok");
+  assert.ok(invocation[1].includes("--criteria-count=1"));
   assert.equal(execution.get("sessão").demand, approvedText);
   assert.equal(invocation[0], "python3");
   assert.equal(invocation[1][0], "/projeto/scripts/run_e08.py");

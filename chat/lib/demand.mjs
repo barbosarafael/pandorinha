@@ -45,11 +45,21 @@ export function parsePreparation(text) {
   return { resultado: value.resultado, fora_escopo: value.fora_escopo, criterios: value.criterios, titulo: value.titulo, perguntas: [] };
 }
 
+export const CRITERIA_LIMIT = 20;
+
+// E2-T2: um critério por linha não vazia, numerado C1..Cn para rastreabilidade no plano do PM.
+export function criteriaLines(criterios) {
+  const lines = criterios.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (lines.length > CRITERIA_LIMIT) throw new Error(`Demanda inválida: use no máximo ${CRITERIA_LIMIT} critérios de aceite.`);
+  return lines;
+}
+
 // Única composição do texto aprovado: o mesmo texto é executado e persistido.
 export function composeDemand(input) {
   if (fields.some((field) => typeof input?.[field] !== "string" || !input[field].trim()))
     throw new Error("Demanda incompleta: informe resultado esperado, fora do escopo e critérios de aceite.");
-  const demand = `## Resultado esperado\n${input.resultado.trim()}\n\n## Fora do escopo\n${input.fora_escopo.trim()}\n\n## Critérios de aceite\n${input.criterios.trim()}`;
+  const criteria = criteriaLines(input.criterios).map((line, i) => `C${i + 1}. ${line}`).join("\n");
+  const demand = `## Resultado esperado\n${input.resultado.trim()}\n\n## Fora do escopo\n${input.fora_escopo.trim()}\n\n## Critérios de aceite\n${criteria}`;
   if (demand.length > DEMAND_LIMIT) throw new Error("Demanda inválida: texto muito longo.");
   return demand;
 }

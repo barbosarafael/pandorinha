@@ -17,6 +17,13 @@ flow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(flow)
 
 
+DEMAND = ("## Resultado esperado\nR\n\n## Fora do escopo\nF\n\n"
+          "## Critérios de aceite\nC1. exporta CSV\nC2. botão visível")
+# Plano aprovado de uma task: testes anteriores ao E2-T2 não exercitam o PM.
+PLAN = [{"id": "T1", "titulo": "Tarefa", "objetivo": "o", "escopo": "e", "criterios": ["c"],
+         "dependencias": [], "atende": ["C1", "C2"]}]
+
+
 def terminate_self(*args, **kwargs):
     os.kill(os.getpid(), signal.SIGTERM)
 
@@ -24,11 +31,11 @@ def terminate_self(*args, **kwargs):
 class MainHarness:
     """Run main() with host side effects mocked; returns the result file."""
 
-    def __init__(self, test, root):
+    def __init__(self, test, root, plan=True, criteria="2"):
         self.root = root
         demand = root / "demand"
-        demand.write_text("demanda")
-        self.argv = ["flow", "--branch", "chat/teste", "--title", "Teste",
+        demand.write_text(DEMAND)
+        self.argv = ["flow", "--branch", "chat/teste", "--title", "Teste", "--criteria-count", criteria,
                      "--demand", str(demand), "--result", str(root / "result")]
         self.stack = contextlib.ExitStack()
         enter = self.stack.enter_context
@@ -37,6 +44,8 @@ class MainHarness:
         enter(patch.object(flow, "prepare_base"))
         enter(patch.object(flow, "check_infrastructure"))
         enter(patch.object(flow, "install_base"))
+        if plan:
+            enter(patch.object(flow, "plan_demand", return_value=PLAN))
         self.progress = enter(patch.object(flow, "progress"))
         self.run = enter(patch.object(flow, "run", side_effect=self.clone))
         self.developer = enter(patch.object(flow, "run_opencode"))

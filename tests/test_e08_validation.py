@@ -8,6 +8,8 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
+from test_e1t2b_termination import DEMAND, PLAN
+
 spec = importlib.util.spec_from_file_location("validation_flow", Path(__file__).resolve().parents[1] / "scripts/run_e08.py")
 flow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(flow)
@@ -279,7 +281,7 @@ class ValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             demand = root / "demand"
-            demand.write_text("demanda sintética")
+            demand.write_text(DEMAND)
             attempts = []
 
             def fake_run(*args, cwd=None):
@@ -295,15 +297,16 @@ class ValidationTests(unittest.TestCase):
                     self.fail("falha de validação não deve publicar")
 
             argv = ["run_e08.py", "--branch", "chat/teste", "--title", "Teste",
-                    "--demand", str(demand), "--result", str(root / "result")]
+                    "--criteria-count", "2", "--demand", str(demand), "--result", str(root / "result")]
             failed = {"status": "falha", "etapa": "testes", "motivo": "exit 17"}
-            def fake_opencode(workspace, prompt, session, execution_id, round_number, observation_context):
+            def fake_opencode(workspace, prompt, session, execution_id, round_number, observation_context, **kwargs):
                 self.assertEqual(session, "ses_test" if attempts else None)
                 fake_run(*flow.opencode_command(workspace, prompt, session))
                 return "ses_test", 0
 
             with patch.object(flow.Path, "home", return_value=root), patch.object(flow, "prepare_base"), \
                  patch.object(flow, "check_infrastructure"), patch.object(flow, "install_base"), \
+                 patch.object(flow, "plan_demand", return_value=PLAN), \
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), \
                  patch.object(flow, "run_validations", return_value=failed) as validations, \

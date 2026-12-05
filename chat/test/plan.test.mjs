@@ -1,0 +1,102 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createExecution } from "../lib/execution.mjs";
+import { createExecutionStore, validateCard } from "../lib/execution-store.mjs";
+import { validPlan } from "../lib/plan.mjs";
+import { ExecutionCard } from "../components/execution-card.mjs";
+import messages from "../lib/infrastructure-messages.json" with { type: "json" };
+
+const plano = [{ id: "T1", titulo: "Gerar CSV" }, { id: "T2", titulo: "Botão" }];
+
+async function run(result, events = []) {
+  const dir = await mkdtemp(path.join(tmpdir(), "pandorinha-plan-"));
+  try {
+    const store = createExecutionStore(dir);
+    let finished;
+    const done = new Promise((resolve) => { finished = resolve; });
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    const execution = createExecution({
+      store, spawn: () => child,
+      prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => { finished(); } }),
+      readResult: async () => result,
+    });
+    await execution.start("s", { resultado: "R", fora_escopo: "F", criterios: "a\nb", title: "Teste", approved: true, kind: "implementacao" });
+    for (const event of events) child.stdout.write(`PANDORINHA_EVENT ${JSON.stringify(event)}\n`);
+    await new Promise((resolve) => setImmediate(resolve));
+    child.emit("close", result.status === "sucesso" ? 0 : 1);
+    await done;
+    const live = execution.get("s");
+    // Gravações enfileiradas podem terminar depois da limpeza: aguarda o cartão final.
+    let restored;
+    for (let i = 0; i < 100 && !restored?.result; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      restored = await createExecution({ store }).get("s");
+    }
+    return { live, restored };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("E2-T2: plano válido e etapa de planejamento sobrevivem à persistência", async () => {
+  const { live, restored } = await run(
+    { status: "sucesso", etapa: "CI", motivo: "x", rodadas_correcao: 0, plano: plano.map((t) => ({ ...t, objetivo: "SECRET" })) },
+    [{ etapa: "planejamento", estado: "iniciada" }, { etapa: "planejamento", estado: "concluída" }]);
+  assert.deepEqual(live.result.plano, plano);
+  assert.deepEqual(restored.result, live.result);
+  assert.deepEqual(restored.events.map((e) => e.etapa), ["planejamento", "planejamento"]);
+  assert.equal(restored.summary.transitions.planejamento.estado, "concluída");
+  assert.ok(!JSON.stringify(restored).includes("SECRET"));
+});
+
+test("E2-T2: falhas de planejamento exibem mensagens fixas e o motivo da revisão", async () => {
+  const invalid = await run({ status: "falha", etapa: "planejamento", codigo: "PLAN_INVALID", motivo: "SECRET", rodadas_correcao: 0 });
+  assert.equal(invalid.live.result.motivo, messages.PLAN_INVALID);
+  assert.deepEqual(invalid.restored.result, invalid.live.result);
+  const rejected = await run({ status: "falha", etapa: "planejamento", codigo: "PLAN_REJECTED", motivo: "SECRET",
+    parecer_motivo: "T1 não cobre C2", rodadas_correcao: 0 });
+  assert.equal(rejected.live.result.motivo, messages.PLAN_REJECTED);
+  assert.equal(rejected.live.result.parecer_motivo, "T1 não cobre C2");
+  assert.deepEqual(rejected.restored.result, rejected.live.result);
+});
+
+test("E2-T2: plano ou motivo malformados são descartados, sem motivo fora de PLAN_REJECTED", async () => {
+  for (const bad of [[], [{ id: "T 1", titulo: "x" }], [{ id: "T1", titulo: "a‮" }], [{ id: "T1", titulo: "x" }, { id: "T1", titulo: "y" }],
+    Array.from({ length: 5 }, (_, i) => ({ id: `T${i}`, titulo: "x" })), "T1", [{ id: "T1", titulo: "x".repeat(121) }]]) {
+    const { live } = await run({ status: "falha", etapa: "planejamento", codigo: "PLAN_REJECTED", plano: bad, parecer_motivo: "‮" });
+    assert.equal(live.result.plano, undefined);
+    assert.equal(live.result.parecer_motivo, undefined);
+  }
+  const other = await run({ status: "falha", etapa: "execução", codigo: "OPENCODE_TIMEOUT", parecer_motivo: "x" });
+  assert.equal(other.live.result.parecer_motivo, undefined);
+});
+
+test("E2-T2: validateCard rejeita plano adulterado e aceita cartões antigos sem plano", () => {
+  const base = { id: "12345678-1234-1234-1234-123456789abc", running: false, events: [], elapsedMs: 0,
+    result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído." } };
+  assert.deepEqual(validateCard(base).result, base.result);
+  assert.deepEqual(validateCard({ ...base, result: { ...base.result, plano } }).result.plano, plano);
+  for (const result of [{ ...base.result, plano: [{ id: "T1", titulo: "x", extra: 1 }] },
+    { ...base.result, plano: [] }, { ...base.result, parecer_motivo: "x" }])
+    assert.throws(() => validateCard({ ...base, result }), /corrompido/);
+  assert.equal(validateCard({ ...base, events: [{ etapa: "planejamento", estado: "falhou" }],
+    result: { status: "falha", etapa: "planejamento", motivo: messages.PLAN_REJECTED, parecer_motivo: "x" } }).result.parecer_motivo, "x");
+});
+
+test("E2-T2: cartão mostra plano e motivo como texto puro", () => {
+  assert.ok(validPlan(plano));
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: false, elapsedMs: 0, events: [],
+    result: { status: "falha", etapa: "planejamento", motivo: messages.PLAN_REJECTED, plano: [{ id: "T1", titulo: "<b>x</b>" }], parecer_motivo: "<a href=x>y</a>" } } }));
+  assert.match(html, /T1 — &lt;b&gt;x&lt;\/b&gt;/);
+  assert.match(html, /Motivo da revisão do plano: &lt;a href=x&gt;y&lt;\/a&gt;/);
+  assert.doesNotMatch(html, /<b>x<\/b>|<a href=x>/);
+});
