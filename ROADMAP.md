@@ -580,6 +580,21 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   como corrompido (atualizar Chat e host juntos); sem `observation_context` não há
   dedup entre chamadas; não há migração nem export do consumo; passos múltiplos,
   ferramentas e timeout reais só foram cobertos com fluxo simulado.
+- **Validação real:** demanda de demonstração com 2 tasks dependentes (execução
+  `b5e5037c`, PR #102, de validação), sucesso com CI aprovado e 0 correções. O cartão
+  mostrou a seção "Consumo" com 7 linhas na ordem PM, Arquiteto, Revisor do plano
+  (sem task), Desenvolvedor T1, Revisor final T1, Desenvolvedor T2 e Revisor final T2,
+  com os modelos de "Modelos por papel". Cada linha trouxe entrada, saída, reasoning,
+  cache lido e cache escrito como números, passos (2 a 8) e total rotulado; as 7 somas
+  conferem (entrada + saída + reasoning). Sem custo, `undefined`, "parcial" ou "n/d", e
+  sem linhas de consumo na linha do tempo; Tasks e Etapas seguiram como no E3-T4.
+  Dados reais do contêiner (`openai/`): `cache escrito` veio `0` informado (não `n/d`)
+  em todas as chamadas, `cache lido` veio preenchido e a entrada parece excluir o
+  cache, então o total sem cache não representa o volume lido. Não resolvido: se
+  `reasoning` já está incluído em `output` (o total pode contá-lo duas vezes). Não
+  comprovado na tela: linha de correção e retomada de sessão (sem reprovação),
+  recarga da página e exclusão do consumo no export (cobertos só pelos testes
+  simulados). Não cobre timeout nem falha reais.
 
 ## E4 — Comprovação e entrega
 
