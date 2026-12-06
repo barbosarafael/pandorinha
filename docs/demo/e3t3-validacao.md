@@ -3,3 +3,5 @@
 - alfa
 - beta
 - gama
+
+Total de itens: 3
