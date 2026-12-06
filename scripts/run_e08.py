@@ -1057,13 +1057,21 @@ def sanitize_question(value):
     return question
 
 
-def correct_until_ready(execute, initial=None, rounds=0):
-    """Uma execução inicial e no máximo duas correções para toda a demanda."""
+# E3-T3: no máximo uma correção por task; as tasks da demanda somam no máximo duas;
+# o CI tem uma correção própria, fora desse teto. Falha operacional não gasta correção.
+TASK_CORRECTION_LIMIT = 1
+DEMAND_TASK_CORRECTION_LIMIT = 2
+CI_CORRECTION_LIMIT = 1
+
+
+def correct_until_ready(execute, initial=None, limit=TASK_CORRECTION_LIMIT):
+    """Uma execução inicial e no máximo `limit` correções; `correcoes` informa as usadas."""
     result = initial if initial is not None else execute(None)
-    while result["status"] != "sucesso" and rounds < 2:
-        rounds += 1
+    used = 0
+    while result["status"] != "sucesso" and used < limit:
+        used += 1
         result = execute(result)
-    return {**result, "rodadas_correcao": rounds}
+    return {**result, "correcoes": used}
 
 
 def architect_guidance(guidance):
@@ -1702,14 +1710,22 @@ def main():
                         "commit", "-m", message, cwd=repo)
 
         # E3-T1: tasks estritamente em ordem; cada uma em sessão nova e só registrada (commit)
-        # após os gates. Falha esgotada interrompe as seguintes. Correções: orçamento global.
+        # após os gates. Falha esgotada interrompe as seguintes. Correções: E3-T3.
         result["tasks_concluidas"] = []
+        corrections = result["correcoes"] = {}
         for task in plan:
             session_id = None
-            result.update(correct_until_ready(lambda previous, task=task: execute(previous, task),
-                                              rounds=result["rodadas_correcao"]))
+            spent = sum(corrections.values())
+            limit = min(TASK_CORRECTION_LIMIT, DEMAND_TASK_CORRECTION_LIMIT - spent)
+            outcome = dict(correct_until_ready(lambda previous, task=task: execute(previous, task), limit=limit))
+            corrections[task["id"]] = outcome.pop("correcoes")
+            result.update(outcome, rodadas_correcao=correction_round)
             if result["status"] != "sucesso":
-                raise RuntimeError(result["motivo"])
+                if limit == 0:
+                    raise RuntimeError(f"Task {task['id']} reprovada com o teto de "
+                                       f"{DEMAND_TASK_CORRECTION_LIMIT} correções da demanda esgotado: "
+                                       f"{result['motivo']}")
+                raise RuntimeError(f"Task {task['id']} reprovada após {limit} correção: {result['motivo']}")
             commit_changes(f"{args.title} ({task['id']})")
             result["tasks_concluidas"].append(task["id"])
         result.update(status="falha", etapa="publicação", motivo="publicação não concluída")
@@ -1740,10 +1756,14 @@ def main():
                 failure = {"status": "falha", "etapa": "CI", "motivo": str(exc)}
                 failures.append(failure.copy())
                 # Correção da demanda inteira (task=None), na sessão da última task.
-                result.update(correct_until_ready(lambda previous: execute(previous, None), failure,
-                                                  result["rodadas_correcao"]))
+                # Uma correção própria do CI, fora do teto das tasks (E3-T3).
+                limit = CI_CORRECTION_LIMIT - corrections.get("ci", 0)
+                outcome = dict(correct_until_ready(lambda previous: execute(previous, None), failure, limit))
+                corrections["ci"] = corrections.get("ci", 0) + outcome.pop("correcoes")
+                result.update(outcome, rodadas_correcao=correction_round)
                 if result["status"] != "sucesso":
-                    raise RuntimeError(result["motivo"])
+                    raise RuntimeError(f"CI reprovado com o limite de {CI_CORRECTION_LIMIT} correção do CI "
+                                       f"esgotado: {result['motivo']}")
                 result.update(status="falha", etapa="publicação", motivo="correção não publicada")
                 start("publicação")
                 commit_changes(args.title)

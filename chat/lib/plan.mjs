@@ -18,13 +18,14 @@ export const validReviewReason = (value) => clean(value, 1000);
 
 // E2-T3: modelo solicitado por papel e nível. E3-T1: desenvolvedor uma vez por task (até 4)
 // e correção opcionalmente com a task. E3-T2: revisor final aplicado a cada chamada revisada
-// (task opcional, rodada 0..2); máximo 3 de planejamento + 4 tasks + 2 correções + 6 revisões.
+// (task opcional). E3-T3: rodada global 0..3 (até 2 correções das tasks + 1 do CI); máximo
+// 3 de planejamento + 4 tasks + 3 correções + 7 revisões = 17.
 // Cartões antigos trazem um único revisor_final com aplicado false.
 const MODEL_ROLES = ["pm", "arquiteto", "revisor_plano", "revisor_final", "desenvolvedor", "correcao"];
 const LEVELS = ["baixa", "media", "alta"];
 const MODEL = /^openai\/[A-Za-z0-9._-]+(#(low|medium|high))?$/;
 const TASK_ROLES = ["desenvolvedor", "correcao", "revisor_final"];
-export const MODELS_LIMIT = 15;
+export const MODELS_LIMIT = 17;
 const appliedReviewer = (item) => item.papel === "revisor_final" && item.aplicado === true;
 
 export function validModels(value) {
@@ -42,8 +43,8 @@ export function validModels(value) {
     return (fixed ? item.nivel === null : LEVELS.includes(item.nivel)) &&
       Object.keys(item).length === keys.length && keys.every((key) => key in item) &&
       (item.papel !== "revisor_final" || item.aplicado === false || appliedReviewer(item)) &&
-      (item.papel !== "correcao" || [1, 2].includes(item.rodada)) &&
-      (!appliedReviewer(item) || [0, 1, 2].includes(item.rodada)) &&
+      (item.papel !== "correcao" || [1, 2, 3].includes(item.rodada)) &&
+      (!appliedReviewer(item) || [0, 1, 2, 3].includes(item.rodada)) &&
       (!("task" in item) || typeof item.task === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(item.task));
   });
 }

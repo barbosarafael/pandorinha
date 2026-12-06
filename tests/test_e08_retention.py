@@ -77,11 +77,11 @@ class RetentionTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     flow.main()
             archive = root / ".local/state/pandorinha/e08" / run_id
-            self.assertEqual(attempts, [0, 1, 2])
+            self.assertEqual(attempts, [0, 1])  # E3-T3: uma correção por task
             self.assertTrue(all(context is contexts[0] for context in contexts))
             self.assertEqual([json.loads((archive / f"tentativa-T1-{n}.json").read_text())["motivo"]
-                              for n in attempts], ["falha 0", "falha 1", "falha 2"])
-            self.assertEqual(json.loads((archive / "resultado.json").read_text())["rodadas_correcao"], 2)
+                              for n in attempts], ["falha 0", "falha 1"])
+            self.assertEqual(json.loads((archive / "resultado.json").read_text())["rodadas_correcao"], 1)
 
     def test_invalid_special_reports_are_terminal_without_correction(self):
         # E1-T3: relatório inválido é saída inconclusiva; encerra sem gastar correção.
@@ -147,9 +147,9 @@ class RetentionTests(unittest.TestCase):
                 report.unlink()
                 return {"status": "falha", "etapa": "revisão", "motivo": f"falha {number}"}
 
-            result = flow.correct_until_ready(execute)
+            result = flow.correct_until_ready(execute, limit=2)
             archive.write_result(result)
-            self.assertEqual(result["rodadas_correcao"], 2)
+            self.assertEqual(result["correcoes"], 2)
             self.assertEqual(len(calls), 3)
             for number in range(3):
                 saved = archive.directory / f"tentativa-{number}.json"

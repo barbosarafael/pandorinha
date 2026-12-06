@@ -313,8 +313,8 @@ class ValidationTests(unittest.TestCase):
                  patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):
                     flow.main()
-            self.assertEqual(len(attempts), 3)
-            self.assertEqual(validations.call_count, 3)
+            self.assertEqual(len(attempts), 2)  # E3-T3: uma correção por task
+            self.assertEqual(validations.call_count, 2)
             self.assertEqual(json.loads((root / "result").read_text())["status"], "falha")
 
 

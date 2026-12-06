@@ -14,6 +14,8 @@ export const RESULT_STAGES = ["preparação", "planejamento", "execução", "cor
 const reasons = [...Object.values(infrastructureMessages), "Processo concluído.", "Existem alterações locais na cópia de base.", "A base local está à frente ou divergente da base remota.", "Não foi possível buscar a base remota.", "Não foi possível confirmar a base remota.", "O CI não foi concluído dentro do tempo limite.", "O CI não foi confirmado: não foi possível consultar os checks.", "A etapa não foi concluída.", "Processo terminou sem resultado válido.", "O processo terminou com erro; sucesso não confirmado.", "Execução interrompida pelo reinício; resultado não confirmado.",
   // Textos de limites anteriores (5 h até o E2-T3; 5 h 10 min até o E3-T1; 6 h 20 min até o E3-T2),
   // mantidos para cartões já persistidos.
+  "A execução excedeu o limite de segurança de 7 horas e 30 minutos e foi encerrada.",
+  "A execução excedeu o limite de segurança de 7 horas e 30 minutos; o encerramento não foi confirmado e é necessária inspeção do host.",
   "A execução excedeu o limite de segurança de 6 horas e 20 minutos e foi encerrada.",
   "A execução excedeu o limite de segurança de 6 horas e 20 minutos; o encerramento não foi confirmado e é necessária inspeção do host.",
   "A execução excedeu o limite de segurança de 5 horas e foi encerrada.",
@@ -41,7 +43,7 @@ export function validateCard(card) {
     const decision = r?.status === DECISION;
     if (!r || (decision ? !DECISION_STAGES.includes(r.etapa) || r.motivo !== DECISION_REASON || sanitizeQuestion(r.pergunta) !== r.pergunta
           : !["sucesso", "falha"].includes(r.status) || !RESULT_STAGES.includes(r.etapa) || !reasons.includes(r.motivo) || r.pergunta !== undefined) ||
-        (r.rodadas_correcao !== undefined && ![0, 1, 2].includes(r.rodadas_correcao)) ||
+        (r.rodadas_correcao !== undefined && ![0, 1, 2, 3].includes(r.rodadas_correcao)) ||
         (r.pr !== undefined && (typeof r.pr !== "string" || !/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(r.pr))) ||
         (r.plano !== undefined && (!validPlan(r.plano) || r.plano.some((task) => Object.keys(task).length !== 2))) ||
         (r.parecer_motivo !== undefined && (!validReviewReason(r.parecer_motivo) || r.motivo !== infrastructureMessages.PLAN_REJECTED)) ||

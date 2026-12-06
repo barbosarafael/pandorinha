@@ -21,7 +21,7 @@ test("exporta somente campos permitidos de sucesso e falha", () => {
 test("rejeita valores livres e mantém dados ausentes desconhecidos", () => {
   const text = executionMarkdown({ ...card, id: "SEGREDO", elapsedMs: -1,
     events: [{ etapa: "SEGREDO", estado: "iniciada" }, { etapa: "correção", estado: "falhou", rodada: "SEGREDO" }],
-    result: { status: "falha", motivo: "SEGREDO", rodadas_correcao: 3, pr: `${pr}?SEGREDO` } });
+    result: { status: "falha", motivo: "SEGREDO", rodadas_correcao: 4, pr: `${pr}?SEGREDO` } });
   assert.doesNotMatch(text, /SEGREDO|github\.com/);
   assert.match(text, /desconhecido/);
   assert.match(text, /não disponível/);

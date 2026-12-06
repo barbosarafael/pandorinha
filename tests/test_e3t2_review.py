@@ -109,8 +109,8 @@ class ReviewGateTests(unittest.TestCase):
 
     def test_repeated_block_exhausts_budget_without_next_task_or_publication(self):
         result, timeline, _, harness = run_review_flow(self, (SUCCESS,) * 3, [BLOCKED] * 3, ("T1", "T2"))
-        self.assertEqual([e[1] for e in timeline if e[0] == "dev"], ["T1", "T1", "T1"])
-        self.assertEqual((result["status"], result["etapa"], result["rodadas_correcao"]), ("falha", "revisão", 2))
+        self.assertEqual([e[1] for e in timeline if e[0] == "dev"], ["T1", "T1"])  # E3-T3
+        self.assertEqual((result["status"], result["etapa"], result["rodadas_correcao"]), ("falha", "revisão", 1))
         self.assertEqual(result["tasks_concluidas"], [])
         self.assertEqual(harness.published(), [])
 
@@ -146,8 +146,8 @@ class ReviewGateTests(unittest.TestCase):
         result, _, _, _ = run_review_flow(self, (SUCCESS,), [None])
         self.assertEqual(result["tasks_concluidas"], [])
         failed = {"status": "falha", "etapa": "testes", "motivo": "exit 1"}
-        _, timeline, _, _ = run_review_flow(self, (SUCCESS, FAIL_TESTS, SUCCESS), [OK], gates=iter([failed]))
-        self.assertEqual([e for e in timeline if e[0] == "revisão"], [("revisão", "parecer-T1-2.json")])
+        _, timeline, _, _ = run_review_flow(self, (SUCCESS, SUCCESS), [OK], gates=iter([failed]))
+        self.assertEqual([e for e in timeline if e[0] == "revisão"], [("revisão", "parecer-T1-1.json")])
 
     def test_models_follow_task_level_and_are_applied(self):
         result, timeline, fake, _ = run_review_flow(self, (SUCCESS, SUCCESS), [OK, OK], ("T1", "T2"))
