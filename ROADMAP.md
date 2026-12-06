@@ -664,8 +664,15 @@ sem confundir teste simulado com aceite humano.
   de publicação (sem PR, sem consulta ao CI) e gate local reprovado (sem publicação).
   Sanidade: com `CI_CORRECTION_LIMIT = 2` temporário, o teste da segunda reprovação falha.
 - **Lacunas:** GitHub, Docker e OpenCode seguem simulados nos testes; a falha real de CI
-  não foi provocada (decisão: só simulação). Checks reais do PR de entrega: ver registro
-  de validação real abaixo, quando houver.
+  não foi provocada (decisão: só simulação).
+- **Validação real:** PR #105 (entrega deste próprio E4-T2, aberto manualmente com
+  `gh pr create`, não pelo `run_e08.py`). `gh pr checks 105` no commit `955ed28`: job
+  `test` em `pass` duas vezes (execuções de `push` e de `pull_request`, 41 s e 49 s) e
+  GitGuardian em `pass`. Os gates locais equivalentes ao CI (`unittest`, `npm ci`,
+  `npm test`, `npm run build`) passaram antes da publicação. Não comprovado em
+  ambiente real: `wait_checks` e o cartão do Chat contra um PR criado pelo fluxo
+  completo, e os estados pendente, reprovado e correção do CI (só simulados). Revisão e
+  merge humanos pendentes.
 
 ### E4-T3 — Obter aceite funcional pelo Chat
 
