@@ -455,8 +455,17 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   com o texto de 7 h 30 min continuam válidos. Testes em
   `tests/test_e3t3_corrections.py` e `chat/test/corrections.test.mjs`; testes
   anteriores que fixavam 2 correções por task ou no CI foram ajustados à política.
-- **Lacunas:** `correcoes` não é exibido no Chat (E3-T4). Falha operacional no
-  meio de uma task não registra `correcoes` dessa task, só `rodadas_correcao`.
+- **Primeira validação real (sem PR):** na T2 o revisor deu INCONCLUSIVO por não
+  conseguir provar o critério "nenhum outro arquivo alterado" sem Git; a única
+  correção da T2 foi gasta e o desenvolvedor pediu decisão pelo mesmo motivo; nada
+  publicado (comportamento da política correto). Ajuste: os prompts do revisor e do
+  desenvolvedor declaram que o diff do host contra o último commit é o inventário
+  completo (arquivos novos, alterados e removidos) quando não foi cortado (diff
+  cortado é declarado incompleto, sem provar o escopo) e que o escopo de arquivos é
+  avaliado pelo revisor do host; `correcoes` passa a contar a correção ao ser gasta, inclusive
+  quando a task para por decisão ou falha operacional
+  (`tests/test_e3t3_scope_inventory.py`). A aceitação do inventário ainda depende do modelo.
+- **Lacunas:** `correcoes` não é exibido no Chat (E3-T4).
   As instruções do contêiner em `AGENTS.md` ainda citam "orçamento global de até
   duas correções" (fixado por `tests/test_eng01_contract.py`); não altera o gate
   do host e fica para ajuste separado.
