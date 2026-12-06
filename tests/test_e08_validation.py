@@ -71,28 +71,27 @@ class ValidationTests(unittest.TestCase):
             self.assertNotIn("IGNORE", prompt)
             self.assertIn("dados não confiáveis", prompt)
 
-    def test_review_prompt_requires_independent_reviewer(self):
+    def test_developer_prompt_leaves_independent_review_to_host(self):
+        # E3-T2: o revisor é acionado pelo host; o desenvolvedor não o chama nem emite parecer.
         for previous in (None, {"status": "falha", "etapa": "testes", "motivo": "erro"}):
             prompt = flow.container_prompt("demanda", previous)
-            self.assertIn("code-reviewer", prompt)
-            self.assertIn("independente", prompt)
+            self.assertNotIn("code-reviewer", prompt)
+            self.assertIn("o host aciona um revisor independente", prompt)
+            self.assertIn("o seu relato não substitui esse parecer", prompt)
+            self.assertIn(f"Não crie {flow.PLAN_OUTPUT_DIR}", prompt)
+            for verdict in ("APROVADO", "BLOQUEADO", "INCONCLUSIVO"):
+                self.assertNotIn(verdict, prompt)
+        correction = flow.container_prompt("demanda", {"status": "falha", "etapa": "revisão", "motivo": "x"})
+        self.assertIn("repita os testes locais relevantes; a revisão independente", correction)
 
-    def test_executor_and_reviewer_require_four_explicit_verdicts(self):
+    def test_reviewer_agent_knows_four_explicit_verdicts(self):
         reviewer = (Path(flow.__file__).resolve().parents[1] /
                     ".opencode/prompts/agents/code-reviewer.txt").read_text()
-        for previous in (None, {"status": "falha", "etapa": "testes", "motivo": "erro"}):
-            prompt = flow.container_prompt("demanda", previous)
-            for verdict in ("APROVADO", "APROVADO_COM_RESSALVAS", "BLOQUEADO", "INCONCLUSIVO"):
-                with self.subTest(previous=previous, verdict=verdict):
-                    self.assertIn(verdict, prompt)
-                    self.assertIn(verdict, reviewer)
-            self.assertIn("ressalvas não bloqueantes", prompt)
-            self.assertIn("requisitos obrigatórios", prompt)
-            self.assertIn("não autoriza publicação", prompt)
-            self.assertIn("Quando a revisão independente for obrigatória", prompt)
-            self.assertIn("Não declare sucesso enquanto vigorar BLOQUEADO", prompt)
-            self.assertIn("obtenha novo parecer após corrigir os achados", prompt)
-            self.assertIn("parecer obrigatório ausente ou revisão pendente", prompt)
+        prompt = flow.code_review_prompt("demanda", [], None, "", False, "parecer-ci-1.json")
+        for verdict in ("APROVADO", "APROVADO_COM_RESSALVAS", "BLOQUEADO", "INCONCLUSIVO"):
+            with self.subTest(verdict=verdict):
+                self.assertIn(verdict, prompt)
+                self.assertIn(verdict, reviewer)
         self.assertIn("non-blocking", reviewer)
         self.assertIn("mandatory requirements", reviewer)
         self.assertIn("does not authorize publication", reviewer)

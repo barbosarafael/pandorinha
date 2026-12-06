@@ -385,6 +385,30 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   bloqueio concreto, saída inválida, indisponibilidade e ausência de parecer.
 - **Aceite:** task só conclui com validações pertinentes e parecer suficiente;
   aprovação não é inferida do silêncio nem do relato do desenvolvedor.
+- **Decisões humanas:** BLOQUEADO gasta uma das 2 correções globais (mesma sessão
+  da task) até o E3-T3; o desenvolvedor deixa de chamar o `code-reviewer`; 10 min
+  por revisão com limite de segurança recalculado; modelo `final_reviewer` no
+  nível da task (nível máximo na correção do CI).
+- **Implementação:** em `scripts/run_e08.py`, após `apply_validations` com
+  sucesso, `review_task` chama o `code-reviewer` via `run_planning_agent`
+  (sessão própria, workspace somente leitura, `parecer-<Tn|ci>-<rodada>.json`
+  preservado no arquivo privado). O prompt leva demanda, plano, task, evidências
+  do host e diff serializados como dados. `review_diff` usa índice temporário
+  (arquivos novos incluídos, índice do repo intacto) e `--text --no-textconv
+  --no-ext-diff`. O diff é cortado em bytes UTF-8 até o prompt caber no argv
+  (120 KiB), com aviso para ler o workspace. `validate_code_review` exige parecer
+  conhecido, motivo e até 10 achados, obrigatórios em BLOQUEADO/INCONCLUSIVO.
+  APROVADO e APROVADO_COM_RESSALVAS concluem; BLOQUEADO e INCONCLUSIVO viram
+  falha na etapa "revisão" e gastam correção; parecer ausente ou inválido
+  (`OPENCODE_REPORT_INVALID`), timeout e erro encerram sem gastar correção. Se o
+  desenvolvedor criar `.pandorinha-saida` (reservado), a task falha antes das
+  validações. Chat: `revisor_final` com `aplicado: true`, `task` e `rodada`
+  (formato antigo aceito), até 15 modelos; limite de segurança de 7 h 30 min
+  (pior caso ~416 min + 15 limpezas de 70 s). Testes em
+  `tests/test_e3t2_review.py` e `chat/test/plan.test.mjs`.
+- **Lacunas:** a qualidade do parecer depende do modelo; um revisor rígido demais
+  pode gastar correções. INCONCLUSIVO gasta correção como BLOQUEADO. A revisão
+  acrescenta até ~1 h ao pior caso. Validação real manual pendente após o merge.
 
 ### E3-T3 — Aplicar uma correção por task e revalidar
 

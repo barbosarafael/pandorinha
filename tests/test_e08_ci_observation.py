@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from test_e1t2b_termination import DEMAND, PLAN, PLANNED
+from test_e1t2b_termination import APPROVED_REVIEW, DEMAND, PLAN, PLANNED
 
 
 spec = importlib.util.spec_from_file_location(
@@ -65,6 +65,7 @@ class CIObservationTests(unittest.TestCase):
                  patch.object(flow, "run_staging_git") as staging, \
                  patch.object(flow, "sync_workspace"), patch.object(flow, "has_changes", return_value=True), \
                  patch.object(flow, "apply_validations", side_effect=lambda outcome, *args: outcome), \
+                patch.object(flow, "review_task", return_value=APPROVED_REVIEW), \
                  patch.object(flow.subprocess, "run", side_effect=subprocess_run), \
                  patch.object(flow.time, "sleep"), patch.object(sys, "argv", argv):
                 try:

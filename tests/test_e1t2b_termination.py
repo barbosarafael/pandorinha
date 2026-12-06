@@ -24,6 +24,7 @@ PLAN = [{"id": "T1", "titulo": "Tarefa", "objetivo": "o", "escopo": "e", "criter
          "dependencias": [], "atende": ["C1", "C2"], "complexidade": "baixa"}]
 # E2-T3: plan_demand devolve o plano e as orientações do arquiteto.
 PLANNED = (PLAN, "orientações do arquiteto")
+APPROVED_REVIEW = {"parecer": "APROVADO", "motivo": "ok", "achados": []}
 
 
 def terminate_self(*args, **kwargs):
@@ -55,6 +56,8 @@ class MainHarness:
         self.developer = enter(patch.object(flow, "run_opencode"))
         self.validations = enter(patch.object(flow, "apply_validations",
                                               side_effect=lambda outcome, *a, **k: outcome))
+        # E3-T2: o repo falso não tem Git; por padrão o revisor independente aprova.
+        self.review = enter(patch.object(flow, "review_task", return_value=APPROVED_REVIEW))
         self.previous = signal.getsignal(signal.SIGTERM)
         test.addCleanup(signal.signal, signal.SIGTERM, self.previous)
 
