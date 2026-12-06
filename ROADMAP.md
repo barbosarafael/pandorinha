@@ -408,7 +408,19 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   `tests/test_e3t2_review.py` e `chat/test/plan.test.mjs`.
 - **Lacunas:** a qualidade do parecer depende do modelo; um revisor rígido demais
   pode gastar correções. INCONCLUSIVO gasta correção como BLOQUEADO. A revisão
-  acrescenta até ~1 h ao pior caso. Validação real manual pendente após o merge.
+  acrescenta até ~1 h ao pior caso. A proibição de o desenvolvedor chamar o
+  `code-reviewer` depende do prompt: na validação real o cartão observou uma chamada
+  a esse subagente na T2; o gate não é afetado (só o parecer do host conclui), mas há custo de
+  tempo e tokens. Bloqueio por permissão fica fora do escopo. O workspace do
+  revisor não tem Git: o escopo é avaliado pelo diff do host, sem inventário próprio.
+- **Validação real:** demanda de demonstração com 2 tasks sequenciais (PR #91,
+  fechado sem merge): pareceres do host `parecer-T1-0` e `parecer-T2-0` APROVADO,
+  com motivo e sem achados, citando diff e evidências; `Revisor final T1/T2
+  (baixa)` aplicado no cartão; 0 correções; commits `(T1)` e `(T2)`, só os 3
+  arquivos do escopo e CI aprovado. Uma tentativa anterior (cartão) parou no planejamento:
+  a demanda dizia "etapas independentes" no mesmo arquivo e o revisor do plano
+  rejeitou a dependência ausente (gate do E2 correto). Não cobre BLOQUEADO,
+  parecer inválido nem timeout reais.
 
 ### E3-T3 — Aplicar uma correção por task e revalidar
 
