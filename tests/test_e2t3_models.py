@@ -167,22 +167,26 @@ class ModelSelectionTests(unittest.TestCase):
             {"papel": "revisor_plano", "nivel": None, "modelo": "openai/gpt-6.1-terra#low"},
             {"papel": "revisor_final", "nivel": "baixa", "modelo": "openai/gpt-6.1-terra#low",
              "aplicado": False},
-            {"papel": "desenvolvedor", "nivel": "baixa", "modelo": "openai/gpt-6.1-sol#low"},
+            {"papel": "desenvolvedor", "nivel": "baixa", "modelo": "openai/gpt-6.1-sol#low",
+             "task": "T1"},
         ])
 
-    def test_highest_task_level_drives_architect_developer_and_correction(self):
+    def test_architect_uses_highest_level_and_developer_uses_each_task_level(self):
+        # E3-T1: o desenvolvedor e a correção usam o nível da própria task.
         fake = agents(plan(task("T1", atende=["C1"], complexidade="baixa"),
                            task("T2", atende=["C2"], complexidade="alta")),
-                      developer=(FAIL_TESTS, SUCCESS))
+                      developer=(SUCCESS, FAIL_TESTS, SUCCESS))
         result, _ = run_main(self, fake)
-        models = {(c["agent"], c["session"]): c["model"] for c in fake.calls}
-        self.assertEqual(models[("planner", None)], "openai/gpt-5.6-luna#low")
-        self.assertEqual(models[("code-reviewer", None)], "openai/gpt-6.1-terra#low")
-        self.assertEqual(models[("architect", None)], "openai/gpt-6-sol#high")
-        self.assertEqual(models[(None, None)], "openai/gpt-6.1-sol#high")
-        self.assertEqual(models[(None, "ses_dev")], "openai/gpt-6.1-sol#high")  # correção com --session
+        self.assertEqual([(c["agent"], c["session"], c["model"]) for c in fake.calls], [
+            ("planner", None, "openai/gpt-5.6-luna#low"),
+            ("architect", None, "openai/gpt-6-sol#high"),
+            ("code-reviewer", None, "openai/gpt-6.1-terra#low"),
+            (None, None, "openai/gpt-6.1-sol#low"),        # T1
+            (None, None, "openai/gpt-6.1-sol#high"),       # T2, sessão nova
+            (None, "ses_dev", "openai/gpt-6.1-sol#high"),  # correção de T2 com --session
+        ])
         self.assertIn({"papel": "correcao", "nivel": "alta", "modelo": "openai/gpt-6.1-sol#high",
-                       "rodada": 1}, result["modelos"])
+                       "rodada": 1, "task": "T2"}, result["modelos"])
 
     def test_changing_matrix_changes_models_without_code_changes(self):
         data = copy.deepcopy(MODELS)

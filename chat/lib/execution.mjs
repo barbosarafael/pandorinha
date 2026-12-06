@@ -22,11 +22,11 @@ const failureMessages = new Map([
   ["CI_UNCONFIRMED", "O CI não foi confirmado: não foi possível consultar os checks."],
 ]);
 
-// Limite de segurança, não de qualidade: acima do pior caso interno (~296 min:
-// instalação 11 + PM 10 + arquiteto 10 + revisão do plano 10 + 3 × (desenvolvedor
-// 10 × até 4 tasks + validações 40) + CI 15; E2-T3), com margem para a limpeza do
-// Python (70 s por chamada do OpenCode). A folga antes do SIGKILL supera essa limpeza.
-export const EXECUTION_LIMIT_MS = (5 * 60 + 10) * 60 * 1000;
+// Limite de segurança, não de qualidade: acima do pior caso interno (~356 min:
+// instalação 11 + PM 10 + arquiteto 10 + revisão do plano 10 + 4 tasks × (desenvolvedor
+// 10 + validações 40) + 2 correções × (10 + 40) + CI 15; E3-T1), com margem para a
+// limpeza do Python (70 s × 9 chamadas do OpenCode ≈ 11 min). A folga antes do SIGKILL supera essa limpeza.
+export const EXECUTION_LIMIT_MS = (6 * 60 + 20) * 60 * 1000;
 export const TERMINATION_GRACE_MS = 90 * 1000;
 
 function safeResult(result) {

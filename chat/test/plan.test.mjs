@@ -124,8 +124,23 @@ test("E2-T3: validModels aceita só papel, nível e modelo openai conhecidos", (
     [], "x", [{ ...modelos[0], papel: "outro" }], [{ ...modelos[0], nivel: "extrema" }],
     [{ ...modelos[0], modelo: "claude-agent/sonnet" }], [{ ...modelos[0], modelo: "openai/x#hihg" }],
     [{ ...modelos[0], extra: 1 }], [{ ...modelos[1], aplicado: false }], [{ ...modelos[2], aplicado: true }],
-    [{ ...modelos[3], rodada: 3 }], [{ ...modelos[1], rodada: 1 }], Array(9).fill(modelos[0]),
+    [{ ...modelos[3], rodada: 3 }], [{ ...modelos[1], rodada: 1 }], Array(11).fill(modelos[0]),
   ]) assert.equal(validModels(bad), false, JSON.stringify(bad).slice(0, 80));
+});
+
+test("E3-T1: modelos por task — até 10 itens, task só em desenvolvedor/correção e sem repetir", () => {
+  const dev = (task) => ({ papel: "desenvolvedor", nivel: "baixa", modelo: "openai/gpt-6.1-sol#low", task });
+  const full = [...modelos.slice(0, 3), { papel: "revisor_plano", nivel: null, modelo: "openai/gpt-6.1-terra#low" },
+    dev("T1"), dev("T2"), dev("T3"), dev("T4"), { ...modelos[3], task: "T2" }, { ...modelos[3], rodada: 2 }];
+  assert.equal(full.length, 10);
+  assert.ok(validModels(full));
+  for (const bad of [
+    [dev("T1"), dev("T1")], [dev("T 1")], [dev(1)], [{ ...modelos[1], task: "T1" }], [{ ...modelos[0], task: "T1" }],
+  ]) assert.equal(validModels(bad), false, JSON.stringify(bad).slice(0, 80));
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: false, elapsedMs: 0, events: [],
+    result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído.", modelos: full } } }));
+  assert.match(html, /Desenvolvedor T3 \(baixa\): openai\/gpt-6.1-sol#low/);
+  assert.match(html, /Correção T2, rodada 1 \(alta\)/);
 });
 
 test("E2-T3: modelos sobrevivem à persistência; inválidos são descartados", async () => {

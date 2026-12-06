@@ -16,21 +16,28 @@ export function validPlan(value) {
 
 export const validReviewReason = (value) => clean(value, 1000);
 
-// E2-T3: modelo solicitado por papel e nível. No máximo 5 papéis + 2 rodadas de correção.
+// E2-T3: modelo solicitado por papel e nível. E3-T1: desenvolvedor uma vez por task (até 4)
+// e correção opcionalmente com a task; no máximo 4 papéis fixos + 4 tasks + 2 correções.
 const MODEL_ROLES = ["pm", "arquiteto", "revisor_plano", "revisor_final", "desenvolvedor", "correcao"];
 const LEVELS = ["baixa", "media", "alta"];
 const MODEL = /^openai\/[A-Za-z0-9._-]+(#(low|medium|high))?$/;
+const TASK_ROLES = ["desenvolvedor", "correcao"];
 
 export function validModels(value) {
-  return Array.isArray(value) && value.length >= 1 && value.length <= 8 && value.every((item) => {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 10) return false;
+  const developerTasks = value.filter((item) => item?.papel === "desenvolvedor" && "task" in item).map((item) => item.task);
+  if (new Set(developerTasks).size !== developerTasks.length) return false;
+  return value.every((item) => {
     if (!item || typeof item !== "object" || !MODEL_ROLES.includes(item.papel) ||
         typeof item.modelo !== "string" || !MODEL.test(item.modelo)) return false;
     const fixed = item.papel === "pm" || item.papel === "revisor_plano";
     const keys = ["papel", "nivel", "modelo",
-      ...(item.papel === "revisor_final" ? ["aplicado"] : []), ...(item.papel === "correcao" ? ["rodada"] : [])];
+      ...(item.papel === "revisor_final" ? ["aplicado"] : []), ...(item.papel === "correcao" ? ["rodada"] : []),
+      ...(TASK_ROLES.includes(item.papel) && "task" in item ? ["task"] : [])];
     return (fixed ? item.nivel === null : LEVELS.includes(item.nivel)) &&
       Object.keys(item).length === keys.length && keys.every((key) => key in item) &&
       (item.papel !== "revisor_final" || item.aplicado === false) &&
-      (item.papel !== "correcao" || [1, 2].includes(item.rodada));
+      (item.papel !== "correcao" || [1, 2].includes(item.rodada)) &&
+      (!("task" in item) || typeof item.task === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(item.task));
   });
 }

@@ -310,6 +310,7 @@ class ValidationTests(unittest.TestCase):
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), \
                  patch.object(flow, "run_validations", return_value=failed) as validations, \
+                 patch.object(flow, "has_changes", return_value=True), \
                  patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):
                     flow.main()

@@ -63,7 +63,7 @@ class CIObservationTests(unittest.TestCase):
                  patch.object(flow, "run", side_effect=fake_run), \
                  patch.object(flow, "run_opencode", side_effect=fake_opencode), \
                  patch.object(flow, "run_staging_git") as staging, \
-                 patch.object(flow, "sync_workspace"), \
+                 patch.object(flow, "sync_workspace"), patch.object(flow, "has_changes", return_value=True), \
                  patch.object(flow, "apply_validations", side_effect=lambda outcome, *args: outcome), \
                  patch.object(flow.subprocess, "run", side_effect=subprocess_run), \
                  patch.object(flow.time, "sleep"), patch.object(sys, "argv", argv):

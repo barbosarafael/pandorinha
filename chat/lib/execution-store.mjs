@@ -3,18 +3,19 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { homedir } from "node:os";
 import { observation } from "./observation.mjs";
-import { validateSummary } from "./execution-summary.mjs";
+import { progress, validateSummary } from "./execution-summary.mjs";
 import { validTitle } from "./title.mjs";
 import { DEMAND_LIMIT } from "./demand.mjs";
 import { DECISION, DECISION_REASON, DECISION_STAGES, sanitizeQuestion } from "./decision.mjs";
 import { validModels, validPlan, validReviewReason } from "./plan.mjs";
 import infrastructureMessages from "./infrastructure-messages.json" with { type: "json" };
 
-const stages = ["preparação", "planejamento", "execução", "correção", "publicação", "CI"];
 export const RESULT_STAGES = ["preparação", "planejamento", "execução", "correção", "implementação", "revisão", "testes", "publicação", "CI"];
 const reasons = [...Object.values(infrastructureMessages), "Processo concluído.", "Existem alterações locais na cópia de base.", "A base local está à frente ou divergente da base remota.", "Não foi possível buscar a base remota.", "Não foi possível confirmar a base remota.", "O CI não foi concluído dentro do tempo limite.", "O CI não foi confirmado: não foi possível consultar os checks.", "A etapa não foi concluída.", "Processo terminou sem resultado válido.", "O processo terminou com erro; sucesso não confirmado.", "Execução interrompida pelo reinício; resultado não confirmado.",
-  // Textos anteriores ao E2-T3 (limite de 5 h), mantidos para cartões já persistidos.
+  // Textos de limites anteriores (5 h até o E2-T3; 5 h 10 min até o E3-T1), mantidos para cartões já persistidos.
   "A execução excedeu o limite de segurança de 5 horas e foi encerrada.",
+  "A execução excedeu o limite de segurança de 5 horas e 10 minutos e foi encerrada.",
+  "A execução excedeu o limite de segurança de 5 horas e 10 minutos; o encerramento não foi confirmado e é necessária inspeção do host.",
   "A execução excedeu o limite de segurança de 5 horas; o encerramento não foi confirmado e é necessária inspeção do host."];
 
 export function validateCard(card) {
@@ -27,9 +28,9 @@ export function validateCard(card) {
       if (!clean || clean.execucao_id !== null && clean.execucao_id !== card.id) throw Error("Snapshot de execução corrompido.");
       return clean;
     }
-    if (!event || !stages.includes(event.etapa) || !["iniciada", "concluída", "falhou"].includes(event.estado) ||
-        (event.etapa === "correção" && ![1, 2].includes(event.rodada))) throw Error("Snapshot de execução corrompido.");
-    return { etapa: event.etapa, estado: event.estado, ...(event.etapa === "correção" ? { rodada: event.rodada } : {}) };
+    const clean = progress(event);
+    if (!clean) throw Error("Snapshot de execução corrompido.");
+    return clean;
   });
   let result = null;
   if (card.result !== null) {

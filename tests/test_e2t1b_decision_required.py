@@ -85,7 +85,7 @@ class DecisionFlowTests(unittest.TestCase):
         self.assertEqual(len(developer.calls), 1)
         self.assertEqual(result["falhas"], [])
         self.assertEqual(result["etapa"], "implementação")
-        harness.progress.assert_any_call("execução", "concluída", None)
+        harness.progress.assert_any_call("execução", "concluída", None, task="T1")
         self.assertNotIn("falhou", [c.args[1] for c in harness.progress.call_args_list if len(c.args) > 1])
 
     def test_decision_skips_host_validations(self):
