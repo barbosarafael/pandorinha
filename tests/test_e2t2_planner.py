@@ -134,7 +134,7 @@ def agents(planner=None, review=None, developer=(SUCCESS,), planner_code=0):
     """run_opencode falso: PM e revisor gravam na pasta de saída; desenvolvedor no relatório."""
     calls = []
 
-    def fake(workspace, prompt, session, *args, timeout=None, agent=None, output=None, model=None):
+    def fake(workspace, prompt, session, *args, timeout=None, agent=None, output=None, model=None, consumo=None):
         calls.append({"agent": agent, "session": session, "timeout": timeout, "output": output,
                       "prompt": prompt, "saida_existe": (Path(workspace) / flow.PLAN_OUTPUT_DIR).exists()})
         if agent == "planner":

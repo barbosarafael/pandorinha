@@ -20,7 +20,7 @@ def agents(planner, architect=ARCH_OK, review=APPROVED, developer=(SUCCESS,)):
     outputs = {"planner": (flow.PLAN_FILE, planner), "architect": (flow.ARCHITECTURE_FILE, architect),
                "code-reviewer": (flow.PLAN_REVIEW_FILE, review)}
 
-    def fake(workspace, prompt, session, *args, timeout=None, agent=None, output=None, model=None):
+    def fake(workspace, prompt, session, *args, timeout=None, agent=None, output=None, model=None, consumo=None):
         calls.append({"agent": agent, "model": model, "session": session, "timeout": timeout,
                       "prompt": prompt})
         if agent in outputs:

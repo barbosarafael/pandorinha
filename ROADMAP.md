@@ -547,6 +547,39 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   evitar contagem duplicada por repetição de evento.
 - **Aceite:** consumo disponível é atribuível a agente e rodada; ausência não
   bloqueia a task nem aparece como zero. Não há promessa de redução de consumo.
+- **Decisões humanas:** cobrir todos os papéis que passam por `run_opencode`;
+  mostrar a seção "Consumo" no cartão; não exibir nem somar `cost` (o OpenCode
+  retornou 0 em contas OAuth, com milhares de tokens: não é custo verificável);
+  tokens por componente mais um total simples (entrada + saída + reasoning, sem
+  cache), rotulado como soma calculada pelo Chat.
+- **Evidência:** o `step_finish` do OpenCode (`--format json`), com `openai/` e
+  `claude-agent/`, traz `part.id`, `part.tokens` (`input`, `output`, `reasoning`,
+  `cache.read`, `cache.write`) e `part.cost`; não traz o modelo. Retomar a sessão
+  (`--session`) emitiu só o `step_finish` novo, com `part.id` novo (caso simples,
+  sem ferramentas). Não se sabe se `reasoning` já está incluído em `output`.
+- **Implementação:** `run_opencode(..., consumo={papel, task, rodada})` soma os
+  `step_finish` via `observer=` de `session_id_from_events` (`UsageMeter`) e emite
+  um evento `consumo` por chamada (`emit_usage`, só com `PANDORINHA_CHAT_EVENTS=1`,
+  linha de até 3800 bytes) depois do encerramento, inclusive em timeout, parada não
+  confirmada, saída diferente de zero e linha inválida (`completo=false`). Sem
+  `step_finish` não há evento (nunca zero); campo ausente ou inválido é `null`, e um
+  `null` em qualquer passo torna a soma desse componente `null`. Dedup por
+  `(sessionID, part.id)` em `ObservationContext.usage_seen` (execução inteira).
+  Papéis e rodada: `pm`, `arquiteto`, `revisor_plano` (sem rodada), `desenvolvedor`
+  (sem rodada: `correction_round` é global), `correcao` e `revisor_final` (rodada =
+  `correction_round`); a correção do CI não tem task. No Chat, `chat/lib/consumo.mjs`
+  (`usage` valida; `deriveConsumo` agrega por papel, task, rodada e modelo, sem somar
+  modelos diferentes; total só com todas as chamadas completas) e a seção "Consumo"
+  em texto puro. O evento não passa por `recordProgress` nem pelo `ObservationEmitter`;
+  com o cartão cheio, consumo expulsa a observação mais antiga, nunca um progresso
+  (sem observação, é descartado e `truncated` é marcado). `validateCard` descarta só
+  o consumo inválido. Testes em `tests/test_e3t5_usage_events.py` e
+  `chat/test/consumo.test.mjs`.
+- **Lacunas:** o consumo de uma chamada em andamento se perde se o host morrer;
+  falha de emissão é silenciosa; um Chat anterior ao E3-T5 trata cartão com consumo
+  como corrompido (atualizar Chat e host juntos); sem `observation_context` não há
+  dedup entre chamadas; não há migração nem export do consumo; passos múltiplos,
+  ferramentas e timeout reais só foram cobertos com fluxo simulado.
 
 ## E4 — Comprovação e entrega
 

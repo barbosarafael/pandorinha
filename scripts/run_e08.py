@@ -402,6 +402,71 @@ def progress(stage, state="iniciada", round_number=None, task=None, **extra):
         print("PANDORINHA_EVENT " + json.dumps(event, ensure_ascii=False), flush=True)
 
 
+USAGE_COMPONENTS = (("entrada", ("input",)), ("saida", ("output",)), ("reasoning", ("reasoning",)),
+                    ("cache_leitura", ("cache", "read")), ("cache_escrita", ("cache", "write")))
+USAGE_LINE_LIMIT = 3800  # abaixo das 4096 posições aceitas pela linha do Chat
+
+
+def usage_number(value):
+    return value if type(value) is int and value >= 0 else None
+
+
+class UsageMeter:
+    """E3-T5: soma os `step_finish` de uma chamada ao OpenCode; nunca lê `cost` nem estima."""
+
+    def __init__(self, attribution, model, context=None):
+        self.attribution, self.model = attribution, model
+        self.seen = context.usage_seen if context is not None else set()
+        self.steps, self.malformed = 0, False
+        self.totals = {name: 0 for name, _ in USAGE_COMPONENTS}
+
+    def observe(self, event):
+        if event.get("type") != "step_finish":
+            return
+        part = event.get("part")
+        key = (event.get("sessionID"), part.get("id") if isinstance(part, dict) else None)
+        if not isinstance(key[1], str) or not isinstance(key[0], str):
+            self.malformed = True
+            return
+        if key in self.seen:
+            return
+        self.seen.add(key)
+        self.steps += 1
+        raw = part.get("tokens")
+        for name, path in USAGE_COMPONENTS:
+            value = raw if isinstance(raw, dict) else None
+            for step in path:
+                value = value.get(step) if isinstance(value, dict) else None
+            value = usage_number(value)
+            if value is None:
+                self.malformed = True
+                self.totals[name] = None
+            elif self.totals[name] is not None:
+                self.totals[name] += value
+
+    def event(self, complete):
+        """Evento de consumo da chamada ou None (nenhum passo observado = sem dados, nunca zero)."""
+        if not self.steps:
+            return None
+        event = {"tipo": "consumo", "versao": 1, "papel": self.attribution.get("papel"),
+                 "modelo": self.model}
+        for name in ("task", "rodada"):
+            if self.attribution.get(name) is not None:
+                event[name] = self.attribution[name]
+        event.update(unidade="tokens", origem="opencode:step_finish", passos=self.steps, **self.totals,
+                     completo=bool(complete and not self.malformed))
+        return event
+
+
+def emit_usage(event):
+    """Linha PANDORINHA_EVENT de consumo; só com eventos do Chat e dentro do limite de linha."""
+    if event is None or os.environ.get("PANDORINHA_CHAT_EVENTS") != "1":
+        return
+    line = "PANDORINHA_EVENT " + json.dumps(event, ensure_ascii=False)
+    if len(line.encode()) <= USAGE_LINE_LIMIT:
+        print(line, flush=True)
+
+
 def observation_timestamp():
     try:
         return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -453,6 +518,8 @@ class ObservationContext:
         except Exception:
             self.key = None
         self.seen = set()
+        # E3-T5: passos de consumo já contados (sessionID, part.id), na execução inteira.
+        self.usage_seen = set()
 
     def activity_id(self, event):
         part = event.get("part", {})
@@ -878,7 +945,28 @@ def verify_session(workspace, session, run_id=None, round_number=None):
 
 
 def run_opencode(workspace, prompt, session, run_id=None, round_number=None, observation_context=None,
-                 timeout=OPENCODE_TIMEOUT_SECONDS, agent=None, output=None, *, model):
+                 timeout=OPENCODE_TIMEOUT_SECONDS, agent=None, output=None, consumo=None, *, model):
+    """`consumo` (papel, task, rodada) ativa o evento de consumo da chamada, emitido ao final."""
+    try:
+        meter = UsageMeter(consumo, model, observation_context) if consumo else None
+    except Exception:
+        meter = None  # a captura nunca interfere na chamada
+    complete = False
+    try:
+        result = _run_opencode(workspace, prompt, session, run_id, round_number, observation_context,
+                               timeout, agent, output, meter, model=model)
+        complete = result[1] == 0
+        return result
+    finally:
+        if meter is not None:
+            try:
+                emit_usage(meter.event(complete))
+            except Exception:
+                pass
+
+
+def _run_opencode(workspace, prompt, session, run_id, round_number, observation_context,
+                  timeout, agent, output, meter, *, model):
     if session:
         verify_session(workspace, session, run_id, round_number)
     name = opencode_container_name(run_id, round_number, agent or "run")
@@ -902,8 +990,8 @@ def run_opencode(workspace, prompt, session, run_id=None, round_number=None, obs
     try:
         emitter = observation_emitter()
         observer = (lambda event, timestamp: emitter(event, run_id, round_number, timestamp, observation_context)) if emitter else None
-        found = session_id_from_events(process.stdout, timestamped_observer=observer,
-                                       expected_session=session)
+        found = session_id_from_events(process.stdout, observer=usage_observer(meter),
+                                       timestamped_observer=observer, expected_session=session)
         read_done = True
     except ValueError as exc:
         error = exc
@@ -938,6 +1026,18 @@ def run_opencode(workspace, prompt, session, run_id=None, round_number=None, obs
     if session and found != session:
         raise ValueError("Sessão OpenCode divergente")
     return found, code
+
+
+def usage_observer(meter):
+    if meter is None:
+        return None
+
+    def observe(event):
+        try:
+            meter.observe(event)
+        except Exception:
+            pass  # a captura nunca interfere na leitura do OpenCode
+    return observe
 
 
 def run_staging_git(*args, cwd):
@@ -1352,7 +1452,7 @@ def plan_review_prompt(demand, plan, guidance=None):
 
 
 def run_planning_agent(workspace, agent, prompt, timeout, filename, archive, run_id, observation_context,
-                       model):
+                       model, consumo=None):
     """PM ou revisor do plano: sessão própria, workspace somente leitura e saída isolada."""
     output = Path(workspace) / PLAN_OUTPUT_DIR
     remove_output(output)
@@ -1360,7 +1460,8 @@ def run_planning_agent(workspace, agent, prompt, timeout, filename, archive, run
     try:
         try:
             _, code = run_opencode(workspace, prompt, None, run_id, None, observation_context,
-                                   timeout=timeout, agent=agent, output=output, model=model)
+                                   timeout=timeout, agent=agent, output=output, consumo=consumo,
+                                   model=model)
         except OpenCodeStartupError as exc:
             raise HostFailure("OPENCODE_START_FAILED", str(exc)) from None
         except ValueError as exc:
@@ -1393,7 +1494,7 @@ def plan_demand(workspace, demand, criteria_count, archive, models, record,
     def call(papel, nivel, model, agent, prompt, timeout, filename):
         record(papel, nivel, model)  # antes da chamada: timeout ou falha ainda mostram o modelo
         return run_planning_agent(workspace, agent, prompt, timeout, filename, archive, run_id,
-                                  observation_context, model)
+                                  observation_context, model, {"papel": papel})
 
     try:
         plan = validate_plan(call("pm", None, models["planner"], "planner",
@@ -1512,14 +1613,14 @@ def bounded_review_prompt(demand, plan, task, diff, filename):
 
 
 def review_task(workspace, repo, demand, plan, task, attempt, model, archive, run_id=None,
-                observation_context=None):
+                observation_context=None, consumo=None):
     """Chamada independente da implementação: sessão própria, workspace somente leitura."""
     filename = f"parecer-{attempt}.json"
     prompt = bounded_review_prompt(demand, plan, task, review_diff(workspace, repo), filename)
     try:
         return validate_code_review(run_planning_agent(
             workspace, "code-reviewer", prompt, REVIEW_TIMEOUT_SECONDS, filename, archive, run_id,
-            observation_context, model))
+            observation_context, model, consumo))
     except ValueError:
         # Parecer ausente ou inválido nunca equivale a aprovação; não gasta correção.
         raise infrastructure_failure("OPENCODE_REPORT_INVALID") from None
@@ -1645,9 +1746,12 @@ def main():
             try:
                 if previous and not session_id:
                     raise ValueError("Sessão OpenCode indisponível")
-                session_id, exit_code = run_opencode(workspace, prompt, session_id, run_id, correction_round,
-                                                      observation_context,
-                                                      timeout=TASK_TIMEOUT_SECONDS, model=model)
+                # Rodada só na correção: no desenvolvedor, correction_round é global e herdado de outras tasks.
+                session_id, exit_code = run_opencode(
+                    workspace, prompt, session_id, run_id, correction_round, observation_context,
+                    timeout=TASK_TIMEOUT_SECONDS, model=model,
+                    consumo={"papel": "correcao" if previous else "desenvolvedor", "task": task_id,
+                             "rodada": correction_round if previous else None})
                 if exit_code:
                     raise subprocess.CalledProcessError(exit_code, "OpenCode")
             except OpenCodeStartupError as exc:
@@ -1703,7 +1807,9 @@ def main():
                     progress("revisão", "iniciada", task=task_id)
                 try:
                     review = review_task(workspace, repo, demand, plan, task, attempt, reviewer, archive,
-                                         run_id, observation_context)
+                                         run_id, observation_context,
+                                         {"papel": "revisor_final", "task": task_id,
+                                          "rodada": correction_round})
                 except Exception:
                     # Falha operacional da revisão: encerra sem gastar correção.
                     if task_id:
