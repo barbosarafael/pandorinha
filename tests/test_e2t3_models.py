@@ -165,10 +165,11 @@ class ModelSelectionTests(unittest.TestCase):
             {"papel": "pm", "nivel": None, "modelo": "openai/gpt-5.6-luna#low"},
             {"papel": "arquiteto", "nivel": "baixa", "modelo": "openai/gpt-6-sol#low"},
             {"papel": "revisor_plano", "nivel": None, "modelo": "openai/gpt-6.1-terra#low"},
-            {"papel": "revisor_final", "nivel": "baixa", "modelo": "openai/gpt-6.1-terra#low",
-             "aplicado": False},
             {"papel": "desenvolvedor", "nivel": "baixa", "modelo": "openai/gpt-6.1-sol#low",
              "task": "T1"},
+            # E3-T2: revisor do host, aplicado, no nível da task, após as validações.
+            {"papel": "revisor_final", "nivel": "baixa", "modelo": "openai/gpt-6.1-terra#low",
+             "aplicado": True, "rodada": 0, "task": "T1"},
         ])
 
     def test_architect_uses_highest_level_and_developer_uses_each_task_level(self):

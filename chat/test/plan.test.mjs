@@ -123,12 +123,12 @@ test("E2-T3: validModels aceita só papel, nível e modelo openai conhecidos", (
   for (const bad of [
     [], "x", [{ ...modelos[0], papel: "outro" }], [{ ...modelos[0], nivel: "extrema" }],
     [{ ...modelos[0], modelo: "claude-agent/sonnet" }], [{ ...modelos[0], modelo: "openai/x#hihg" }],
-    [{ ...modelos[0], extra: 1 }], [{ ...modelos[1], aplicado: false }], [{ ...modelos[2], aplicado: true }],
-    [{ ...modelos[3], rodada: 3 }], [{ ...modelos[1], rodada: 1 }], Array(11).fill(modelos[0]),
+    [{ ...modelos[0], extra: 1 }], [{ ...modelos[1], aplicado: false }],
+    [{ ...modelos[3], rodada: 3 }], [{ ...modelos[1], rodada: 1 }], Array(16).fill(modelos[0]),
   ]) assert.equal(validModels(bad), false, JSON.stringify(bad).slice(0, 80));
 });
 
-test("E3-T1: modelos por task — até 10 itens, task só em desenvolvedor/correção e sem repetir", () => {
+test("E3-T1: modelos por task — task só em desenvolvedor/correção/revisor e sem repetir", () => {
   const dev = (task) => ({ papel: "desenvolvedor", nivel: "baixa", modelo: "openai/gpt-6.1-sol#low", task });
   const full = [...modelos.slice(0, 3), { papel: "revisor_plano", nivel: null, modelo: "openai/gpt-6.1-terra#low" },
     dev("T1"), dev("T2"), dev("T3"), dev("T4"), { ...modelos[3], task: "T2" }, { ...modelos[3], rodada: 2 }];
@@ -141,6 +141,38 @@ test("E3-T1: modelos por task — até 10 itens, task só em desenvolvedor/corre
     result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído.", modelos: full } } }));
   assert.match(html, /Desenvolvedor T3 \(baixa\): openai\/gpt-6.1-sol#low/);
   assert.match(html, /Correção T2, rodada 1 \(alta\)/);
+});
+
+test("E3-T2: revisor final aplicado por task e rodada; formato antigo continua válido", () => {
+  const review = (task, rodada = 0) => ({ papel: "revisor_final", nivel: "media", modelo: "openai/gpt-6.1-terra#medium",
+    aplicado: true, rodada, ...(task ? { task } : {}) });
+  const dev = (task) => ({ papel: "desenvolvedor", nivel: "media", modelo: "openai/gpt-6.1-sol#medium", task });
+  const correction = (rodada, task) => ({ papel: "correcao", nivel: "media", modelo: "openai/gpt-6.1-sol#medium",
+    rodada, ...(task ? { task } : {}) });
+  // Pior caso: 3 de planejamento + 4 tasks + 2 correções + 6 revisões = 15.
+  const full = [modelos[0], modelos[1], { papel: "revisor_plano", nivel: null, modelo: "openai/gpt-6.1-terra#low" },
+    ...["T1", "T2", "T3", "T4"].flatMap((t) => [dev(t), review(t)]),
+    correction(1, "T4"), review("T4", 1), correction(2), review(undefined, 2)];
+  assert.equal(full.length, 15);
+  assert.ok(validModels(full));
+  assert.equal(validModels([...full, review("T1")]), false);
+  assert.ok(validModels([modelos[2]]));  // cartão antigo (E2-T3/E3-T1)
+  for (const bad of [
+    [{ ...modelos[2], task: "T1" }], [{ ...modelos[2], rodada: 0 }], [{ ...review("T1"), rodada: 3 }],
+    [{ ...review("T1"), rodada: undefined }], [{ ...review("T 1") }], [{ ...review("T1"), aplicado: "sim" }],
+    [{ papel: "revisor_final", nivel: "media", modelo: "openai/x", aplicado: true }],
+  ]) assert.equal(validModels(bad), false, JSON.stringify(bad).slice(0, 80));
+  const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: false, elapsedMs: 0, events: [],
+    result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído.", modelos: full } } }));
+  assert.match(html, /Revisor final T2 \(media\): openai\/gpt-6.1-terra#medium/);
+  assert.match(html, /Revisor final T4, rodada 1 \(media\)/);
+  assert.doesNotMatch(html, /Revisor final T2[^<]*não aplicado/);
+});
+
+test("E3-T2: cartões com o texto do limite de 6 h 20 min continuam válidos", () => {
+  const base = { id: "12345678-1234-1234-1234-123456789abc", running: false, events: [], elapsedMs: 0 };
+  assert.ok(validateCard({ ...base, result: { status: "falha", etapa: "execução",
+    motivo: "A execução excedeu o limite de segurança de 6 horas e 20 minutos e foi encerrada." } }));
 });
 
 test("E2-T3: modelos sobrevivem à persistência; inválidos são descartados", async () => {

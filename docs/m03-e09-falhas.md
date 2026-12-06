@@ -43,9 +43,9 @@ nível (`baixa`, `media`, `alta`). O host lê o arquivo do repositório (nunca d
 workspace), depois de sincronizar a base e antes de qualquer agente, e passa o
 modelo em `--model`, que prevalece sobre o modelo do `--agent`. PM e revisor do
 plano têm modelo fixo; arquiteto, desenvolvedor e correção usam o nível mais
-alto entre as tasks. O revisor final é subagente do desenvolvedor e usa o
-modelo de `docker/opencode.json`; fica registrado com `aplicado: false` até o
-E3. A fonte de verdade dos modelos é `config/modelos.json`: os modelos dos
+alto entre as tasks. Desde o E3-T2 o revisor final é chamado pelo host após as
+validações de cada task, com `final_reviewer` no nível da task, e registrado com
+`aplicado: true`, `task` e `rodada`; cartões antigos trazem `aplicado: false`. A fonte de verdade dos modelos é `config/modelos.json`: os modelos dos
 agentes em `docker/opencode.json` só valem para subagentes. O resultado registra em `modelos` o papel, o nível e o modelo solicitado,
 antes de cada chamada. Configuração inválida para sem fallback:
 

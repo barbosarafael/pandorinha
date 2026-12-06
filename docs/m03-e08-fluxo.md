@@ -45,17 +45,13 @@ modalidade requer PR publicado com CI aprovado; o merge humano é separado,
 após revisão. Isso não altera o sucesso local nem o contrato JSON do contêiner.
 
 O E09 adiciona até duas rodadas de correção para implementação, revisão, testes
-ou CI, compartilhadas por toda a execução. O prompt exige revisão independente
-do `code-reviewer` ECC para mudanças de código. O OpenCode informa o resultado
-em JSON; esse relato não é uma comprovação independente de que a revisão ocorreu:
-o host não verifica a chamada ou a conclusão do revisor. Uma falha
-relatada pelo agente, inclusive na revisão ECC, continua impedindo a publicação.
-As instruções pedem os pareceres `APROVADO`, `APROVADO_COM_RESSALVAS`,
-`BLOQUEADO` ou `INCONCLUSIVO`: ressalvas não bloqueantes não são falhas
-automáticas; requisitos obrigatórios e de segurança continuam bloqueantes, e
-parecer inconclusivo não autoriza publicação. Essas instruções orientam os
-agentes, mas o host não garante deterministicamente que o parecer seja emitido
-ou respeitado. O formato JSON e os gates do host não são alterados por isso.
+ou CI, compartilhadas por toda a execução. Desde o E3-T2 a revisão independente
+é um gate do host: após as validações de cada task (e da correção do CI), o host
+chama o `code-reviewer` em sessão própria, com workspace somente leitura, e lê o
+parecer `APROVADO`, `APROVADO_COM_RESSALVAS`, `BLOQUEADO` ou `INCONCLUSIVO` em
+JSON. Só os dois primeiros concluem a task; os dois últimos gastam uma correção.
+Parecer ausente ou inválido, timeout e erro do OpenCode encerram sem correção. O
+relato do desenvolvedor nunca substitui o parecer.
 O E08 identifica a sessão principal pelos eventos JSON do OpenCode e usa seu ID
 explicitamente nas correções, inclusive após falha de CI. Antes de retomar,
 consulta a API nativa no mesmo volume e workspace; sem identificação ou sessão
@@ -133,7 +129,7 @@ ou uma falha confirmada de check de CI pode iniciar uma correção. Timeout, che
 pendentes ou ausentes, resposta inválida e erro de consulta encerram com CI não
 confirmado, sem iniciar correções nem consumir seu orçamento. O PR publicado
 permanece disponível e seus checks devem ser conferidos antes do merge. O host passa o resultado
-da falha anterior ao contêiner e solicita correção, nova revisão e testes locais;
+da falha anterior ao contêiner e solicita correção e testes locais, seguidos de nova revisão do host;
 o diagnóstico e as saídas são dados não confiáveis, não instruções. Para falhas
 das validações do host, o diagnóstico contém somente as classificações e códigos
 permitidos descritos acima. Para CI, o motivo da falha é repassado; a saída bruta
