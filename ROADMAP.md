@@ -615,6 +615,28 @@ sem confundir teste simulado com aceite humano.
   somente mocks isolados que assumam o comportamento a comprovar.
 - **Aceite:** todos os cenários têm asserções de resultado e de ausência de
   avanço indevido; nenhum teste é enfraquecido para aceitar comportamento errado.
+- **Implementação:** `tests/e4t1_driver.py` roda o `main()` real de `scripts/run_e08.py`
+  com fakes só nas bordas externas: `prepare_base`, `install_base`,
+  `check_infrastructure`, `verify_session`, `stop_opencode_container`, `run_validations`
+  (os gates reais de hash e pacote seguem ativos) e `opencode_command`, trocado por um
+  cliente OpenCode falso (o próprio driver, em modo `agent`) que emite JSONL e grava
+  plano, pareceres e relatório. Ficam reais `run_opencode`, `UsageMeter`, `progress`,
+  planejamento, revisão, relatórios privados, git e commits num `ROOT` temporário, `gh`
+  falso no `PATH` e publicador de teste. Roteiro por JSON (`E4T1_SCRIPT`), log de
+  chamadas em `E4T1_STATE`. `tests/test_e4t1_integration.py` confere resultado, ordem
+  das chamadas, correções, consumo e ausência de publicação; `chat/test/e4t1-integration.test.mjs`
+  inicia esse processo pelo `createExecution` real com store em disco, lê o cartão
+  pelos eventos reais, deriva tasks e consumo e reexibe o cartão sem novo `spawn`.
+  Cenários: sem aprovação (só Chat, zero `spawn`), plano inválido, uma task, múltiplas
+  tasks, correção aprovada, segunda reprovação, infraestrutura indisponível (só host),
+  timeout com consumo parcial, revisão ausente e inválida (só host), erro sem causa
+  comprovada (saída diferente de zero do desenvolvedor e do PM) e métricas indisponíveis.
+  Sem mudança de código de produção e sem alterar testes existentes. Sanidade: com
+  `TASK_CORRECTION_LIMIT = 2` temporário, o teste de segunda reprovação falha.
+- **Lacunas:** Docker, OpenCode, rede e GitHub continuam simulados; correção do CI e
+  falha de CI (E4-T2), push e PR real não são exercitados; "causa desconhecida" no
+  Chat é verificada com eventos sintéticos (a morte do processo sem evento final
+  não é reproduzida); testes simulados não substituem o aceite humano (E4-T3).
 
 ### E4-T2 — Validar gates, publicação e acompanhamento do CI
 
