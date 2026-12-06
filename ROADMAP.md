@@ -521,7 +521,17 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   `tests/test_e3t4_task_events.py` e `chat/test/task-status.test.mjs`.
 - **Lacunas:** falha no commit após revisão aprovada mantém a task exibida como
   concluída. A correção do CI (sem task) só aparece na linha do tempo. Export sem
-  a lista de tasks.
+  a lista de tasks. Task concluída exibe a última etapa registrada ("execução").
+- **Validação real:** demanda de demonstração com 2 tasks dependentes no mesmo
+  arquivo (`fffa3475`, PR #98, mergeado): pareceres `parecer-T1-0` e `parecer-T2-0`
+  APROVADO, sem achados; commits `(T1)` e `(T2)`, só `docs/demo/e3t4-validacao.md`
+  e CI aprovado. O cartão final mostrou a seção "Tasks" com T1 e T2 `concluída`,
+  `correções: 0`, e a linha do tempo execução iniciada → revisão iniciada → revisão
+  concluída → execução concluída por task, sem revisão duplicada; reexibido após o
+  encerramento, manteve 2 tasks e não iniciou nova execução. Não comprovado na
+  tela: `pendente` após o planejamento, `em revisão` com "Task atual" e recarga
+  durante a revisão (cobertos só pelos testes simulados). Não cobre correção nem
+  falha reais.
 
 ### E3-T5 — Registrar consumo disponível por agente e rodada
 
