@@ -175,12 +175,27 @@ def make_root(base):
 
 
 def make_gh(base):
-    path = base / "bin"
-    path.mkdir()
-    gh = path / "gh"
+    """Grava o `gh` falso como script Python, sem bit de execução: o contêiner do E08 monta
+    /tmp com noexec. Só `subprocess.run(["gh", ...])` do host é redirecionado (`GhRedirect`),
+    que é o único formato de chamada de `run_e08.py`; outra forma exigiria ampliar o proxy."""
+    gh = base / "gh.py"
     gh.write_text(GH)
-    gh.chmod(0o755)
-    return path
+    return gh
+
+
+class GhRedirect:
+    """Proxy de `subprocess` para o módulo do host: `gh ...` roda `python gh.py ...`."""
+
+    def __init__(self, real, gh):
+        self._real, self._gh = real, gh
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def run(self, args, *rest, **kwargs):
+        if isinstance(args, (list, tuple)) and args and args[0] == "gh":
+            args = [sys.executable, str(self._gh), *args[1:]]
+        return self._real.run(args, *rest, **kwargs)
 
 
 def host_main():
@@ -191,7 +206,7 @@ def host_main():
     config = script()
     base = Path(tempfile.mkdtemp(prefix="e4t1-"))
     flow.ROOT = make_root(base)
-    os.environ["PATH"] = f"{make_gh(base)}:{os.environ['PATH']}"
+    gh = make_gh(base)
     counts = {}
 
     if config.get("publish_fail"):
@@ -220,6 +235,7 @@ def host_main():
             patch.object(flow, "verify_session"), \
             patch.object(flow, "stop_opencode_container", return_value=True), \
             patch.object(flow, "run_validations", run_validations), \
+            patch.object(flow, "subprocess", GhRedirect(flow.subprocess, gh)), \
             patch.object(flow.time, "sleep"), \
             patch.object(flow, "TASK_TIMEOUT_SECONDS", config.get("timeout_s", 60)):
         flow.main()
