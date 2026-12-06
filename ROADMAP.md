@@ -366,8 +366,11 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   plano inteiro. Uma decisão necessária na T2 em diante perde os commits locais
   das tasks anteriores (retomada fora do escopo); o mesmo vale para falha
   esgotada numa task posterior: nada é publicado. Cada task repete as
-  validações do host (~até 40 min). Sem execução real comprovada até a
-  validação manual.
+  validações do host (~até 40 min).
+- **Validação real:** demanda de demonstração com 2 tasks (PR #88, fechado
+  sem merge): commits `(T1)` e `(T2)` em ordem, T1 sem antecipar a T2, só os
+  arquivos do escopo alterados e CI aprovado. Comprova o fluxo em um caso
+  simples; não cobre falha intermediária real nem correção.
 
 ### E3-T2 — Acionar e acompanhar o revisor independente
 
