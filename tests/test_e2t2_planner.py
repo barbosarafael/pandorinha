@@ -194,7 +194,7 @@ class PlanningFlowTests(unittest.TestCase):
                                            {"id": "T2", "titulo": "Gerar CSV"}])
         self.assertIn("tentativa-plano.json", archived)
         self.assertIn("tentativa-parecer-plano.json", archived)
-        harness.progress.assert_any_call("planejamento", "concluída", None)
+        harness.progress.assert_any_call("planejamento", "concluída", None, plano=result["plano"])
 
     def assert_blocked(self, fake, code, harness_result):
         result, harness, _ = harness_result

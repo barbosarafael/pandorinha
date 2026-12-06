@@ -3,6 +3,7 @@ import { CheckCircle2, Circle, Clock3, GitPullRequest, XCircle } from "lucide-re
 import { canExportExecution, executionMarkdown } from "./execution-export.mjs";
 import { downloadMarkdown } from "./markdown-download.mjs";
 import { DECISION } from "../lib/decision.mjs";
+import { deriveTasks } from "../lib/task-status.mjs";
 
 const styles = {
   iniciada: ["text-indigo-300", Circle],
@@ -50,6 +51,7 @@ export function ExecutionCard({ execution, now }) {
   const observationTime = typeof observedAt === "string" ? Date.parse(observedAt) : NaN;
   const age = Number.isFinite(now) && Number.isFinite(observationTime) && now >= observationTime ? Math.floor((now - observationTime) / 1000) : null;
   const lastEvent = events.filter((event) => event.etapa).at(-1);
+  const taskView = deriveTasks(events, result, { running, unconfirmed });
   const timeline = [];
   for (const event of events) {
     const previous = timeline.at(-1);
@@ -107,6 +109,15 @@ export function ExecutionCard({ execution, now }) {
     execution.truncated && h("p", { className: "px-4 pb-4 text-amber-300" }, "Linha do tempo incompleta: limite de eventos atingido."),
     execution.truncated && Object.values(execution.summary?.failures ?? {}).map((failure, i) =>
       h("p", { key: i, className: "px-4 pb-2 text-red-300" }, `Falha registrada: ${stageLabel(failure)}: falhou`)),
+    // E3-T4: títulos do plano são texto não confiável; somente texto puro.
+    taskView && h("div", { className: "px-4 pb-4 sm:px-5" },
+      h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Tasks"),
+      h("ol", { className: "ml-5 list-decimal" }, taskView.tasks.map((task) =>
+        h("li", { key: task.id, className: "whitespace-pre-wrap break-words text-zinc-100" },
+          `${task.id}${task.titulo ? ` — ${task.titulo}` : ""}: ${task.estado}` +
+            (task.etapa && task.estado !== "pendente" ? ` — etapa: ${task.etapa}` : "") +
+            ` — correções: ${task.correcoes}` + (task.erro ? ` — erro: ${task.erro}` : ""),
+          task.id === taskView.atual && h("span", { className: "ml-2 text-xs font-medium text-indigo-300" }, "Task atual"))))),
     h("div", { className: "px-4 pb-4 sm:px-5" },
       h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Etapas"),
       h("ol", { className: "ml-2 border-l border-white/15" }, grouped.map((item, i) => item.completed

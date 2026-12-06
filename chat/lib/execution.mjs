@@ -129,7 +129,7 @@ export function createExecution(options = {}) {
         const base = process.env.PANDORINHA_EXECUTION_BASE || "main";
         const child = spawn("python3", [path.join(root, "scripts/run_e08.py"), "--base", base, "--branch", branch,
           `--title=${input.title}`, `--criteria-count=${criteriaCount}`, "--demand", files.demand, "--result", files.result],
-        { cwd: root, shell: false, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONUNBUFFERED: "1", PANDORINHA_CHAT_EVENTS: "1" } });
+        { cwd: root, shell: false, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", PANDORINHA_CHAT_EVENTS: "1" } });
         let buffer = "";
         let finished = false;
         child.stdout.setEncoding("utf8");

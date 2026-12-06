@@ -465,7 +465,8 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   avaliado pelo revisor do host; `correcoes` passa a contar a correção ao ser gasta, inclusive
   quando a task para por decisão ou falha operacional
   (`tests/test_e3t3_scope_inventory.py`). A aceitação do inventário ainda depende do modelo.
-- **Lacunas:** `correcoes` não é exibido no Chat (E3-T4). As instruções do
+- **Lacunas:** `correcoes` passou a ser exibido por task no E3-T4 (contado pelos
+  eventos de correção). As instruções do
   contêiner em `AGENTS.md` e `docs/m03-e08-fluxo.md` foram atualizadas para a
   política do E3-T3 (PR #96); docs históricos mantêm o texto da época. Diff cortado tende a INCONCLUSIVO no escopo
   de arquivos; enviar a lista `--name-status` à parte só se ocorrer na prática.
@@ -498,6 +499,29 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   não existe segunda fonte conflitante de estado.
 - **Desejável:** restaurar a visualização do estado persistido e apresentar
   duração quando observável; não prometer retomada automática de processos.
+- **Decisões humanas:** o host emite o plano e a revisão por task no canal
+  `PANDORINHA_EVENT` existente; duração por task fica fora do escopo.
+- **Implementação:** `progress(..., **extra)` em `scripts/run_e08.py`:
+  `planejamento concluída` leva `plano` (`id`, `titulo`); `revisão` (só `task`)
+  iniciada, concluída (qualquer parecer válido) ou falhou (exceção do revisor);
+  `execução`/`correção falhou` levam `causa` `reprovação` ou `operacional`
+  (resultado com `codigo` ou exceção). Eventos em UTF-8 (`ensure_ascii=False`,
+  `PYTHONIOENCODING=utf-8`): o pior caso do plano cabe nas 4096 posições da linha.
+  No Chat, `progress()` valida os campos (inválido descarta só o campo; revisão
+  sem task invalida o evento), o resumo aceita `revisão:T` (até 4 por etapa) e
+  `correção:3`. `chat/lib/task-status.mjs` (`deriveTasks`) deriva a lista só de
+  eventos e resultado e documenta as transições: pendente, em andamento, em
+  revisão, em correção, concluída (só com revisão concluída após a última
+  execução/correção; terminal) e falhou (reprovação, falha operacional ou causa
+  desconhecida); task ativa ao fim vira "interrompida: decisão necessária" ou
+  "interrompida, causa desconhecida", e encerramento não confirmado é rotulado.
+  Correções contam eventos `correção iniciada`; o plano vem do evento, do
+  resultado ou, em cartões antigos, dos ids observados (sem pendentes inventados).
+  O cartão mostra a seção "Tasks" em texto puro. Testes em
+  `tests/test_e3t4_task_events.py` e `chat/test/task-status.test.mjs`.
+- **Lacunas:** falha no commit após revisão aprovada mantém a task exibida como
+  concluída. A correção do CI (sem task) só aparece na linha do tempo. Export sem
+  a lista de tasks.
 
 ### E3-T5 — Registrar consumo disponível por agente e rodada
 
