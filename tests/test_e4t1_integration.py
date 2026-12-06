@@ -31,6 +31,11 @@ class Run:
         self.calls = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
         publish = root / "state" / "publish.log"
         self.published = publish.read_text().splitlines() if publish.exists() else []
+        gh = root / "state" / "gh.log"
+        self.gh = gh.read_text().splitlines() if gh.exists() else []
+        remote = root / "state" / "remote.git"
+        self.pushed = int(subprocess.check_output(
+            ["git", "-C", str(remote), "rev-list", "--count", "--branches"], text=True)) if remote.exists() else 0
 
     def roles(self):
         return [(call["papel"], call["task"]) for call in self.calls]
@@ -171,6 +176,80 @@ class OperationalFailureTests(unittest.TestCase):
     def test_planner_exit_error_stops_before_architect(self):
         run = run_driver(self, {"tasks": ["T1"], "pm": "erro"})
         self.assert_stopped(run, "OPENCODE_RUN_FAILED", [("pm", None)])
+
+
+FAIL = {"rc": 1, "out": "test\tfail\t1s\thttp://x\n"}
+PASS = {"rc": 0, "out": "test\tpass\t1s\thttp://x\n"}
+PENDING = {"rc": 8, "out": "test\tpending\t0\thttp://x\n"}
+PR = "https://github.com/barbosarafael/pandorinha/pull/1"
+
+
+class CIAndPublicationTests(unittest.TestCase):
+    def ci_run(self, checks, **extra):
+        run = run_driver(self, {"tasks": ["T1"], "checks": checks, **extra})
+        self.assertEqual(run.result.get("pr") is not None, bool(run.published) and not extra.get("publish_fail"))
+        return run
+
+    def test_pending_then_approved_checks_succeed_after_one_publication(self):
+        run = self.ci_run([PENDING, PENDING, PASS])
+        self.assertEqual(run.code, 0, run.stderr)
+        self.assertEqual((run.result["status"], run.result["ci"], run.result["pr"]), ("sucesso", "aprovado", PR))
+        self.assertEqual(run.gh.count("pr checks"), 3)
+        self.assertEqual((len(run.published), run.pushed), (1, 2))
+        self.assertNotIn("correcao", [c["papel"] for c in run.usage])
+
+    def test_failed_check_gets_one_ci_correction_then_approves(self):
+        run = self.ci_run([FAIL, PASS])
+        self.assertEqual(run.code, 0, run.stderr)
+        self.assertEqual((run.result["status"], run.result["ci"]), ("sucesso", "aprovado"))
+        self.assertEqual(run.result["correcoes"], {"T1": 0, "ci": 1})
+        self.assertEqual([c["papel"] for c in run.calls if c["task"] is None and c["papel"] in ("desenvolvedor", "revisor_final")],
+                         ["desenvolvedor", "revisor_final"])
+        self.assertEqual(run.gh.count("pr checks"), 2)
+        self.assertEqual((len(run.published), run.pushed), (1, 3))  # base + task + correção do CI na mesma branch
+
+    def test_second_ci_failure_stops_without_another_correction(self):
+        run = self.ci_run([FAIL, FAIL])
+        self.assertNotEqual(run.code, 0)
+        self.assertEqual((run.result["status"], run.result["etapa"], run.result["ci"]), ("falha", "CI", "reprovado"))
+        self.assertEqual(run.result["correcoes"], {"T1": 0, "ci": 1})
+        self.assertEqual(run.result["pr"], PR)
+        self.assertEqual(run.gh.count("pr checks"), 2)
+        self.assertEqual((len(run.published), run.pushed), (1, 3))
+
+    def test_checks_pending_until_the_deadline_are_not_success_and_spend_no_correction(self):
+        run = self.ci_run([PENDING])
+        self.assertNotEqual(run.code, 0)
+        self.assertEqual((run.result["status"], run.result["ci"], run.result["codigo"]), ("falha", "pendente", "CI_TIMEOUT"))
+        self.assertEqual(run.result["correcoes"], {"T1": 0})
+        self.assertEqual(run.result["pr"], PR)
+        self.assertEqual((len(run.published), run.pushed), (1, 2))
+
+    def test_ambiguous_check_response_is_unconfirmed_and_spends_no_correction(self):
+        run = self.ci_run([{"rc": 0, "out": "resposta inesperada"}])
+        self.assertEqual((run.result["status"], run.result["ci"], run.result["codigo"]),
+                         ("falha", "nao_confirmado", "CI_UNCONFIRMED"))
+        self.assertEqual(run.result["correcoes"], {"T1": 0})
+        self.assertEqual(run.gh.count("pr checks"), 1)
+
+    def test_failed_publication_has_no_pr_and_never_queries_ci(self):
+        run = self.ci_run([PASS], publish_fail=True)
+        self.assertNotEqual(run.code, 0)
+        self.assertEqual((run.result["status"], run.result["etapa"]), ("falha", "publicação"))
+        self.assertNotIn("pr", run.result)
+        self.assertNotIn("ci", run.result)
+        self.assertEqual(run.gh, [])
+        self.assertEqual(run.pushed, 0)
+
+    def test_rejected_local_gate_publishes_nothing_and_queries_no_ci(self):
+        gate = {"gates": "falha"}
+        run = run_driver(self, {"tasks": ["T1"], "attempts": {"T1": [gate, gate]}})
+        self.assertNotEqual(run.code, 0)
+        self.assertEqual(run.result["status"], "falha")
+        self.assertNotEqual(run.result["etapa"], "CI")
+        self.assertEqual((run.published, run.gh, run.pushed), ([], [], 0))
+        self.assertNotIn("pr", run.result)
+        self.assertNotIn("ci", run.result)
 
 
 if __name__ == "__main__":

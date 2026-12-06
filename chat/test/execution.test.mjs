@@ -184,3 +184,23 @@ test("demanda incompleta ou no formato antigo não inicia processo nem prepara a
   assert.equal(calls, 0);
   assert.equal(execution.get("s"), null);
 });
+
+test("E4-T2: o estado do CI do resultado é preservado só quando está na lista fechada", async () => {
+  const pr = "https://github.com/barbosarafael/pandorinha/pull/7";
+  for (const [ci, expected] of [["aprovado", "aprovado"], ["pendente", "pendente"], ["reprovado", "reprovado"],
+    ["nao_confirmado", "nao_confirmado"], ["qualquer", undefined], [1, undefined], [undefined, undefined]]) {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    const execution = createExecution({
+      spawn: () => child,
+      prepare: async () => ({ demand: "/tmp/d", result: "/tmp/r", cleanup: async () => {} }),
+      readResult: async () => ({ status: "falha", etapa: "CI", motivo: "x", pr, ...(ci === undefined ? {} : { ci }) }),
+    });
+    await execution.start("s", { resultado: "teste", fora_escopo: "Nada", criterios: "Ok", title: "T", approved: true, kind: "implementacao" });
+    child.emit("close", 1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(execution.get("s").result.ci, expected, String(ci));
+    assert.equal(execution.get("s").result.pr, pr);
+  }
+});

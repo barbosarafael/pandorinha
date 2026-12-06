@@ -46,7 +46,9 @@ export function ExecutionCard({ execution, now }) {
   const current = running && !unconfirmed && last?.estado === "iniciada" ? last : null;
   const status = unconfirmed ? "não confirmada" : running ? "em andamento" : result ? result.status : "encerrada";
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
-  const ci = result?.etapa === "CI" && result.status === "sucesso" ? "aprovado" : "não confirmado";
+  // "aprovado" só com sucesso; os demais estados vêm do resultado validado (E4-T2).
+  const ci = result?.etapa === "CI" && result.status === "sucesso" ? "aprovado"
+    : result?.ci === "pendente" || result?.ci === "reprovado" ? result.ci : "não confirmado";
   const prNumber = result?.pr?.match(/\/pull\/(\d+)\/?(?:[?#]|$)/)?.[1];
   const observedAt = execution.summary?.lastObservationAt ?? null;
   const observationTime = typeof observedAt === "string" ? Date.parse(observedAt) : NaN;

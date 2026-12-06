@@ -169,3 +169,16 @@ test("limite sem encerramento confirmado não aparece como em andamento", () => 
   assert.match(html, /nova demanda/i);
   assert.doesNotMatch(html, /em andamento/);
 });
+
+test("E4-T2: o cartão distingue CI aprovado, pendente, reprovado e não confirmado", () => {
+  const pr = "https://github.com/barbosarafael/pandorinha/pull/7";
+  const card = (result) => render({ running: false, elapsedMs: 1, events: [], result: { motivo: "m", pr, ...result } });
+  assert.match(card({ status: "sucesso", etapa: "CI", ci: "aprovado" }), /CI: aprovado/);
+  assert.match(card({ status: "falha", etapa: "CI", ci: "pendente" }), /CI: pendente/);
+  assert.match(card({ status: "falha", etapa: "CI", ci: "reprovado" }), /CI: reprovado/);
+  assert.match(card({ status: "falha", etapa: "CI", ci: "nao_confirmado" }), /CI: não confirmado/);
+  assert.match(card({ status: "falha", etapa: "CI" }), /CI: não confirmado/);
+  // "aprovado" nunca vem de um resultado que não é sucesso.
+  assert.match(card({ status: "falha", etapa: "CI", ci: "aprovado" }), /CI: não confirmado/);
+  assert.match(card({ status: "falha", etapa: "CI", ci: "reprovado" }), /Abrir PR #7/);
+});

@@ -47,10 +47,13 @@ function safeResult(result) {
   };
 }
 
+const CI_STATES = new Set(["aprovado", "pendente", "reprovado", "nao_confirmado"]);
+
 function extras(result) {
   return {
     ...(Number.isInteger(result.rodadas_correcao) && result.rodadas_correcao >= 0 && result.rodadas_correcao <= 3 ? { rodadas_correcao: result.rodadas_correcao } : {}),
     ...(typeof result.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr) ? { pr: result.pr } : {}),
+    ...(CI_STATES.has(result.ci) ? { ci: result.ci } : {}),
     ...(validPlan(result.plano) ? { plano: result.plano.map(({ id, titulo }) => ({ id, titulo })) } : {}),
     ...(result.codigo === "PLAN_REJECTED" && validReviewReason(result.parecer_motivo) ? { parecer_motivo: result.parecer_motivo } : {}),
     ...(validModels(result.modelos) ? { modelos: result.modelos.map((item) => ({ ...item })) } : {}),

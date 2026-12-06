@@ -131,13 +131,41 @@ def agent_main(workspace, agent, output, session, model, prompt):
     return 0
 
 
+# Publicador de teste: registra, falha sob demanda e publica no remoto local (E4-T2).
+PUBLISHER = """set -eu
+printf "publicado %s\\n" "$1" >> "$E4T1_STATE/publish.log"
+test ! -e "$E4T1_STATE/publish_fail" || { echo "push rejeitado" >&2; exit 1; }
+git init -q --bare "$E4T1_STATE/remote.git"
+git remote add origin "$E4T1_STATE/remote.git"
+git push -q origin "HEAD:refs/heads/$1"
+"""
+
+# `gh` falso: `pr checks` devolve as respostas do roteiro em ordem (a última se repete).
+GH = """#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+state = Path(os.environ["E4T1_STATE"])
+with (state / "gh.log").open("a") as log:
+    log.write(" ".join(sys.argv[1:3]) + "\\n")
+if sys.argv[1:3] == ["pr", "view"]:
+    print("https://github.com/barbosarafael/pandorinha/pull/1")
+elif sys.argv[1:3] == ["pr", "checks"]:
+    answers = json.loads(Path(os.environ["E4T1_SCRIPT"]).read_text()).get(
+        "checks", [{"rc": 0, "out": "test\\tpass\\t1s\\thttp://x\\n"}])
+    seen = (state / "gh.log").read_text().splitlines().count("pr checks")
+    answer = answers[min(seen, len(answers)) - 1]
+    sys.stdout.write(answer["out"])
+    sys.stderr.write(answer.get("err", ""))
+    sys.exit(answer["rc"])
+"""
+
+
 def make_root(base):
     """Repositório Git temporário no lugar do ROOT: o clone do host nunca toca o real."""
     root = base / "root"
     for path, text in (("chat/package.json", "{}\n"), ("chat/package-lock.json", "{}\n"),
                        ("tests/.keep", ""), (".gitignore", "node_modules\n"),
-                       ("scripts/publish_e07.sh",
-                        'printf "publicado %s\\n" "$1" >> "$E4T1_STATE/publish.log"\n')):
+                       ("scripts/publish_e07.sh", PUBLISHER)):
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text)
     git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
@@ -150,9 +178,7 @@ def make_gh(base):
     path = base / "bin"
     path.mkdir()
     gh = path / "gh"
-    gh.write_text('#!/bin/sh\ncase "$1 $2" in\n'
-                  '"pr view") echo https://github.com/barbosarafael/pandorinha/pull/1;;\n'
-                  '"pr checks") printf "test\\tpass\\t1s\\thttp://x\\n";;\nesac\n')
+    gh.write_text(GH)
     gh.chmod(0o755)
     return path
 
@@ -167,6 +193,9 @@ def host_main():
     flow.ROOT = make_root(base)
     os.environ["PATH"] = f"{make_gh(base)}:{os.environ['PATH']}"
     counts = {}
+
+    if config.get("publish_fail"):
+        (STATE / "publish_fail").write_text("")
 
     def check_infrastructure():
         if config.get("infra"):
@@ -191,6 +220,7 @@ def host_main():
             patch.object(flow, "verify_session"), \
             patch.object(flow, "stop_opencode_container", return_value=True), \
             patch.object(flow, "run_validations", run_validations), \
+            patch.object(flow.time, "sleep"), \
             patch.object(flow, "TASK_TIMEOUT_SECONDS", config.get("timeout_s", 60)):
         flow.main()
 
