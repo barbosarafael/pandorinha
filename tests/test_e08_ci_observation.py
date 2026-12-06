@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,7 @@ class CIObservationTests(unittest.TestCase):
 
     def test_unconfirmed_ci_never_starts_corrections_or_loses_published_pr(self):
         scenarios = {
+            "other_pending": [subprocess.CompletedProcess([], 1, "GitGuardian\tpending\t0\turl\n", "")] * 60,
             "pending": [subprocess.CompletedProcess([], 1, "test\tpending\t0\turl\n", "")] * 60,
             "missing": [subprocess.CompletedProcess([], 1, "", "no checks reported")] * 60,
             "required_absent": [subprocess.CompletedProcess([], 0, "GitGuardian Security Checks\tpass\t1s\turl\n", "")] * 60,
@@ -97,6 +99,7 @@ class CIObservationTests(unittest.TestCase):
                 self.assertEqual(result["status"], "falha")
                 self.assertEqual(result["etapa"], "CI")
                 self.assertIn("CI não confirmado", result["motivo"])
+                self.assertEqual(result["ci"], "pendente" if name in ("pending", "missing_pending") else "nao_confirmado")
                 self.assertEqual(result["rodadas_correcao"], 0)
                 self.assertEqual(executions, 1)
                 self.assertEqual(publications, 1)
@@ -107,8 +110,14 @@ class CIObservationTests(unittest.TestCase):
         passed = subprocess.CompletedProcess([], 0, "test\tpass\t10s\turl\nlint\tskipping\t0\turl\n", "")
         result, executions, _, _ = self.run_flow([passed])
         self.assertEqual(result["status"], "sucesso")
+        self.assertEqual(result["ci"], "aprovado")
         self.assertEqual(result["rodadas_correcao"], 0)
         self.assertEqual(executions, 1)
+
+    def test_required_check_is_the_job_declared_in_the_ci_workflow(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        jobs = re.search(r"^jobs:\n((?:  [\w-]+:\n(?:    .*\n|\n)*)+)", workflow, re.M).group(1)
+        self.assertIn(flow.REQUIRED_CHECK, re.findall(r"^  ([\w-]+):", jobs, re.M))
 
     def test_waits_until_required_test_check_is_approved(self):
         checks = [
@@ -137,6 +146,7 @@ class CIObservationTests(unittest.TestCase):
         failed = subprocess.CompletedProcess([], 1, "test\tfail\t10s\turl\n", "")
         result, executions, _, staging = self.run_flow([failed, failed, failed])
         self.assertEqual(result["status"], "falha")
+        self.assertEqual(result["ci"], "reprovado")
         self.assertEqual(result["rodadas_correcao"], 1)  # E3-T3: uma correção própria do CI
         self.assertEqual(executions, 2)
         self.assertEqual(sum(call.args[0] == "push" for call in staging), 1)
@@ -149,6 +159,7 @@ class CIObservationTests(unittest.TestCase):
         self.assertEqual(result["rodadas_correcao"], 1)
         self.assertEqual(executions, 2)
         self.assertIn("CI não confirmado", result["motivo"])
+        self.assertEqual(result["ci"], "nao_confirmado")
 
 
 if __name__ == "__main__":

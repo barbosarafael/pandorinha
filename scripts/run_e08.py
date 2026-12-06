@@ -36,17 +36,26 @@ class HostFailure(RuntimeError):
         self.codigo = codigo
 
 
+REQUIRED_CHECK = "test"  # job de .github/workflows/ci.yml (guardado por teste)
+
+
 class CITimeout(TimeoutError):
     codigo = "CI_TIMEOUT"
 
+    def __init__(self, message, ci="nao_confirmado"):
+        super().__init__(message)
+        self.ci = ci
+
 
 class CIUnconfirmed(HostFailure):
+    ci = "nao_confirmado"
+
     def __init__(self):
         super().__init__("CI_UNCONFIRMED", "CI não confirmado: falha ou resposta inválida na consulta ao GitHub")
 
 
 class CICheckFailed(RuntimeError):
-    pass
+    ci = "reprovado"
 
 
 class OpenCodeStartupError(ValueError):
@@ -1092,6 +1101,7 @@ def prepare_base(root, base, remote_url):
 
 def wait_checks(branch, attempts=60):
     deadline = time.monotonic() + 300
+    pending = False
     for attempt in range(attempts):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -1109,13 +1119,15 @@ def wait_checks(branch, attempts=60):
             print(result.stdout, end="", flush=True)
         lines = [line.split("\t") for line in result.stdout.splitlines() if line.strip()]
         missing = not lines and "no checks reported" in result.stderr.lower()
+        pending = False
         if not missing:
             if result.stderr.strip() or not lines or any(len(line) < 4 for line in lines):
                 raise CIUnconfirmed()
             states = [line[1].strip().lower() for line in lines]
             if any(state not in ("pass", "fail", "pending", "skipping") for state in states):
                 raise CIUnconfirmed()
-            required = [line[1].strip().lower() for line in lines if line[0].strip() == "test"]
+            required = [line[1].strip().lower() for line in lines if line[0].strip() == REQUIRED_CHECK]
+            pending = "pending" in required
             if result.returncode == 1 and "fail" in states and required:
                 raise CICheckFailed("Check de CI com falha confirmada: " + result.stdout.strip())
             if result.returncode == 0 and all(
@@ -1132,7 +1144,8 @@ def wait_checks(branch, attempts=60):
             if remaining <= 0:
                 break
             time.sleep(min(5, remaining))
-    raise CITimeout("CI não confirmado: checks pendentes ou ausentes após cinco minutos")
+    raise CITimeout("CI não confirmado: checks pendentes ou ausentes após cinco minutos",
+                    "pendente" if pending else "nao_confirmado")
 
 
 DECISION = "decisão necessária"
@@ -1885,10 +1898,11 @@ def main():
                 start("CI")
                 wait_checks(args.branch)
                 finish("concluída")
-                result.update(status="sucesso", etapa="CI", motivo="checks concluídos")
+                result.update(status="sucesso", etapa="CI", motivo="checks concluídos", ci="aprovado")
                 break
             except CICheckFailed as exc:
-                finish("falhou")
+                result["ci"] = exc.ci
+                finish("falhou")  # o ci volta a ser avaliado após a correção
                 failure = {"status": "falha", "etapa": "CI", "motivo": str(exc)}
                 failures.append(failure.copy())
                 # Correção da demanda inteira (task=None), na sessão da última task.
@@ -1900,6 +1914,7 @@ def main():
                 if result["status"] != "sucesso":
                     raise RuntimeError(f"CI reprovado com o limite de {CI_CORRECTION_LIMIT} correção do CI "
                                        f"esgotado: {result['motivo']}")
+                result.pop("ci")  # a correção ainda não foi verificada pelo CI
                 result.update(status="falha", etapa="publicação", motivo="correção não publicada")
                 start("publicação")
                 commit_changes(args.title)
@@ -1921,6 +1936,8 @@ def main():
         result["motivo"] = str(exc) or type(exc).__name__
         if isinstance(exc, (HostFailure, CITimeout)):
             result["codigo"] = exc.codigo
+        if isinstance(exc, (CIUnconfirmed, CITimeout)):
+            result["ci"] = exc.ci
         if isinstance(exc, PlanRejected):
             result["parecer_motivo"] = exc.parecer_motivo
         if not failures or failures[-1]["motivo"] != result["motivo"]:

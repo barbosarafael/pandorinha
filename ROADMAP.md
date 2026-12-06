@@ -652,6 +652,20 @@ sem confundir teste simulado com aceite humano.
   usando simulações nos testes; confirmar checks reais do PR de entrega.
 - **Aceite:** gates e CI aprovados; PR publicado com resultado rastreável.
   Não executar merge automático nem afirmar revisão humana já realizada.
+- **Implementação:** `resultado.json` ganhou `ci` (`aprovado`, `pendente`, `reprovado`,
+  `nao_confirmado`), gravado por `scripts/run_e08.py` a partir da exceção real de
+  `wait_checks`; o Chat valida o campo por lista fechada e o cartão mostra
+  `CI: aprovado|pendente|reprovado|não confirmado` (`aprovado` só com sucesso). O check
+  obrigatório virou `REQUIRED_CHECK`, e um teste confere que é o job único de `ci.yml`
+  (renomeá-lo sem atualizar a constante reprova o CI). `tests/e4t1_driver.py` ganhou `gh`
+  programável e publicador de teste que empurra a um remoto Git local;
+  `tests/test_e4t1_integration.py` cobre pendente→aprovado, reprovado→correção→aprovado,
+  segunda reprovação (sem nova correção), pendência até o prazo, resposta ambígua, falha
+  de publicação (sem PR, sem consulta ao CI) e gate local reprovado (sem publicação).
+  Sanidade: com `CI_CORRECTION_LIMIT = 2` temporário, o teste da segunda reprovação falha.
+- **Lacunas:** GitHub, Docker e OpenCode seguem simulados nos testes; a falha real de CI
+  não foi provocada (decisão: só simulação). Checks reais do PR de entrega: ver registro
+  de validação real abaixo, quando houver.
 
 ### E4-T3 — Obter aceite funcional pelo Chat
 
