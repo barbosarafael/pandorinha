@@ -465,10 +465,9 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   avaliado pelo revisor do host; `correcoes` passa a contar a correção ao ser gasta, inclusive
   quando a task para por decisão ou falha operacional
   (`tests/test_e3t3_scope_inventory.py`). A aceitação do inventário ainda depende do modelo.
-- **Lacunas:** `correcoes` não é exibido no Chat (E3-T4).
-  As instruções do contêiner em `AGENTS.md` ainda citam "orçamento global de até
-  duas correções" (fixado por `tests/test_eng01_contract.py`); não altera o gate
-  do host e fica para ajuste separado. Diff cortado tende a INCONCLUSIVO no escopo
+- **Lacunas:** `correcoes` não é exibido no Chat (E3-T4). As instruções do
+  contêiner em `AGENTS.md` e `docs/m03-e08-fluxo.md` foram atualizadas para a
+  política do E3-T3 (PR #96); docs históricos mantêm o texto da época. Diff cortado tende a INCONCLUSIVO no escopo
   de arquivos; enviar a lista `--name-status` à parte só se ocorrer na prática.
 - **Validação real:** demanda de demonstração com 2 tasks dependentes no mesmo
   arquivo. Primeira tentativa (`0ae6823a`, sem PR): INCONCLUSIVO na T2 gastou a

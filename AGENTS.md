@@ -64,8 +64,9 @@ antes de avançar, respeitando os limites do ambiente.
 
 No E08 autônomo, falha ou bloqueio na revisão antecipada deve ser relatado ao
 host como falha, sem loops internos de correção adicionais. Retome somente sob
-controle do host: o orçamento global de até duas correções é compartilhado com
-implementação, revisão, testes e CI. Não solicite aprovação interativa no
+controle do host: cada task tem no máximo uma correção (implementação, revisão
+e testes), as tasks somam no máximo duas correções por demanda e o CI tem uma
+correção própria. Não solicite aprovação interativa no
 contêiner quando a demanda e o plano já estiverem aprovados; se faltar decisão
 humana necessária, relate falha ao host.
 
