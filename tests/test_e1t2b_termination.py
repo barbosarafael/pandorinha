@@ -94,7 +94,7 @@ class TerminationTests(unittest.TestCase):
             harness = MainHarness(self, Path(tmp))
             harness.developer.side_effect = terminate_self
 
-            def progress(stage, state="iniciada", round_number=None, task=None):
+            def progress(stage, state="iniciada", round_number=None, task=None, **extra):
                 if state == "falhou":
                     terminate_self()  # second SIGTERM must not cut result writing
 

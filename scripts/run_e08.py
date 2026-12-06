@@ -389,14 +389,17 @@ def install_base(workspace, archive):
         raise infrastructure_failure("INFRA_INSTALL_FAILED") from None
 
 
-def progress(stage, state="iniciada", round_number=None, task=None):
+def progress(stage, state="iniciada", round_number=None, task=None, **extra):
+    """E3-T4: extra leva `plano` (planejamento concluída) ou `causa` (execução/correção falhou)."""
     if os.environ.get("PANDORINHA_CHAT_EVENTS") == "1":
         event = {"etapa": stage, "estado": state}
         if round_number is not None:
             event["rodada"] = round_number
         if task is not None:
             event["task"] = task
-        print("PANDORINHA_EVENT " + json.dumps(event), flush=True)
+        event.update(extra)
+        # UTF-8 sem escapes: mantém o plano no pior caso abaixo do limite de linha do Chat.
+        print("PANDORINHA_EVENT " + json.dumps(event, ensure_ascii=False), flush=True)
 
 
 def observation_timestamp():
@@ -1568,10 +1571,12 @@ def main():
         result["etapa"] = stage
         progress(stage, "iniciada", round_number, **({"task": task} if task else {}))
 
-    def finish(state):
+    def finish(state, **extra):
         nonlocal active
         if active:
-            progress(active[0], state, active[1], **({"task": active[2]} if active[2] else {}))
+            if active[0] not in ("execução", "correção"):
+                extra.pop("causa", None)
+            progress(active[0], state, active[1], **({"task": active[2]} if active[2] else {}), **extra)
             active = None
 
     try:
@@ -1612,7 +1617,7 @@ def main():
         plan, guidance = plan_demand(workspace, demand, args.criteria_count, archive, models,
                                      record_model, run_id, observation_context)
         result["plano"] = [{"id": task["id"], "titulo": task["titulo"]} for task in plan]
-        finish("concluída")
+        finish("concluída", plano=result["plano"])
 
         session_id = None
 
@@ -1694,20 +1699,30 @@ def main():
                 # E3-T2: só o parecer do revisor do host conclui; relato do desenvolvedor não basta.
                 reviewer = models["final_reviewer"][level]
                 record_model("revisor_final", level, reviewer, aplicado=True, rodada=correction_round, **extra)
+                if task_id:
+                    progress("revisão", "iniciada", task=task_id)
                 try:
                     review = review_task(workspace, repo, demand, plan, task, attempt, reviewer, archive,
                                          run_id, observation_context)
                 except Exception:
                     # Falha operacional da revisão: encerra sem gastar correção.
+                    if task_id:
+                        progress("revisão", "falhou", task=task_id)
                     result["rodadas_correcao"] = correction_round
                     raise
+                if task_id:
+                    # Parecer válido (inclusive BLOQUEADO/INCONCLUSIVO) conclui a revisão.
+                    progress("revisão", "concluída", task=task_id)
                 if review["parecer"] in ("BLOQUEADO", "INCONCLUSIVO"):
                     outcome = {"status": "falha", "etapa": "revisão",
                                "motivo": (f"Revisor independente: {review['parecer']}: {review['motivo']} "
                                           "Achados: " + json.dumps(review["achados"], ensure_ascii=False))}
             if outcome["status"] == "falha":
                 failures.append(outcome.copy())
-            finish("concluída" if outcome["status"] == "sucesso" else "falhou")
+            if outcome["status"] == "sucesso":
+                finish("concluída")
+            else:
+                finish("falhou", causa="operacional" if "codigo" in outcome else "reprovação")
             if "codigo" in outcome:
                 # Falha operacional: encerra sem correção e sem gastar rodada.
                 result["rodadas_correcao"] = correction_round
@@ -1794,7 +1809,8 @@ def main():
                       rodadas_correcao=correction_round)
         raise SystemExit(f"Fluxo interrompido: {DECISION}") from exc
     except (Exception, KeyboardInterrupt) as exc:
-        finish("falhou")
+        # Com task ativa, toda exceção aqui é operacional (revisão, sessão, startup, SIGTERM).
+        finish("falhou", causa="operacional")
         result["status"] = "falha"
         result["motivo"] = str(exc) or type(exc).__name__
         if isinstance(exc, (HostFailure, CITimeout)):
