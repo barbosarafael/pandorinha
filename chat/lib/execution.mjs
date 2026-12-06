@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { validTitle } from "./title.mjs";
+import { usage } from "./consumo.mjs";
 import { composeDemand, criteriaLines } from "./demand.mjs";
 import { validModels, validPlan, validReviewReason } from "./plan.mjs";
 import { DECISION, DECISION_REASON, DECISION_STAGES, sanitizeQuestion } from "./decision.mjs";
@@ -147,13 +148,14 @@ export function createExecution(options = {}) {
                 job.summary.lastObservationAt = clean.recebido_em;
                 if (clean.atividade_id !== null && !job.seen.add(clean.atividade_id)) { persistLater(job); continue; }
               } else if (event.tipo === "observacao") continue;
-              else clean = progress(event);
+              else clean = event.tipo === "consumo" ? usage(event) : progress(event);
               if (clean) {
-                if (clean.tipo !== "observacao") recordProgress(job.summary, clean);
+                if (clean.tipo !== "observacao" && clean.tipo !== "consumo") recordProgress(job.summary, clean);
                 if (job.events.length >= 10000) {
                   job.truncated = true;
-                  if (clean.tipo === "observacao") { persistLater(job); continue; }
                   const oldestObservation = job.events.findIndex((item) => item.tipo === "observacao");
+                  // Observação e consumo nunca expulsam um evento de progresso.
+                  if (clean.tipo === "observacao" || clean.tipo === "consumo" && oldestObservation < 0) { persistLater(job); continue; }
                   job.events.splice(oldestObservation < 0 ? 0 : oldestObservation, 1);
                 }
                 job.events.push(clean);

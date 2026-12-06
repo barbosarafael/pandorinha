@@ -4,6 +4,7 @@ import { canExportExecution, executionMarkdown } from "./execution-export.mjs";
 import { downloadMarkdown } from "./markdown-download.mjs";
 import { DECISION } from "../lib/decision.mjs";
 import { deriveTasks } from "../lib/task-status.mjs";
+import { deriveConsumo, consumoLines } from "../lib/consumo.mjs";
 
 const styles = {
   iniciada: ["text-indigo-300", Circle],
@@ -52,8 +53,10 @@ export function ExecutionCard({ execution, now }) {
   const age = Number.isFinite(now) && Number.isFinite(observationTime) && now >= observationTime ? Math.floor((now - observationTime) / 1000) : null;
   const lastEvent = events.filter((event) => event.etapa).at(-1);
   const taskView = deriveTasks(events, result, { running, unconfirmed });
+  const consumoView = deriveConsumo(events);
   const timeline = [];
   for (const event of events) {
+    if (event.tipo === "consumo") continue;
     const previous = timeline.at(-1);
     if (event.tipo === "observacao" && event.atividade === "shell" && previous?.shell && previous.events[0].rodada === event.rodada) previous.events.push(event);
     else if (event.tipo === "observacao" && event.atividade === "shell") timeline.push({ shell: true, events: [event] });
@@ -118,6 +121,12 @@ export function ExecutionCard({ execution, now }) {
             (task.etapa && task.estado !== "pendente" ? ` — etapa: ${task.etapa}` : "") +
             ` — correções: ${task.correcoes}` + (task.erro ? ` — erro: ${task.erro}` : ""),
           task.id === taskView.atual && h("span", { className: "ml-2 text-xs font-medium text-indigo-300" }, "Task atual"))))),
+    // E3-T5: consumo informado pelo OpenCode, somente texto puro; sem custo.
+    consumoView && h("div", { className: "px-4 pb-4 sm:px-5" },
+      h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Consumo"),
+      h("ul", { className: "ml-5 list-disc" }, consumoLines(consumoView).map((text, index) =>
+        h("li", { key: index, className: "whitespace-pre-wrap break-words text-zinc-100" }, text))),
+      h("p", { className: "mt-2 text-xs text-zinc-400" }, "Valores informados pelo OpenCode; n/d = não informado. O custo não é exibido.")),
     h("div", { className: "px-4 pb-4 sm:px-5" },
       h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Etapas"),
       h("ol", { className: "ml-2 border-l border-white/15" }, grouped.map((item, i) => item.completed

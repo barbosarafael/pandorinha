@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { homedir } from "node:os";
 import { observation } from "./observation.mjs";
+import { usage } from "./consumo.mjs";
 import { progress, validateSummary } from "./execution-summary.mjs";
 import { validTitle } from "./title.mjs";
 import { DEMAND_LIMIT } from "./demand.mjs";
@@ -28,6 +29,8 @@ export function validateCard(card) {
       typeof card.running !== "boolean" || !Number.isFinite(card.elapsedMs) || card.elapsedMs < 0 ||
       !Array.isArray(card.events) || card.events.length > 10000) throw Error("Snapshot de execução corrompido.");
   const events = card.events.map((event) => {
+    // Consumo inválido é descartado; observação e progresso inválidos continuam corrompendo o cartão.
+    if (event?.tipo === "consumo") return usage(event);
     if (event?.tipo === "observacao") {
       const clean = observation(event);
       if (!clean || clean.execucao_id !== null && clean.execucao_id !== card.id) throw Error("Snapshot de execução corrompido.");
@@ -36,7 +39,7 @@ export function validateCard(card) {
     const clean = progress(event);
     if (!clean) throw Error("Snapshot de execução corrompido.");
     return clean;
-  });
+  }).filter(Boolean);
   let result = null;
   if (card.result !== null) {
     const r = card.result;
