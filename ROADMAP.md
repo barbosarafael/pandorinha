@@ -465,10 +465,20 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   avaliado pelo revisor do host; `correcoes` passa a contar a correção ao ser gasta, inclusive
   quando a task para por decisão ou falha operacional
   (`tests/test_e3t3_scope_inventory.py`). A aceitação do inventário ainda depende do modelo.
-- **Lacunas:** `correcoes` não é exibido no Chat (E3-T4).
-  As instruções do contêiner em `AGENTS.md` ainda citam "orçamento global de até
-  duas correções" (fixado por `tests/test_eng01_contract.py`); não altera o gate
-  do host e fica para ajuste separado.
+- **Lacunas:** `correcoes` não é exibido no Chat (E3-T4). As instruções do
+  contêiner em `AGENTS.md` e `docs/m03-e08-fluxo.md` foram atualizadas para a
+  política do E3-T3 (PR #96); docs históricos mantêm o texto da época. Diff cortado tende a INCONCLUSIVO no escopo
+  de arquivos; enviar a lista `--name-status` à parte só se ocorrer na prática.
+- **Validação real:** demanda de demonstração com 2 tasks dependentes no mesmo
+  arquivo. Primeira tentativa (`0ae6823a`, sem PR): INCONCLUSIVO na T2 gastou a
+  única correção da task e a correção parou em decisão necessária, sem publicar
+  (ajuste no PR #94). Segunda tentativa (`572b6cf5`, PR #95, fechado sem merge):
+  pareceres `parecer-T1-0` e `parecer-T2-0` APROVADO avaliando o escopo pelo diff;
+  `correcoes` `{"T1": 0, "T2": 0}`, 0 rodadas e nenhuma falha; commits `(T1)` e
+  `(T2)`, só `docs/demo/e3t3-validacao.md` e CI aprovado. Comprova o caminho de
+  sucesso; a correção real só foi exercitada até a parada por decisão (repetição
+  de validações e revisão após correção, teto da demanda e correção do CI seguem
+  cobertos pelos testes simulados).
 
 ### E3-T4 — Mostrar tasks, etapas e erros no Chat
 

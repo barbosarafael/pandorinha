@@ -28,7 +28,7 @@ class EngineeringProcessContractTests(unittest.TestCase):
         for clause in (
             "APROVADO", "APROVADO_COM_RESSALVAS", "BLOQUEADO",
             "INCONCLUSIVO", "recomendação opcional", "não obriga",
-            "duas correções", "host", "sem loops internos",
+            "uma correção", "duas correções", "host", "sem loops internos",
             "PR publicado com CI aprovado", "merge humano",
             "não garante", "gates obrigatórios",
         ):
@@ -80,7 +80,7 @@ class EngineeringProcessContractTests(unittest.TestCase):
         text = self.read("docs/m03-e08-fluxo.md")
         for clause in (
             "revisão antecipada", "sem loops internos",
-            "duas correções", "host", "PR publicado com CI aprovado",
+            "uma correção por task", "duas correções", "host", "PR publicado com CI aprovado",
             "merge humano", "não garante",
         ):
             with self.subTest(clause=clause):

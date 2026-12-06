@@ -39,7 +39,8 @@ o host não garante a delegação, a sequência ou o conteúdo dos pareceres.
 
 Em execução autônoma, bloqueio ou falta de evidência na revisão antecipada
 deve ser relatado como falha ao host, sem loops internos adicionais. O host
-decide a retomada no mesmo orçamento global de até duas correções. Ressalvas
+decide a retomada dentro dos limites do E3-T3: uma correção por task, no máximo
+duas correções somadas nas tasks e uma correção própria do CI. Ressalvas
 não bloqueantes não obrigam corrigir recomendações opcionais. A entrega desta
 modalidade requer PR publicado com CI aprovado; o merge humano é separado,
 após revisão. Isso não altera o sucesso local nem o contrato JSON do contêiner.
@@ -135,12 +136,13 @@ das validações do host, o diagnóstico contém somente as classificações e c
 permitidos descritos acima. Para CI, o motivo da falha é repassado; a saída bruta
 das validações locais permanece no log privado, indisponível ao contêiner.
 
-As duas correções são compartilhadas entre todas essas etapas, inclusive falhas
-de CI após a publicação. Uma correção bem-sucedida após falha de CI é publicada
-na mesma branch e o host consulta os checks novamente. Se persistir uma falha
-quando as duas correções já tiverem sido usadas, o fluxo encerra com falha, sem
-uma terceira correção; o resultado do host registra o motivo, o histórico e o
-número de rodadas. Antes da publicação, isso impede abrir o PR; após a publicação,
+Desde o E3-T3, cada task tem no máximo uma correção, as tasks somam no máximo
+duas correções por demanda e o CI tem uma correção própria, fora desse teto.
+Uma correção bem-sucedida após falha de CI é publicada na mesma branch e o host
+consulta os checks novamente. Se a falha persistir depois do limite aplicável
+(task, teto da demanda ou CI), o fluxo encerra com falha, sem nova correção; o
+resultado do host registra o motivo, o histórico, `correcoes` por task e CI e o
+total de rodadas. Antes da publicação, isso impede abrir o PR; após a publicação,
 a branch ou o PR existente pode permanecer para inspeção humana.
 Se uma exceção do host interromper uma correção antes de a rotina retornar, o
 contador `rodadas_correcao` no resultado pode permanecer desatualizado: a rodada
