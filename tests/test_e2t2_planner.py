@@ -174,20 +174,22 @@ class PlanningFlowTests(unittest.TestCase):
 
     def test_valid_plan_runs_pm_then_architect_then_review_then_developer(self):
         fake = agents(plan(task("T1", atende=["C1"]), task("T2", dependencias=["T1"], atende=["C2"])),
-                      APPROVED, developer=(FAIL_TESTS, SUCCESS))
+                      APPROVED, developer=(FAIL_TESTS, SUCCESS, SUCCESS))
         result, harness, archived = self.run_main(fake)
-        self.assertEqual([c["agent"] for c in fake.calls], ["planner", "architect", "code-reviewer", None, None])
+        # E3-T1: T1, correção de T1 e T2 (sessão nova).
+        self.assertEqual([c["agent"] for c in fake.calls],
+                         ["planner", "architect", "code-reviewer", None, None, None])
         pm, review = fake.calls[0], fake.calls[2]
         self.assertEqual((pm["session"], pm["timeout"]), (None, 600))
         self.assertEqual((review["session"], review["timeout"]), (None, 600))
         self.assertIn('"T2"', review["prompt"])
         developer = self.by(fake, None)
-        # 10 min por task, inclusive na correção, que usa a sessão do desenvolvedor.
-        self.assertEqual([c["timeout"] for c in developer], [1200, 1200])
-        self.assertEqual([c["session"] for c in developer], [None, "ses_dev"])
+        # 10 min por chamada; a correção usa a sessão da task, e a T2 abre sessão nova.
+        self.assertEqual([c["timeout"] for c in developer], [600, 600, 600])
+        self.assertEqual([c["session"] for c in developer], [None, "ses_dev", None])
         self.assertTrue(all(not c["saida_existe"] for c in developer))
         self.assertIn("Plano aprovado do PM", developer[0]["prompt"])
-        self.assertIn('"dependencias": ["T1"]', developer[1]["prompt"])
+        self.assertIn('"dependencias": ["T1"]', developer[2]["prompt"])
         self.assertEqual(result["plano"], [{"id": "T1", "titulo": "Gerar CSV"},
                                            {"id": "T2", "titulo": "Gerar CSV"}])
         self.assertIn("tentativa-plano.json", archived)

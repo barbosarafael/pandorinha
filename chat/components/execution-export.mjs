@@ -24,7 +24,7 @@ export function executionMarkdown(execution) {
   lines.push(...(events.length ? events.map((event) =>
     event.tipo === "observacao"
       ? `- Observação: ${event.atividade}${event.agente ? ` (${event.agente})` : ""} — ${event.estado}; rodada ${event.rodada ?? "desconhecida"}; recebido em ${event.recebido_em ?? "desconhecido"}; execução ${event.execucao_id ?? "desconhecida"}; atividade ${event.atividade_id ?? "desconhecida"}`
-      : `- ${event.etapa}${event.etapa === "correção" ? ` — rodada ${event.rodada}` : ""}: ${event.estado}`) : ["Não disponíveis."]));
+      : `- ${event.etapa}${typeof event.task === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(event.task) ? ` — ${event.task}` : ""}${event.etapa === "correção" ? ` — rodada ${event.rodada}` : ""}: ${event.estado}`) : ["Não disponíveis."]));
   if (execution.truncated === true) lines.push("", "Linha do tempo incompleta: limite de eventos atingido.");
   if (execution.truncated === true && execution.summary?.failures) {
     for (const event of Object.values(execution.summary.failures)) {

@@ -316,8 +316,8 @@ simples que não exponha a credencial ao agente.
   `docs/m03-e09-falhas.md`. Testes em `tests/test_e2t3_models.py` e
   `chat/test/plan.test.mjs`. Variantes `#low`/`#high` e precedência de
   `--model` sobre `--agent` e `--session` comprovadas com o OpenCode v2.4.4.
-- **Lacunas:** o desenvolvedor roda uma vez para todas as tasks e usa o nível
-  mais alto até o E3-T1, encarecendo tasks simples; o revisor final usa o
+- **Lacunas:** o desenvolvedor rodava uma vez para todas as tasks com o nível
+  mais alto (resolvido no E3-T1: nível por task); o revisor final usa o
   modelo do `docker/opencode.json` até o E3; a imagem usa o OpenCode v2.4.3 e
   a precedência foi comprovada na v2.4.4; o formato do modelo é validado, mas
   um modelo inexistente no provedor só falha na chamada real; a classificação
@@ -343,6 +343,31 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   ordem das chamadas e verificar ausência de sobreposição e avanço indevido.
 - **Aceite:** execução estritamente sequencial; contexto identifica demanda
   e task; não se marca conclusão apenas porque o desenvolvedor terminou.
+- **Decisões humanas:** as 2 correções continuam globais por demanda
+  (compartilhadas entre tasks e CI) até o E3-T3; sessão OpenCode nova por task,
+  e a correção reutiliza a sessão da task; validações do host ao fim de cada
+  task; um commit por task (`<título> (Tn)`) em PR único publicado após todas;
+  falha do CI é corrigida como demanda (plano completo, sessão da última task);
+  task sem alteração falha na implementação e gasta correção; validação real
+  manual após o merge.
+- **Implementação:** laço por task em `main`, `execute(previous, task)`,
+  `container_prompt(..., task)` e `has_changes` (`git status` do workspace
+  contra o último commit, sem regravar o índice) em `scripts/run_e08.py`;
+  desenvolvedor e correção usam o nível da própria task, com 10 min por chamada;
+  arquiteto, revisor final e correção do CI usam o nível mais alto. Relatórios
+  privados nomeados por task e rodada (`tentativa-T2-1.json`, `ci-<n>`).
+  `tasks_concluidas` no resultado. Chat: campo `task` no progresso, no resumo
+  (`execução:<task>`), no cartão, na exportação e nos modelos (até 10 itens);
+  limite de segurança de 6 h 20 min (pior caso ~356 min com validações por
+  task). Testes em `tests/test_e3t1_tasks.py` e `chat/test/tasks.test.mjs`.
+- **Lacunas:** a restrição à task atual depende do prompt; antecipar tasks
+  futuras não é bloqueado, mas aparece no commit da task. A task é registrada
+  antes da revisão independente (E3-T2). A correção do CI tem 10 min para o
+  plano inteiro. Uma decisão necessária na T2 em diante perde os commits locais
+  das tasks anteriores (retomada fora do escopo); o mesmo vale para falha
+  esgotada numa task posterior: nada é publicado. Cada task repete as
+  validações do host (~até 40 min). Sem execução real comprovada até a
+  validação manual.
 
 ### E3-T2 — Acionar e acompanhar o revisor independente
 

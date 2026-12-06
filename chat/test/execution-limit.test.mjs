@@ -38,9 +38,9 @@ function harness({ result, store } = {}) {
 }
 
 test("limites são finitos e cobrem o pior caso interno com folga acima da limpeza", () => {
-  assert.equal(EXECUTION_LIMIT_MS, 310 * 60 * 1000);
-  // Pior caso do E2-T3 (~296 min) mais limpeza de 70 s em até 6 chamadas do OpenCode.
-  assert.ok(EXECUTION_LIMIT_MS > (296 * 60 + 6 * 70) * 1000);
+  assert.equal(EXECUTION_LIMIT_MS, 380 * 60 * 1000);
+  // Pior caso do E3-T1 (~356 min, validações por task) mais limpeza de 70 s em até 9 chamadas do OpenCode.
+  assert.ok(EXECUTION_LIMIT_MS > (356 * 60 + 9 * 70) * 1000);
   assert.equal(TERMINATION_GRACE_MS, 90 * 1000);
   assert.ok(TERMINATION_GRACE_MS > 70 * 1000);
 });

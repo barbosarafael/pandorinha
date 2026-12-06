@@ -29,8 +29,11 @@ function EndedAt({ value }) {
 const MODEL_ROLE_LABELS = { pm: "PM", arquiteto: "Arquiteto", revisor_plano: "Revisor do plano",
   revisor_final: "Revisor final", desenvolvedor: "Desenvolvedor", correcao: "Correção" };
 
+// E3-T1: execução e correção mostram a task atual.
+const stageLabel = (event) => `${event.etapa}${event.task ? ` — ${event.task}` : ""}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}`;
+
 function modelLine(item) {
-  const role = MODEL_ROLE_LABELS[item.papel] + (item.rodada ? `, rodada ${item.rodada}` : "");
+  const role = MODEL_ROLE_LABELS[item.papel] + (item.task ? ` ${item.task}` : "") + (item.rodada ? `, rodada ${item.rodada}` : "");
   return `${role}${item.nivel ? ` (${item.nivel})` : ""}: ${item.modelo}` +
     (item.aplicado === false ? " — não aplicado; usa o modelo do agente até o E3" : "");
 }
@@ -79,15 +82,15 @@ export function ExecutionCard({ execution, now }) {
     const [color, Icon] = styles[event.estado] ?? ["text-zinc-300", Circle];
     return h("li", { key: i, className: "relative pb-4 pl-6 last:pb-0" },
       h(Icon, { size: 16, className: `absolute -left-2 top-0.5 bg-[#191c22] ${color}`, "aria-hidden": true }),
-      h("p", { className: "break-words text-zinc-100" }, `${event.etapa}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}: `, h("span", { className: color }, event.estado)),
-      current && event === lastEvent && event.etapa === current.etapa && event.estado === current.estado && event.rodada === current.rodada && h("p", { className: "mt-1 text-xs font-medium text-indigo-300" }, "Etapa atual"));
+      h("p", { className: "break-words text-zinc-100" }, `${stageLabel(event)}: `, h("span", { className: color }, event.estado)),
+      current && event === lastEvent && event.etapa === current.etapa && event.estado === current.estado && event.rodada === current.rodada && event.task === current.task && h("p", { className: "mt-1 text-xs font-medium text-indigo-300" }, "Etapa atual"));
   };
 
   return h("section", { "aria-live": "polite", className: "min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#191c22] text-sm shadow-lg" },
     h("header", { className: "flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-5" },
       h("div", null,
         h("h2", { className: "font-semibold text-zinc-100" }, execution.title || "Acompanhamento da execução"),
-        h("p", { className: "mt-1 text-xs text-zinc-400" }, running && unconfirmed ? "Encerramento não confirmado; nova demanda bloqueada até inspeção do host." : running ? (current ? `Etapa atual: ${current.etapa}${current.rodada != null ? ` — rodada ${current.rodada}` : ""}` : "Etapa atual não confirmada") : unconfirmed ? "Resultado não confirmado; o processo pode ainda estar ativo." : "Execução encerrada")),
+        h("p", { className: "mt-1 text-xs text-zinc-400" }, running && unconfirmed ? "Encerramento não confirmado; nova demanda bloqueada até inspeção do host." : running ? (current ? `Etapa atual: ${stageLabel(current)}` : "Etapa atual não confirmada") : unconfirmed ? "Resultado não confirmado; o processo pode ainda estar ativo." : "Execução encerrada")),
       h("span", { className: `rounded-full px-3 py-1 text-xs font-semibold ${unconfirmed ? "bg-zinc-400/15 text-zinc-300" : running ? "bg-indigo-400/15 text-indigo-300" : result?.status === "falha" ? "bg-red-400/15 text-red-300" : result?.status === DECISION ? "bg-amber-400/15 text-amber-300" : "bg-emerald-400/15 text-emerald-300"}` }, `Execução ${status}`)),
     h("div", { className: "px-4 py-4 sm:px-5" },
       h("p", { className: "rounded-xl bg-white/5 px-3 py-2 text-xl font-semibold text-zinc-200" }, h(Clock3, { size: 15, className: "mr-2 inline text-zinc-400", "aria-hidden": true }), `Tempo decorrido: ${Math.floor(elapsedSeconds / 60)}min ${String(elapsedSeconds % 60).padStart(2, "0")}s`)),
@@ -103,7 +106,7 @@ export function ExecutionCard({ execution, now }) {
         } }, "Copiar UUID")),
     execution.truncated && h("p", { className: "px-4 pb-4 text-amber-300" }, "Linha do tempo incompleta: limite de eventos atingido."),
     execution.truncated && Object.values(execution.summary?.failures ?? {}).map((failure, i) =>
-      h("p", { key: i, className: "px-4 pb-2 text-red-300" }, `Falha registrada: ${failure.etapa}${failure.rodada != null ? ` — rodada ${failure.rodada}` : ""}: falhou`)),
+      h("p", { key: i, className: "px-4 pb-2 text-red-300" }, `Falha registrada: ${stageLabel(failure)}: falhou`)),
     h("div", { className: "px-4 pb-4 sm:px-5" },
       h("h3", { className: "mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-400" }, "Etapas"),
       h("ol", { className: "ml-2 border-l border-white/15" }, grouped.map((item, i) => item.completed

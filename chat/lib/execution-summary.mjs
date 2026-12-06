@@ -1,15 +1,21 @@
 import { observation } from "./observation.mjs";
 
-const keys = ["preparação", "planejamento", "execução", "correção:1", "correção:2", "publicação", "CI"];
+const fixedKeys = ["preparação", "planejamento", "execução", "correção:1", "correção:2", "publicação", "CI"];
 const states = ["iniciada", "concluída", "falhou"];
+// E3-T1: execução e correção identificam a task atual (mesmo formato do id do plano).
+const TASK = /^[A-Za-z0-9_-]{1,32}$/;
+const TASK_KEY = /^execução:[A-Za-z0-9_-]{1,32}$/;
 
 export function progress(value) {
   if (!value || !["preparação", "planejamento", "execução", "correção", "publicação", "CI"].includes(value.etapa) ||
-      !states.includes(value.estado) || (value.etapa === "correção" && ![1, 2].includes(value.rodada))) return null;
-  return { etapa: value.etapa, estado: value.estado, ...(value.etapa === "correção" ? { rodada: value.rodada } : {}) };
+      !states.includes(value.estado) || (value.etapa === "correção" && ![1, 2].includes(value.rodada)) ||
+      (value.task !== undefined && (!["execução", "correção"].includes(value.etapa) || typeof value.task !== "string" || !TASK.test(value.task)))) return null;
+  return { etapa: value.etapa, estado: value.estado, ...(value.etapa === "correção" ? { rodada: value.rodada } : {}),
+    ...(value.task !== undefined ? { task: value.task } : {}) };
 }
 
-const key = (event) => event.etapa === "correção" ? `correção:${event.rodada}` : event.etapa;
+// A rodada de correção é global (única); a execução se repete por task.
+const key = (event) => event.etapa === "correção" ? `correção:${event.rodada}` : event.task ? `${event.etapa}:${event.task}` : event.etapa;
 export const emptySummary = () => ({ lastProgress: null, transitions: {}, failures: {}, lastObservationAt: null });
 
 export function recordProgress(summary, event) {
@@ -26,9 +32,11 @@ export function validateSummary(value) {
   if (value.lastProgress !== null && !lastProgress) return null;
   const transitions = {}, failures = {};
   for (const [source, target, failure] of [[value.transitions, transitions, false], [value.failures, failures, true]]) {
-    for (const [name, raw] of Object.entries(source)) {
+    const entries = Object.entries(source);
+    if (entries.filter(([name]) => TASK_KEY.test(name)).length > 4) return null;
+    for (const [name, raw] of entries) {
       const event = progress(raw);
-      if (!keys.includes(name) || !event || key(event) !== name || (failure && event.estado !== "falhou")) return null;
+      if (!(fixedKeys.includes(name) || TASK_KEY.test(name)) || !event || key(event) !== name || (failure && event.estado !== "falhou")) return null;
       target[name] = event;
     }
   }

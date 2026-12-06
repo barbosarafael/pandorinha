@@ -49,6 +49,8 @@ class MainHarness:
         if plan:
             enter(patch.object(flow, "plan_demand", return_value=PLANNED))
         self.progress = enter(patch.object(flow, "progress"))
+        # E3-T1: o repo falso não tem Git; por padrão toda task alterou arquivos.
+        self.changes = enter(patch.object(flow, "has_changes", return_value=True))
         self.run = enter(patch.object(flow, "run", side_effect=self.clone))
         self.developer = enter(patch.object(flow, "run_opencode"))
         self.validations = enter(patch.object(flow, "apply_validations",
@@ -89,7 +91,7 @@ class TerminationTests(unittest.TestCase):
             harness = MainHarness(self, Path(tmp))
             harness.developer.side_effect = terminate_self
 
-            def progress(stage, state="iniciada", round_number=None):
+            def progress(stage, state="iniciada", round_number=None, task=None):
                 if state == "falhou":
                     terminate_self()  # second SIGTERM must not cut result writing
 

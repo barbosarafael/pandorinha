@@ -79,7 +79,7 @@ class RetentionTests(unittest.TestCase):
             archive = root / ".local/state/pandorinha/e08" / run_id
             self.assertEqual(attempts, [0, 1, 2])
             self.assertTrue(all(context is contexts[0] for context in contexts))
-            self.assertEqual([json.loads((archive / f"tentativa-{n}.json").read_text())["motivo"]
+            self.assertEqual([json.loads((archive / f"tentativa-T1-{n}.json").read_text())["motivo"]
                               for n in attempts], ["falha 0", "falha 1", "falha 2"])
             self.assertEqual(json.loads((archive / "resultado.json").read_text())["rodadas_correcao"], 2)
 
