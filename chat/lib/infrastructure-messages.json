@@ -23,6 +23,6 @@
   "MODEL_CONFIG_INVALID": "A configuração de modelos (config/modelos.json) está ausente ou inválida. Nenhum agente foi iniciado e nenhuma correção foi solicitada.",
   "PLAN_REJECTED": "A revisão independente não aprovou o plano do PM. O desenvolvedor não foi iniciado e nenhuma correção foi solicitada.",
   "EXECUTION_TERMINATED": "A execução foi interrompida por solicitação de encerramento; a etapa em andamento, inclusive publicação, não foi confirmada.",
-  "SAFETY_LIMIT_EXCEEDED": "A execução excedeu o limite de segurança de 7 horas e 30 minutos e foi encerrada.",
-  "SAFETY_LIMIT_UNCONFIRMED": "A execução excedeu o limite de segurança de 7 horas e 30 minutos; o encerramento não foi confirmado e é necessária inspeção do host."
+  "SAFETY_LIMIT_EXCEEDED": "A execução excedeu o limite de segurança de 8 horas e 45 minutos e foi encerrada.",
+  "SAFETY_LIMIT_UNCONFIRMED": "A execução excedeu o limite de segurança de 8 horas e 45 minutos; o encerramento não foi confirmado e é necessária inspeção do host."
 }

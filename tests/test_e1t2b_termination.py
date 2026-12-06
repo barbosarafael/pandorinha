@@ -111,7 +111,7 @@ class TerminationTests(unittest.TestCase):
             harness = MainHarness(self, Path(tmp))
             with patch.object(flow, "correct_until_ready",
                               return_value={"status": "sucesso", "etapa": "testes",
-                                            "motivo": "ok", "rodadas_correcao": 0}), \
+                                            "motivo": "ok", "correcoes": 0}), \
                     patch.object(flow, "sync_workspace"), \
                     patch.object(flow, "run_staging_git"), \
                     patch.object(flow.subprocess, "run",
@@ -129,7 +129,7 @@ class TerminationTests(unittest.TestCase):
             harness = MainHarness(self, Path(tmp))
             with patch.object(flow, "correct_until_ready",
                               return_value={"status": "sucesso", "etapa": "testes",
-                                            "motivo": "ok", "rodadas_correcao": 0}), \
+                                            "motivo": "ok", "correcoes": 0}), \
                     patch.object(flow, "sync_workspace"), \
                     patch.object(flow, "run_staging_git"), \
                     patch.object(flow, "wait_checks"), \

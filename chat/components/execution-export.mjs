@@ -12,12 +12,12 @@ export function executionMarkdown(execution) {
   const status = unconfirmed ? "não confirmada" : result.status;
   const seconds = Number.isFinite(elapsedMs) && elapsedMs >= 0 ? Math.floor(elapsedMs / 1000) : null;
   const elapsed = seconds === null ? "não disponível" : `${Math.floor(seconds / 60)}min ${String(seconds % 60).padStart(2, "0")}s`;
-  const corrections = [0, 1, 2].includes(result?.rodadas_correcao) ? result.rodadas_correcao : "desconhecido";
+  const corrections = [0, 1, 2, 3].includes(result?.rodadas_correcao) ? result.rodadas_correcao : "desconhecido";
   const events = Array.isArray(execution.events) ? execution.events.flatMap((event) => {
     const obs = observation(event);
     if (obs) return [obs];
     return event && stages.includes(event.etapa) && states.includes(event.estado) &&
-      (event.etapa !== "correção" || [1, 2].includes(event.rodada)) ? [event] : [];
+      (event.etapa !== "correção" || [1, 2, 3].includes(event.rodada)) ? [event] : [];
   }) : [];
   const title = typeof execution.title === "string" ? execution.title.replace(/[\r\n]/g, " ") : null;
   const lines = ["# Resultado da execução", "", ...(title ? [`Título: ${title}`] : []), `UUID: ${uuid}`, `Status: ${status}`, `Tempo decorrido: ${elapsed}`, `Correções: ${corrections}`, "", "## Etapas", ""];
@@ -28,7 +28,7 @@ export function executionMarkdown(execution) {
   if (execution.truncated === true) lines.push("", "Linha do tempo incompleta: limite de eventos atingido.");
   if (execution.truncated === true && execution.summary?.failures) {
     for (const event of Object.values(execution.summary.failures)) {
-      if (event && stages.includes(event.etapa) && event.estado === "falhou" && (event.etapa !== "correção" || [1, 2].includes(event.rodada)))
+      if (event && stages.includes(event.etapa) && event.estado === "falhou" && (event.etapa !== "correção" || [1, 2, 3].includes(event.rodada)))
         lines.push(`Falha registrada: ${event.etapa}${event.rodada != null ? ` — rodada ${event.rodada}` : ""}: falhou`);
     }
   }

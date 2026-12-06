@@ -8,7 +8,7 @@ const TASK_KEY = /^execução:[A-Za-z0-9_-]{1,32}$/;
 
 export function progress(value) {
   if (!value || !["preparação", "planejamento", "execução", "correção", "publicação", "CI"].includes(value.etapa) ||
-      !states.includes(value.estado) || (value.etapa === "correção" && ![1, 2].includes(value.rodada)) ||
+      !states.includes(value.estado) || (value.etapa === "correção" && ![1, 2, 3].includes(value.rodada)) ||
       (value.task !== undefined && (!["execução", "correção"].includes(value.etapa) || typeof value.task !== "string" || !TASK.test(value.task)))) return null;
   return { etapa: value.etapa, estado: value.estado, ...(value.etapa === "correção" ? { rodada: value.rodada } : {}),
     ...(value.task !== undefined ? { task: value.task } : {}) };

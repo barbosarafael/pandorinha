@@ -16,13 +16,13 @@ class ControlledFailureTest(unittest.TestCase):
         self.assertEqual(flow.COMMIT_NAME, "Rafael Barbosa")
         self.assertEqual(flow.COMMIT_EMAIL, "lul.rafaelbarbosa@gmail.com")
 
-    def test_unresolved_test_failure_stops_after_two_corrections(self):
+    def test_unresolved_test_failure_stops_after_one_correction(self):
         execute = Mock(return_value={"status": "falha", "etapa": "testes",
                                      "motivo": "teste controlado falhou"})
         result = flow.correct_until_ready(execute)
-        self.assertEqual(execute.call_count, 3)
+        self.assertEqual(execute.call_count, 2)  # E3-T3: uma correção por task
         self.assertEqual(result["status"], "falha")
-        self.assertEqual(result["rodadas_correcao"], 2)
+        self.assertEqual(result["correcoes"], 1)
         self.assertEqual(result["etapa"], "testes")
         self.assertIn("teste controlado falhou", result["motivo"])
 

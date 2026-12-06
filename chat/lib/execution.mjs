@@ -22,12 +22,12 @@ const failureMessages = new Map([
   ["CI_UNCONFIRMED", "O CI não foi confirmado: não foi possível consultar os checks."],
 ]);
 
-// Limite de segurança, não de qualidade: acima do pior caso interno (~416 min:
+// Limite de segurança, não de qualidade: acima do pior caso interno (~491 min:
 // instalação 11 + PM 10 + arquiteto 10 + revisão do plano 10 + 4 tasks × (desenvolvedor
-// 10 + validações 40 + revisor 10) + 2 correções × (10 + 40 + 10) + CI 15; E3-T2), com margem
-// para a limpeza do Python (70 s × 15 chamadas do OpenCode ≈ 17,5 min). A folga antes do
-// SIGKILL supera essa limpeza.
-export const EXECUTION_LIMIT_MS = (7 * 60 + 30) * 60 * 1000;
+// 10 + validações 40 + revisor 10) + 2 correções de tasks × (10 + 40 + 10) + CI 15 +
+// 1 correção do CI (10 + 40 + 10) + CI 15; E3-T3), com margem para a limpeza do Python
+// (70 s × 17 chamadas do OpenCode ≈ 20 min). A folga antes do SIGKILL supera essa limpeza.
+export const EXECUTION_LIMIT_MS = (8 * 60 + 45) * 60 * 1000;
 export const TERMINATION_GRACE_MS = 90 * 1000;
 
 function safeResult(result) {
@@ -48,7 +48,7 @@ function safeResult(result) {
 
 function extras(result) {
   return {
-    ...(Number.isInteger(result.rodadas_correcao) && result.rodadas_correcao >= 0 && result.rodadas_correcao <= 2 ? { rodadas_correcao: result.rodadas_correcao } : {}),
+    ...(Number.isInteger(result.rodadas_correcao) && result.rodadas_correcao >= 0 && result.rodadas_correcao <= 3 ? { rodadas_correcao: result.rodadas_correcao } : {}),
     ...(typeof result.pr === "string" && /^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/[0-9]+$/.test(result.pr) ? { pr: result.pr } : {}),
     ...(validPlan(result.plano) ? { plano: result.plano.map(({ id, titulo }) => ({ id, titulo })) } : {}),
     ...(result.codigo === "PLAN_REJECTED" && validReviewReason(result.parecer_motivo) ? { parecer_motivo: result.parecer_motivo } : {}),

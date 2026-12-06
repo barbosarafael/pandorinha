@@ -85,9 +85,9 @@ class SequentialTasksTests(unittest.TestCase):
                                                 ("T1", "T2", "T3"))
         self.assertEqual([e for e in timeline if e[0] != "gates"], [
             ("dev", "T1", None), ("commit", "Teste (T1)"),
-            ("dev", "T2", None), ("dev", "T2", "ses_dev"), ("dev", "T2", "ses_dev"),
+            ("dev", "T2", None), ("dev", "T2", "ses_dev"),  # E3-T3: uma correção por task
         ])
-        self.assertEqual((result["status"], result["rodadas_correcao"]), ("falha", 2))
+        self.assertEqual((result["status"], result["rodadas_correcao"]), ("falha", 1))
         self.assertEqual(result["tasks_concluidas"], ["T1"])
         self.assertEqual(harness.published(), [])
 

@@ -124,7 +124,7 @@ test("E2-T3: validModels aceita só papel, nível e modelo openai conhecidos", (
     [], "x", [{ ...modelos[0], papel: "outro" }], [{ ...modelos[0], nivel: "extrema" }],
     [{ ...modelos[0], modelo: "claude-agent/sonnet" }], [{ ...modelos[0], modelo: "openai/x#hihg" }],
     [{ ...modelos[0], extra: 1 }], [{ ...modelos[1], aplicado: false }],
-    [{ ...modelos[3], rodada: 3 }], [{ ...modelos[1], rodada: 1 }], Array(16).fill(modelos[0]),
+    [{ ...modelos[3], rodada: 4 }], [{ ...modelos[1], rodada: 1 }], Array(18).fill(modelos[0]),
   ]) assert.equal(validModels(bad), false, JSON.stringify(bad).slice(0, 80));
 });
 
@@ -149,23 +149,24 @@ test("E3-T2: revisor final aplicado por task e rodada; formato antigo continua v
   const dev = (task) => ({ papel: "desenvolvedor", nivel: "media", modelo: "openai/gpt-6.1-sol#medium", task });
   const correction = (rodada, task) => ({ papel: "correcao", nivel: "media", modelo: "openai/gpt-6.1-sol#medium",
     rodada, ...(task ? { task } : {}) });
-  // Pior caso: 3 de planejamento + 4 tasks + 2 correções + 6 revisões = 15.
+  // Pior caso (E3-T3): 3 de planejamento + 4 tasks + 3 correções (2 de tasks + 1 do CI) + 7 revisões = 17.
   const full = [modelos[0], modelos[1], { papel: "revisor_plano", nivel: null, modelo: "openai/gpt-6.1-terra#low" },
     ...["T1", "T2", "T3", "T4"].flatMap((t) => [dev(t), review(t)]),
-    correction(1, "T4"), review("T4", 1), correction(2), review(undefined, 2)];
-  assert.equal(full.length, 15);
+    correction(1, "T3"), review("T3", 1), correction(2, "T4"), review("T4", 2), correction(3), review(undefined, 3)];
+  assert.equal(full.length, 17);
   assert.ok(validModels(full));
   assert.equal(validModels([...full, review("T1")]), false);
   assert.ok(validModels([modelos[2]]));  // cartão antigo (E2-T3/E3-T1)
   for (const bad of [
-    [{ ...modelos[2], task: "T1" }], [{ ...modelos[2], rodada: 0 }], [{ ...review("T1"), rodada: 3 }],
+    [{ ...modelos[2], task: "T1" }], [{ ...modelos[2], rodada: 0 }], [{ ...review("T1"), rodada: 4 }],
     [{ ...review("T1"), rodada: undefined }], [{ ...review("T 1") }], [{ ...review("T1"), aplicado: "sim" }],
     [{ papel: "revisor_final", nivel: "media", modelo: "openai/x", aplicado: true }],
   ]) assert.equal(validModels(bad), false, JSON.stringify(bad).slice(0, 80));
   const html = renderToStaticMarkup(createElement(ExecutionCard, { execution: { running: false, elapsedMs: 0, events: [],
     result: { status: "sucesso", etapa: "CI", motivo: "Processo concluído.", modelos: full } } }));
   assert.match(html, /Revisor final T2 \(media\): openai\/gpt-6.1-terra#medium/);
-  assert.match(html, /Revisor final T4, rodada 1 \(media\)/);
+  assert.match(html, /Revisor final T4, rodada 2 \(media\)/);
+  assert.match(html, /Revisor final, rodada 3 \(media\)/);
   assert.doesNotMatch(html, /Revisor final T2[^<]*não aplicado/);
 });
 

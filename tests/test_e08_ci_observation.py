@@ -133,13 +133,13 @@ class CIObservationTests(unittest.TestCase):
         self.assertEqual(publications, 1)
         self.assertTrue(any(call.args[0] == "push" for call in staging))
 
-    def test_confirmed_failures_remain_limited_to_two_corrections(self):
+    def test_confirmed_failures_remain_limited_to_one_ci_correction(self):
         failed = subprocess.CompletedProcess([], 1, "test\tfail\t10s\turl\n", "")
         result, executions, _, staging = self.run_flow([failed, failed, failed])
         self.assertEqual(result["status"], "falha")
-        self.assertEqual(result["rodadas_correcao"], 2)
-        self.assertEqual(executions, 3)
-        self.assertEqual(sum(call.args[0] == "push" for call in staging), 2)
+        self.assertEqual(result["rodadas_correcao"], 1)  # E3-T3: uma correção própria do CI
+        self.assertEqual(executions, 2)
+        self.assertEqual(sum(call.args[0] == "push" for call in staging), 1)
 
     def test_unconfirmed_after_real_failure_preserves_used_budget(self):
         failed = subprocess.CompletedProcess([], 1, "test\tfail\t10s\turl\n", "")

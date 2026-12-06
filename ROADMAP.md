@@ -62,7 +62,7 @@ existentes antes de acrescentar abstrações ou dependências.
 
 | Decisão | Situação | Efeito |
 | --- | --- | --- |
-| Teto total de correções por demanda e sua interação com uma correção por task | Em aberto; o executor atual usa duas correções globais | Bloqueia implementar e aceitar a política em E3-T3; não bloqueia trabalho independente |
+| Teto total de correções por demanda e sua interação com uma correção por task | Decidido no E3-T3: 1 por task, no máximo 2 somadas nas tasks; o CI tem 1 própria fora desse teto | Ver E3-T3 |
 | Papéis, níveis de complexidade, modelos e comportamento para configuração ausente | Definir na task E2-T3 a partir da configuração existente | Se faltar decisão essencial, parar a task sem inventar fallback ou ampliar o resultado |
 | Recuperação além da exibição do estado persistido | Desejável, sem compromisso de retomada automática | Não bloquear aceite por uma funcionalidade não aprovada |
 
@@ -438,6 +438,28 @@ o Chat acompanha o estado real e o fluxo para nos limites definidos.
   testar também o limite agregado e sua interação com esses contadores.
 - **Aceite:** no máximo uma chamada corretiva por task; nenhuma próxima task
   após parada; tentativas, resultados e motivo disponível ficam registrados.
+- **Decisões humanas:** cada task tem no máximo 1 correção e as tasks da demanda
+  somam no máximo 2 (teto agregado): uma task que reprova com o teto esgotado
+  para sem correção. O CI tem 1 correção própria (demanda inteira), fora desse
+  teto; nova falha do CI para. BLOQUEADO, INCONCLUSIVO e falha de implementação
+  ou validação gastam correção; falha operacional não. Validação real manual após
+  o merge com demanda simples; a correção fica coberta pelos testes simulados.
+- **Implementação:** `correct_until_ready(execute, initial, limit)` devolve
+  `correcoes` usadas; constantes `TASK_CORRECTION_LIMIT = 1`,
+  `DEMAND_TASK_CORRECTION_LIMIT = 2` e `CI_CORRECTION_LIMIT = 1` em
+  `scripts/run_e08.py`. O resultado ganha `correcoes` por task e `ci`;
+  `rodadas_correcao` segue como total (até 3) e numera relatórios e pareceres.
+  O motivo da parada distingue a task reprovada após a correção, o teto da
+  demanda e o limite do CI. Chat: rodada até 3, até 17 modelos e limite de
+  segurança de 8 h 45 min (pior caso ~491 min + 17 limpezas de 70 s); cartões
+  com o texto de 7 h 30 min continuam válidos. Testes em
+  `tests/test_e3t3_corrections.py` e `chat/test/corrections.test.mjs`; testes
+  anteriores que fixavam 2 correções por task ou no CI foram ajustados à política.
+- **Lacunas:** `correcoes` não é exibido no Chat (E3-T4). Falha operacional no
+  meio de uma task não registra `correcoes` dessa task, só `rodadas_correcao`.
+  As instruções do contêiner em `AGENTS.md` ainda citam "orçamento global de até
+  duas correções" (fixado por `tests/test_eng01_contract.py`); não altera o gate
+  do host e fica para ajuste separado.
 
 ### E3-T4 — Mostrar tasks, etapas e erros no Chat
 
@@ -526,8 +548,7 @@ sem confundir teste simulado com aceite humano.
 
 Sequência principal: **E1 → E2 → E3 → E4**. Dentro de cada épico, seguir a
 ordem das tasks e os bloqueios explicitados. A decisão sobre correções globais
-precisa estar resolvida antes de E3-T3; não é necessário inventá-la para
-concluir a documentação ou executar tasks independentes.
+foi tomada no E3-T3 (1 por task, teto de 2 nas tasks e 1 própria do CI).
 
 O MVP tem aceite funcional quando os comportamentos e testes acima passam,
 o PR tem CI aprovado e a pessoa valida os dois fluxos no Chat. Integração exige
