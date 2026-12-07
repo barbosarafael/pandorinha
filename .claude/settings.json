@@ -13,6 +13,22 @@
     ]
   },
   "hooks": {
+    "SubagentStart": [
+      {
+        "matcher": "planejador|construtor|revisor",
+        "hooks": [
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/painel/estado.py\" relogio || true" }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "planejador|construtor|revisor",
+        "hooks": [
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/painel/estado.py\" relogio || true" }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|mcp__.*",

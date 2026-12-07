@@ -13,20 +13,29 @@ def vazio(pedido=""):
             "agentes": {a: {"tarefas": [], "resultado": "", "tempo": 0, "desde": None} for a in AGENTES}}
 
 
-def parar_relogio(ag):
-    """Soma a chamada em andamento ao tempo do agente e para o relógio."""
-    if ag.get("desde"):
+def relogio(e, entrada):
+    """Chamado pelos hooks SubagentStart e SubagentStop: soma só o tempo em que o agente roda."""
+    ag = e["agentes"].get(entrada.get("agent_type"))
+    if ag is None:
+        return e
+    if entrada.get("hook_event_name") == "SubagentStart":
+        ag["desde"] = time.time()
+    elif entrada.get("hook_event_name") == "SubagentStop" and ag.get("desde"):
         ag["tempo"] = ag.get("tempo", 0) + time.time() - ag["desde"]
         ag["desde"] = None
+    return e
 
 
 def aplicar(e, cmd, args):
     if cmd == "novo":
         return vazio(" ".join(args))
+    if cmd == "relogio":
+        return relogio(e, json.load(sys.stdin))
     if cmd == "aguardar":
         e["aguardando"] = " ".join(args)
+        # Na vez da pessoa nenhum agente roda: relógio aberto é de chamada interrompida.
         for ag in e["agentes"].values():
-            parar_relogio(ag)
+            ag["desde"] = None
         return e
     if cmd == "liberar":
         e["aguardando"] = ""
@@ -35,13 +44,11 @@ def aplicar(e, cmd, args):
         sys.exit("uso: estado.py novo|aguardar|liberar|tarefas|iniciar|concluir|resultado ...")
     ag = e["agentes"][args[0]]
     if cmd == "tarefas":
-        ag["desde"] = ag.get("desde") or time.time()
         for nome in args[1:]:
             ag["tarefas"].append({"nome": nome, "inicio": None, "fim": None})
             print(f"{len(ag['tarefas'])}: {nome}")
     elif cmd == "resultado":
         ag["resultado"] = (" ".join(args[1:]) or sys.stdin.read()).strip()
-        parar_relogio(ag)
     else:
         n = int(args[1]) if len(args) > 1 and args[1].isdigit() else 0
         if not 1 <= n <= len(ag["tarefas"]):
