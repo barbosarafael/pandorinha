@@ -10,20 +10,29 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 
 | Marco | Pronto quando |
 |---|---|
-| **M1. Entrega confiável** | Itens abaixo concluídos (os 5 pedidos seguidos sem retrabalho ficaram para depois) |
-| **M2. Demandas grandes** | Uma ideia vira várias entregas em ordem, com avanço visível |
+| **M1. Entrega confiável** (concluído) | Itens abaixo concluídos |
+| **M2. Demandas grandes** (concluído) | Uma ideia vira várias entregas em ordem, com avanço visível |
 | **M3. Só pelo painel** | Um pedido vai do texto ao merge sem abrir o Claude Code (o merge segue sendo da pessoa) |
 | **M4. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
 
-## M1. Entrega confiável
+Marco atual: M3.
+
+## M1. Entrega confiável (concluído)
 
 - [x] Testes automáticos em toda PR: relógios, estados do painel e bloqueio de merge
 - [x] O revisor abre o painel e confere o que a pessoa veria
 - [x] Ensaios do que nunca rodou de verdade: agente interrompido, duas reprovações e cancelamento
 - [x] Placar dos pedidos seguidos sem retrabalho
-- [ ] 5 pedidos seguidos com merge e sem precisar voltar para corrigir (**adiado** por decisão da pessoa em 07/12/2026)
+- [x] 5 pedidos seguidos com merge e sem precisar voltar para corrigir (5 de 5)
 
 Se um pedido precisar de correção depois do merge, a contagem zera e a falha vira um teste.
+
+## M2. Demandas grandes (concluído)
+
+Duas ideias grandes entregues em ordem:
+
+1. [acompanhar-ideias](entregas/acompanhar-ideias.md) (2 de 2)
+2. [conduzir-ideias](entregas/conduzir-ideias.md) (5 de 5)
 
 ## Depois
 
