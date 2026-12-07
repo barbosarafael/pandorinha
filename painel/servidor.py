@@ -9,10 +9,11 @@ import estado, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
-# Construir, Tentar de novo, Permitir e Negar exigem esta senha: ela só aparece no terminal que ligou o painel,
+# Tudo o que aciona quem altera o projeto (ou responde por ele) exige esta senha: ela só aparece no terminal que ligou o painel,
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
-COM_SENHA = ("/construir", "/tentar", "/permissao")
+COM_SENHA = ("/construir", "/tentar", "/permissao", "/guardar-lista", "/guardar-depois", "/mesmo-assim",
+             "/comecar")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -94,7 +95,8 @@ class Quieto(SimpleHTTPRequestHandler):
                 and self.headers.get("Content-Type") == "application/json"
                 and secrets.compare_digest(self.headers.get("X-Chave", "").encode(), CHAVE.encode())):
             return self.responder({"motivo": "Pedido recusado: recarregue o painel e tente de novo."}, 403)
-        if self.path in COM_SENHA and not secrets.compare_digest(self.headers.get("X-Senha", "").encode(), SENHA.encode()):
+        com_senha = secrets.compare_digest(self.headers.get("X-Senha", "").encode(), SENHA.encode())
+        if self.path in COM_SENHA and not com_senha:
             return self.responder({"motivo": "Sem a senha: abra o painel pelo endereço mostrado no terminal."}, 403)
         try:
             tamanho = int(self.headers.get("Content-Length", ""))
@@ -102,13 +104,21 @@ class Quieto(SimpleHTTPRequestHandler):
                 return self.responder({"motivo": "Pedido grande demais ou vazio."}, 413)
             dados = json.loads(self.rfile.read(tamanho))
             if self.path == "/pedir":
-                pedido.pedir(dados.get("texto"))
+                pedido.pedir(dados.get("texto"), com_senha)
             elif self.path == "/ajustar":
-                pedido.ajustar(dados.get("id"), dados.get("texto"))
+                pedido.ajustar(dados.get("id"), dados.get("texto"), com_senha)
             elif self.path == "/aprovar":
                 pedido.aprovar(dados.get("id"))
             elif self.path == "/construir":
                 obra.construir(dados.get("id"), dados.get("lista"))
+            elif self.path == "/guardar-lista":
+                obra.guardar_texto(dados.get("id"), "lista")
+            elif self.path == "/guardar-depois":
+                obra.guardar_texto(dados.get("id"), "depois")
+            elif self.path == "/mesmo-assim":
+                obra.mesmo_assim(dados.get("id"))
+            elif self.path == "/comecar":
+                obra.comecar(dados.get("lista"), com_senha)
             elif self.path == "/tentar":
                 obra.tentar(dados.get("id"))
             elif self.path == "/permissao":
@@ -140,7 +150,7 @@ def main():
     try:
         servidor = ThreadingHTTPServer(("127.0.0.1", 8765), partial(Quieto, directory=pasta))
         print(f"Painel em http://localhost:8765/#{SENHA}  (Ctrl+C para parar)\n"
-              "Abra por este endereço: ele leva a senha para Construir e responder permissões.", flush=True)
+              "Abra por este endereço: ele leva a senha para construir, guardar e responder permissões.", flush=True)
         servidor.serve_forever()
     except KeyboardInterrupt:
         pass

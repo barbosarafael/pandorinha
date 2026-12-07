@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Construção pelo painel: do Construir até a PR. O painel é o coordenador: aciona um agente por vez,
+"""Construção pelo painel: do Construir até a PR, e o que só guarda uma lista ou uma ideia. O painel é o coordenador: aciona um agente por vez,
 mostra cada permissão pendente e espera a resposta. Nunca faz merge. Na dúvida, nega ou não começa.
 A situação fica em painel/dados/obra.json (fora do Git); as permissões pendentes, só na memória."""
 import contextlib, importlib.util, io, json, os, queue, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
@@ -19,6 +19,11 @@ SO_DO_PAINEL = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(python3 painel
 NEGADO = "A pessoa negou no painel. Não tente fazer a mesma coisa por outro caminho."
 VEZ_DO_MERGE = "revisar e fazer o merge da PR"
 VEZ_DA_REVISAO = "decidir sobre a revisão"
+# O que só guarda texto (tipo "lista" ou "depois") não é entrega: não mexe no placar.
+VEZ_AO_GUARDAR = {"lista": "fazer o merge da PR da lista",
+                  "depois": "decidir no painel sobre a ideia fora do marco"}
+VEZ_DA_RECUSA = "ver no painel por que a revisão não passou"
+VEZES = (VEZ_DO_MERGE, VEZ_DA_REVISAO, VEZ_DA_RECUSA, *VEZ_AO_GUARDAR.values())
 RODANDO = ("construindo", "cancelando")
 PARADAS = ("falhou", "cancelada", "interrompida", "reprovado")
 BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr", "lista")
@@ -26,7 +31,7 @@ BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr
 # correções automáticas que restam, o sinal da entrega que esta construção marcou na lista e se a
 # abertura da PR já foi tentada alguma vez.
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
-         "pr_tentada": False}
+         "pr_tentada": False, "tipo": "", "fabrica": []}
 CAMPOS = (*BASICOS, *NOVOS)
 SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
 FOLGA = 5       # segundos para ler o que sobrou depois que o agente saiu
@@ -89,6 +94,7 @@ def situacao():
     with trava:
         if atual and atual["thread"].is_alive():
             return {**{k: atual[k] for k in CAMPOS}, "silencio": silencio(atual),
+                    "fora": pedido.motivo_fora(atual["texto"]),
                     "permissoes": [{k: p[k] for k in ("id", "quem", "acao", "exato", "motivo")}
                                    for p in atual["permissoes"].values()]}
         o = guardada()
@@ -97,7 +103,7 @@ def situacao():
     if o["situacao"] in RODANDO:
         o.update(situacao="interrompida", motivo="O painel foi desligado durante a construção. O que foi feito "
                                                  "continua no computador e nada será retomado sozinho.")
-    return {**o, "permissoes": [], "silencio": None}
+    return {**o, "permissoes": [], "silencio": None, "fora": pedido.motivo_fora(o["texto"])}
 
 
 def silencio(o):
@@ -530,6 +536,53 @@ def revisar(o, entrada):
     raise Falhou("O parecer do Revisor está contraditório: não é seguro abrir a PR.")
 
 
+def conferir_guardado(o, commit):
+    """O que o painel confere sozinho, além do Revisor, antes de abrir a PR do que só guarda texto."""
+    mudancas = [x.split("\t") for x in git("-c", "core.quotepath=false", "diff", "--name-status", "--no-renames",
+                                           f"main...{commit}").splitlines()]
+    if o["tipo"] == "lista":
+        if (len(mudancas) != 1 or mudancas[0][0] != "A"
+                or not re.fullmatch(r"entregas/[^/]+\.md", mudancas[0][1])):
+            return "A mudança não é só um arquivo novo de lista em entregas/."
+        if git("show", f"{commit}:{mudancas[0][1]}").strip() != o["texto"].strip():
+            return "A lista guardada não é idêntica à aprovada."
+    else:
+        linhas = git("diff", "--unified=0", f"main...{commit}").split("\n@@", 1)[-1].splitlines()[1:]
+        novas = [x for x in linhas if x.startswith("+") and x[1:].strip()]
+        if mudancas != [["M", "marcos.md"]] or len(novas) != 1 or any(x.startswith("-") for x in linhas):
+            return "A mudança não é só uma linha nova nos marcos."
+    return ""
+
+
+def revisar_guardado(o, entrada):
+    """Como no terminal, sem visual nem parecer para a pessoa: vale a primeira linha da resposta."""
+    commit = conferir_branch(o)
+    estado.gravar("limpar-parecer", [])
+    texto = rodar_agente(o, "revisor", entrada)
+    if conferir_branch(o) != commit:
+        raise Falhou("O projeto mudou durante a revisão.")
+    linha = next((x for x in texto.splitlines() if x.strip()), "").strip(" #*`_>")
+    if linha.startswith("MUDANCAS"):
+        return False, commit, texto
+    if not linha.startswith("APROVADO"):
+        raise Falhou("O Revisor terminou sem dizer APROVADO ou MUDANCAS.")
+    problema = conferir_guardado(o, commit)
+    return not problema, commit, problema or texto
+
+
+def titulo_e_corpo(o):
+    resumo = o["pedido"].strip().splitlines()[0][:60]
+    if o["tipo"] == "lista":
+        return (f"Lista: {resumo}", "Só guarda a lista de entregas aprovada no painel. Nada foi construído."
+                                    f"\n\n{o['texto']}")
+    if o["tipo"] == "depois":
+        return (f"Depois: {resumo}", "Só guarda a ideia na lista Depois dos marcos. Nada foi construído."
+                                     f"\n\nFora do marco: {pedido.motivo_fora(o['texto'])}")
+    mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
+    return (o["pedido"].strip().splitlines()[0][:70],
+            f"## O que mudou\n{mudou}\n\n## Plano aprovado no painel\n{o['texto']}")
+
+
 def pr_da_branch(branch):
     """A PR já aberta desta branch, para não abrir outra; vazio se não houver nenhuma."""
     try:
@@ -564,9 +617,7 @@ def abrir_pr(o, commit):
     if existente:
         o["pr"] = existente
     else:
-        mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
-        titulo = o["pedido"].strip().splitlines()[0][:70]
-        corpo = f"## O que mudou\n{mudou}\n\n## Plano aprovado no painel\n{o['texto']}"
+        titulo, corpo = titulo_e_corpo(o)
         anotar(o, pr_tentada=True)  # antes: a resposta pode se perder com a PR já criada
         r = subprocess.run([GH, "pr", "create", "--base=main", f"--title={titulo}", f"--body={corpo}"],
                            cwd=estado.RAIZ, capture_output=True, text=True, timeout=120)
@@ -574,19 +625,39 @@ def abrir_pr(o, commit):
         if r.returncode or not achado:
             raise Falhou(f"A branch foi enviada, mas a PR não foi aberta: {(r.stderr or r.stdout).strip()[-300:]}")
         o["pr"] = achado[0]
+    if o["tipo"]:  # sem registrar entrega: o placar não soma nem zera
+        o["fabrica"] = estado.arquivos_da_fabrica(commit)
+        return
     estado.gravar("entrega", [o["pr"], commit])
     if (json.loads(estado.ARQUIVO.read_text()).get("entrega") or {}).get("pr") != o["pr"]:
         raise Falhou(f"A PR foi aberta ({o['pr']}), mas não consegui registrá-la.")
 
 
-def trabalhar(o):
+def pedidos_aos_agentes(o):
+    """(o que o Construtor recebe, o que o Revisor recebe)."""
+    na_branch = (f"Você já está na branch {o['branch']}, criada a partir da main: não crie nem troque de branch. "
+                 "Não envie e não abra PR: o painel faz isso depois da revisão.")
+    if o["tipo"] == "lista":
+        return (f"Guarde esta lista de entregas, aprovada pela pessoa. {na_branch}\n\n"
+                f"Lista aprovada:\n{o['texto']}",
+                f"Confira a lista guardada na branch atual ({o['branch']}).\n\nLista aprovada:\n{o['texto']}")
+    if o["tipo"] == "depois":
+        return (f"Guarde esta ideia fora do marco na lista Depois. {na_branch}\n\nIdeia:\n{o['pedido']}\n\n"
+                f"Por que está fora do marco:\n{pedido.motivo_fora(o['texto'])}",
+                f"Confira a ideia guardada em Depois na branch atual ({o['branch']}).\n\nIdeia:\n{o['pedido']}")
     plano = f"Plano aprovado:\n{o['texto']}\n\nPedido:\n{o['pedido']}"
     construir = (f"{plano}\n\nImplemente o plano na branch atual ({o['branch']}) e faça commit. "
                  "Não envie e não abra PR: o painel faz isso depois da revisão.")
-    revisao = f"{plano}\n\nRevise a branch atual ({o['branch']})."
+    return construir, f"{plano}\n\nRevise a branch atual ({o['branch']})."
+
+
+def trabalhar(o):
+    construir, revisao = pedidos_aos_agentes(o)
     if o["tentativas"]:
-        construir += ("\n\nEsta é uma nova tentativa: confira o que já foi feito na branch (commits e mudanças "
-                      "não salvas), aproveite e salve o que faz parte do plano. Não descarte nada.")
+        aviso = ("Esta é uma nova tentativa: confira o que já foi feito na branch (commits e mudanças "
+                 "não salvas), aproveite e salve o que faz parte do plano. Não descarte nada.")
+        # Ao guardar, o texto a copiar fica por último: o aviso não pode parecer parte dele.
+        construir = f"{aviso}\n\n{construir}" if o["tipo"] else f"{construir}\n\n{aviso}"
     fim, motivo = "falhou", ""
     try:
         registrar(o)
@@ -597,7 +668,7 @@ def trabalhar(o):
                 correcao = f"\n\nA revisão reprovou. Corrija estes apontamentos:\n{o['parecer']}" if o["parecer"] else ""
                 construir_etapa(o, construir + correcao)
             anterior = f"\nNova rodada. Na anterior foi pedido:\n{o['parecer']}" if o["parecer"] else ""
-            aprovado, commit, parecer = revisar(o, revisao + anterior)
+            aprovado, commit, parecer = (revisar_guardado if o["tipo"] else revisar)(o, revisao + anterior)
             if aprovado:
                 break
             repetir = o["correcoes"] > 0
@@ -609,7 +680,7 @@ def trabalhar(o):
     except Parou:
         fim, motivo = o["parar"], "Construção interrompida a seu pedido. Nada do que foi feito foi apagado."
     except Reprovada as erro:
-        vezes = "de novo" if o["tentativas"] else "duas vezes"
+        vezes = "a ideia guardada" if o["tipo"] else "de novo" if o["tentativas"] else "duas vezes"
         sobre_a_pr = ("A abertura da PR já foi tentada antes: confira no GitHub se ela existe."
                       if o["pr_tentada"] else "Nenhuma PR foi aberta.")
         fim, motivo = "reprovado", f"O Revisor reprovou {vezes}. {sobre_a_pr}\n{erro}"
@@ -636,9 +707,9 @@ def finalizar(o, fim, motivo):
                 estado.gravar("interrompido", [o["inacabado"]])
             soltar_entrega(o)
         if fim == "entregue":
-            estado.gravar("aguardar", [VEZ_DO_MERGE])
+            estado.gravar("aguardar", [VEZ_AO_GUARDAR.get(o["tipo"], VEZ_DO_MERGE)])
         elif fim == "reprovado":
-            estado.gravar("aguardar", [VEZ_DA_REVISAO])
+            estado.gravar("aguardar", [VEZ_DA_RECUSA if o["tipo"] else VEZ_DA_REVISAO])
     except (Exception, SystemExit) as erro:
         avisos.append(f"Não consegui atualizar o andamento: {erro}.")
     try:
@@ -691,6 +762,10 @@ def conferir_entrega(lista):
 def registrar(o):
     """Os mesmos registros que o terminal faz antes de construir."""
     estado.gravar("novo", [" ".join(o["pedido"].split())])
+    if o["tipo"]:  # sem correção nem entrega de lista
+        estado.gravar("liberar", [])
+        estado.gravar("resultado", ["planejador", o["texto"]])
+        return
     estado.gravar("correcao", ["sim" if pedido.traz(o["texto"], pedido.CORRECAO) else "nao"])
     if o["lista"]:
         estado.gravar("proxima", [o["lista"]["lista"]])
@@ -703,8 +778,38 @@ def registrar(o):
     estado.gravar("resultado", ["planejador", o["texto"]])
 
 
-def construir(ident, lista=None):
+def preparar_projeto():
+    """O que se exige antes de qualquer começo: assinatura, travas e a main em dia, sem nada a perder."""
+    conferir_terminal()
+    try:
+        pedido.conferir_assinatura()
+    except Recusado as motivo:
+        raise Recusado(f"Não comecei: {motivo}.")
+    conferir_travas()
+    try:
+        if git("status", "--porcelain"):
+            raise Recusado("Não comecei: há mudanças não salvas no projeto.")
+        git("switch", "main")
+        git("pull", "--ff-only")
+    except (Falhou, OSError, subprocess.SubprocessError) as erro:
+        raise Recusado(f"Não comecei: {erro}")
+    conferir_travas()  # de novo, já com a main atualizada
+
+
+def equipe():
+    """Instruções dos agentes e a cópia do bloqueio."""
+    agentes = {nome: instrucoes(nome) for nome in NOMES}
+    return (agentes, *copiar_travas())
+
+
+def comecar_a_trabalhar(o):
     global atual
+    with trava:
+        atual = o
+        o["thread"].start()
+
+
+def construir(ident, lista=None):
     if not preparo.acquire(blocking=False):
         raise Recusado("Já estou preparando uma construção.")
     try:
@@ -713,26 +818,16 @@ def construir(ident, lista=None):
         plano = pedido.aprovado()
         if not plano or plano["situacao"] != "aprovado" or plano["id"] != ident or pedido.atual:
             raise Recusado("Esse plano já não é o que está no painel.")
-        if pedido.bloqueio(plano["texto"]):
-            raise Recusado(pedido.bloqueio(plano["texto"]))
-        conferir_terminal()
+        if pedido.bloqueio(plano["texto"], plano["liberado"]):
+            raise Recusado(pedido.bloqueio(plano["texto"], plano["liberado"]))
+        lista = plano["entrega"] or lista  # plano vindo do Começar já diz qual entrega é
+        preparar_projeto()
         try:
-            pedido.conferir_assinatura()
-        except Recusado as motivo:
-            raise Recusado(f"Não comecei: {motivo}.")
-        conferir_travas()
-        try:
-            if git("status", "--porcelain"):
-                raise Recusado("Não comecei: há mudanças não salvas no projeto.")
-            git("switch", "main")
-            git("pull", "--ff-only")
-            conferir_travas()  # de novo, já com a main atualizada
             if lista is not None:
                 if not isinstance(lista, dict):
                     raise Recusado("Entrega de lista inválida.")
                 lista = conferir_entrega(lista)
-            agentes = {nome: instrucoes(nome) for nome in NOMES}
-            copia, modulo = copiar_travas()
+            agentes, copia, modulo = equipe()
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
         o = nova({**NOVOS, "pedido": plano["pedido"], "texto": plano["texto"], "etapa": "", "pr": "",
@@ -742,9 +837,110 @@ def construir(ident, lista=None):
                 raise Recusado("Esse plano já não é o que está no painel.")
             guardar(o)
             pedido.arquivo_aprovado().unlink()
-        with trava:
-            atual = o
-            o["thread"].start()
+        comecar_a_trabalhar(o)
+    finally:
+        preparo.release()
+
+
+def nome_curto(texto):
+    simples = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode()
+    return "-".join(re.findall("[a-z0-9]+", simples)[:4])[:30] or "ideia"
+
+
+def guardar_texto(ident, tipo):
+    """Começa o que só guarda: a lista aprovada ("lista") ou a ideia fora do marco ("depois")."""
+    if not preparo.acquire(blocking=False):
+        raise Recusado("Já estou preparando uma construção.")
+    try:
+        def na_tela():
+            item = pedido.na_tela(ident)
+            if pedido.tipo_de(item["texto"], item["liberado"]) != ("lista" if tipo == "lista" else "fora"):
+                raise Recusado("Esse plano já não é o que está no painel.")
+            if tipo == "lista" and item["entrega"]:
+                raise Recusado("Uma entrega de lista pede o plano normal: use Fazer de uma vez.")
+            return item
+
+        if arquivo().exists():
+            raise Recusado("Há uma construção no painel. Encerre antes.")
+        with pedido.trava:
+            item = na_tela()
+        preparar_projeto()
+        try:
+            agentes, copia, modulo = equipe()
+        except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
+            raise Recusado(f"Não comecei: {erro}")
+        o = nova({**NOVOS, "tipo": tipo, "correcoes": 0, "pedido": item["pedido"], "texto": item["texto"],
+                  "etapa": "", "pr": "", "lista": item["entrega"],
+                  "branch": f"pandorinha/{tipo}-{nome_curto(item['pedido'])}-{secrets.token_hex(2)}"},
+                 agentes, copia, modulo)
+        with pedido.trava:
+            if na_tela() is not item:
+                raise Recusado("Esse plano já não é o que está no painel.")
+            guardar(o)
+            pedido.atual = None
+        comecar_a_trabalhar(o)
+    finally:
+        preparo.release()
+
+
+def depois_sozinho(item):
+    """Chamado quando o plano chega fora do marco. Se não der para começar, a tela diz por quê."""
+    try:
+        guardar_texto(item["id"], "depois")
+    except Exception as erro:
+        with pedido.trava:
+            item.update(preparando=False, motivo=f'Ainda não guardei em "Depois". {erro}')
+
+
+pedido.ao_sair_do_marco = depois_sozinho
+
+
+def mesmo_assim(ident):
+    """Só depois de guardada: devolve o plano (ou a lista) para a decisão da pessoa. Nada é construído."""
+    with preparo:
+        o = situacao()
+        if not o or o["id"] != ident or o["tipo"] != "depois" or o["situacao"] != "entregue":
+            raise Recusado("Essa ideia não está esperando essa decisão.")
+        with pedido.trava:
+            if pedido.atual or pedido.aprovado():
+                raise Recusado("Já há um pedido no painel.")
+            pedido.atual = pedido.novo_item(o["pedido"], situacao="pronto", texto=o["texto"], liberado=True,
+                                            entrega=o["lista"])
+            arquivo().unlink()
+        estado.gravar("liberar", [])
+
+
+def comecar(lista_id, com_senha=False):
+    """Pede o plano da próxima entrega de uma lista. Não marca nada: isso só ao construir."""
+    if not preparo.acquire(blocking=False):
+        raise Recusado("Já estou preparando uma construção.")
+    try:
+        with pedido.trava:
+            pedido.conferir_livre()
+        preparar_projeto()
+        try:
+            e = json.loads(estado.ARQUIVO.read_text()) if estado.ARQUIVO.exists() else estado.vazio()
+            avanco = estado.conferir_avanco(estado.semear(e)["avanco"])
+            listas = ideias.marcar(ideias.listas(), avanco)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+            raise Recusado("Não comecei: não consegui ler as listas de entregas e o avanço.")
+        for lista, numero, r in estado.em_andamento(avanco):
+            espera = (f"aguarda o merge confirmado de {r['pr']}" if r["pr"] else
+                      "está em andamento sem PR (se foi abandonada, rode estado.py cancelar-entrega)")
+            raise Recusado(f"Não comecei: uma entrega por vez. A entrega {numero} da lista {lista} {espera}.")
+        lista = next((x for x in listas if x["id"] == lista_id), None)
+        item = next((x for x in lista["entregas"] if x["situacao"] == "proxima"), None) if lista else None
+        if not item:
+            raise Recusado("Não comecei: não há entrega pendente nessa lista.")
+        titulo = f"{lista['nome']}, entrega {item['numero']}: {item['nome']}"
+        contexto = (f"{titulo}\nVocê ganha: {item['ganha']}\nPronta quando: {item['pronta']}\n\n"
+                    "É uma entrega já dividida de uma lista: responda com o plano normal, sem lista.")
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            estado.gravar("novo", [titulo])  # confere os merges e atualiza o placar
+        estado.gravar("liberar", [])  # quem planeja agora é o painel, não o terminal
+        pedido.criar(titulo, "Pedido da pessoa:\n" + contexto, com_senha, contexto=contexto,
+                     entrega={"lista": lista["id"], "numero": item["numero"]}, aviso=saida.getvalue().strip())
     finally:
         preparo.release()
 
@@ -795,7 +991,8 @@ def tentar(ident):
     copia = None
     try:
         s = situacao()
-        if not s or s["id"] != ident or s["situacao"] not in PARADAS or ident == "ilegivel":
+        if (not s or s["id"] != ident or s["situacao"] not in PARADAS or ident == "ilegivel"
+                or (s["tipo"] and s["situacao"] == "reprovado")):
             raise Recusado("Essa construção não pode ser tentada de novo.")
         g = guardada()
         try:
@@ -811,7 +1008,7 @@ def tentar(ident):
             # Bloqueio e instruções vêm da main: o que a construção alterou não vale para ela mesma.
             agentes = {nome: instrucoes(nome, git("show", f"main:.claude/agents/{nome}.md")) for nome in NOMES}
             copia, modulo = copiar_travas(git("show", f"main:{HOOK}") + "\n")
-            if g["lista"]:
+            if g["lista"] and not g["tipo"]:
                 if g["marcada"]:  # sobrou de um painel desligado à força
                     soltar_entrega(g)
                     guardar(g)
@@ -858,7 +1055,7 @@ def encerrar(ident):
                     if e["agentes"][nome].get("desde"):
                         estado.gravar("interrompido", [nome])
                 soltar_entrega(guardada())
-            if e.get("aguardando") in (VEZ_DO_MERGE, VEZ_DA_REVISAO):
+            if e.get("aguardando") in VEZES:
                 estado.gravar("liberar", [])
         arquivo().unlink()
 

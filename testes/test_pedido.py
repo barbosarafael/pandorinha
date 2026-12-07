@@ -237,7 +237,7 @@ class Decidir(Base):
         pedido.aprovar(s["id"])
         self.assertFalse(estado.ARQUIVO.exists())
 
-    def test_lista_e_fora_do_marco_nao_aprovam(self):
+    def test_ok_de_plano_nao_vale_para_lista_nem_fora_do_marco(self):
         for texto, trecho in (("**Ideia grande:** muito.\n1. a", "Ideia grande"),
                               ("**Fora do marco atual:** não ajuda.", "fora do marco")):
             with self.subTest(trecho=trecho):
@@ -372,7 +372,7 @@ class SoOPainel(Base):
         status, corpo = self.chamar("GET", "/pedido.json")
         self.assertEqual((status, json.loads(corpo)["chave"]), (200, servidor.CHAVE))
         self.assertEqual(self.chamar("POST", "/pedir", '{"texto": "oi"}', **self.certos())[0], 200)
-        self.pedir.assert_called_once_with("oi")
+        self.pedir.assert_called_once_with("oi", False)
 
     def test_o_resto_e_recusado(self):
         for troca in ({"Origin": "http://outro.exemplo"}, {"Origin": "null"}, {"X-Chave": "errada"},
@@ -391,7 +391,7 @@ class SoOPainel(Base):
         self.chamar("POST", "/aprovar", '{"id": "a"}', **self.certos())
         self.chamar("POST", "/ajustar", '{"id": "a", "texto": "b"}', **self.certos())
         aprovar.assert_called_once_with("a")
-        ajustar.assert_called_once_with("a", "b")
+        ajustar.assert_called_once_with("a", "b", False)
 
     def test_recusa_chega_com_o_motivo(self):
         self.pedir.side_effect = pedido.Recusado("já há um")
