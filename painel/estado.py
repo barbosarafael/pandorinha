@@ -390,6 +390,7 @@ def aplicar(e, cmd, args):
         # A construção pelo painel não passa pelos avisos de início e fim dos agentes.
         return relogio(e, {"hook_event_name": args[0], "agent_type": args[1]})
     if cmd == "limpar-parecer":
+        e["agentes"]["revisor"]["resultado"] = ""  # nova revisão: o resultado anterior não vale
         e.pop("parecer", None)
         e.pop("entrega", None)
         return e

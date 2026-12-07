@@ -62,6 +62,7 @@ button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:i
 #novo .motivo{white-space:pre-wrap}
 #novo a.acao{display:inline-block;margin:0 0 0 8px;color:var(--run);text-decoration:none}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
+#novo pre.resposta{max-height:320px;overflow:auto;border-left:3px solid currentColor;padding:4px 10px}
 </style>
 </head>
 <body>
@@ -391,7 +392,13 @@ function desenharObra(d,p){
     desenharMerge(d,p);
   }else{
     if(p.id!=='ilegivel')d.append(el('p','',ondeParou(p)));
-    d.append(el('p','alerta motivo','! Motivo: '+p.motivo),el('p','','O que foi feito continua guardado. '+
+    d.append(el('p','alerta motivo','! Motivo: '+p.motivo));
+    // Só quando o painel parou sem confirmar a aprovação; sempre como texto.
+    if(typeof p.resposta==='string'){
+      if(p.resposta)d.append(el('p','','O que o Revisor respondeu:'),el('pre','resposta',p.resposta));
+      else d.append(el('p','','O Revisor não respondeu nada.'));
+    }
+    d.append(el('p','','O que foi feito continua guardado. '+
       (p.pr?'PR: '+p.pr:p.etapa==='pr'||p.pr_tentada?'Confira no GitHub se a PR chegou a ser aberta; tentar de novo não abre outra.':'Nenhuma PR foi aberta.')));
     if(p.branch)d.append(el('p','','Branch: '+p.branch));
     if(!senha&&p.id!=='ilegivel')d.append(el('p','alerta',SEM_SENHA));

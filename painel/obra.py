@@ -31,7 +31,8 @@ BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr
 # correções automáticas que restam, o sinal da entrega que esta construção marcou na lista e se a
 # abertura da PR já foi tentada alguma vez.
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
-         "pr_tentada": False, "tipo": "", "fabrica": []}
+         "pr_tentada": False, "tipo": "", "fabrica": [],
+         "resposta": None}  # o que o Revisor respondeu, quando o painel parou por não confirmar
 CAMPOS = (*BASICOS, *NOVOS)
 SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
 FOLGA = 5       # segundos para ler o que sobrou depois que o agente saiu
@@ -518,21 +519,64 @@ def construir_etapa(o, entrada):
     anotar(o, passo="revisor", base="")
 
 
+def primeira_linha(texto):
+    return next((x for x in texto.splitlines() if x.strip()), "").strip(" #*`_>")
+
+
+# Falha fechada: só estas primeiras linhas deixam abrir a PR (sem diferenciar maiúsculas e acentos).
+CONFIRMA = "aprovado"
+ACEITAS = ("", CONFIRMA, "pode aprovar", "parecer registrado", "parecer registrado: pode aprovar",
+           "parecer registrado: aprovado")
+
+
+def sem_acentos(texto):
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c))
+
+
+def forma(texto):
+    """A primeira linha sem enfeites de formatação nem ponto final, para comparar com as ACEITAS."""
+    linha = re.sub(r"[*_`]", "", primeira_linha(texto)).strip(" #>")
+    return sem_acentos(linha).casefold().rstrip(" .!")
+
+
+def reprova(texto):
+    """Segunda barreira: sinal de reprovação em qualquer linha, mesmo depois de uma forma aceita."""
+    texto = sem_acentos(texto)
+    return bool(re.search(r"MUDANCAS", texto) or re.search(
+        r"\b(reprov|rejeit)\w*|\baprovacao[\s*_`]+negada"
+        r"|\b(nao|nunca)\b([\s*_`\"'“”]+\w+){0,3}?[\s*_`\"'“”]+aprov"
+        r"|\bmudancas?[\s*_`]+necessari"
+        r"|^[ #>*_`]*mudancas?[ *_`.!:]*$",
+        texto, re.IGNORECASE | re.MULTILINE))
+
+
 def revisar(o, entrada):
     """(aprovado, commit revisado, resposta do revisor)."""
     commit = conferir_branch(o)
-    estado.gravar("limpar-parecer", [])
+    estado.gravar("limpar-parecer", [])  # também apaga o resultado: o de antes não confirma nada
     texto = rodar_agente(o, "revisor", entrada)
     if conferir_branch(o) != commit:
         raise Falhou("O projeto mudou durante a revisão.")
-    p = json.loads(estado.ARQUIVO.read_text()).get("parecer") or {}
-    linha = next((x for x in texto.splitlines() if x.strip()), "").strip(" #*`_>")
+    e = json.loads(estado.ARQUIVO.read_text())
+    p = e.get("parecer") or {}
+    resultado = e["agentes"]["revisor"]["resultado"]
+    reprovou = reprova(texto) or reprova(resultado)
+    formas = (forma(texto), forma(resultado))
+    confirmou = CONFIRMA in formas and all(x in ACEITAS for x in formas)
+    if p.get("commit") == commit:
+        if p.get("pode") is True and confirmou and not reprovou:
+            return True, commit, texto
+        if p.get("pode") is False:
+            return False, commit, texto
+    resposta = texto
+    # A divergência está no resultado: mostra também.
+    if forma(resultado) not in ACEITAS or reprova(resultado) and not reprova(texto):
+        resposta = f"{texto}\n\nResultado registrado:\n{resultado}".strip()
+    anotar(o, resposta=visivel(resposta))
     if p.get("commit") != commit:
         raise Falhou("O Revisor terminou sem registrar o parecer deste commit.")
-    if p.get("pode") is True and linha.startswith("APROVADO"):
-        return True, commit, texto
-    if p.get("pode") is False:
-        return False, commit, texto
+    if p.get("pode") is True and not reprovou:
+        raise Falhou("O Revisor não confirmou a aprovação: não é seguro abrir a PR.")
     raise Falhou("O parecer do Revisor está contraditório: não é seguro abrir a PR.")
 
 
@@ -561,7 +605,7 @@ def revisar_guardado(o, entrada):
     texto = rodar_agente(o, "revisor", entrada)
     if conferir_branch(o) != commit:
         raise Falhou("O projeto mudou durante a revisão.")
-    linha = next((x for x in texto.splitlines() if x.strip()), "").strip(" #*`_>")
+    linha = primeira_linha(texto)
     if linha.startswith("MUDANCAS"):
         return False, commit, texto
     if not linha.startswith("APROVADO"):
@@ -659,6 +703,7 @@ def trabalhar(o):
         # Ao guardar, o texto a copiar fica por último: o aviso não pode parecer parte dele.
         construir = f"{aviso}\n\n{construir}" if o["tipo"] else f"{construir}\n\n{aviso}"
     fim, motivo = "falhou", ""
+    o["resposta"] = None  # a de uma parada anterior não vale nesta tentativa
     try:
         registrar(o)
         if not o["tentativas"]:  # no Tentar de novo a branch já está pronta

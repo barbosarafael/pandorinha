@@ -101,6 +101,17 @@ else:
         e["parecer"] = {{"pode": not reprova, "motivo": "falta" if reprova else "", "mudou": "Mudou.", "commit": commit}}
     estado.ARQUIVO.write_text(json.dumps(e))
     texto = "MUDANCAS\nfalta o item" if reprova else "APROVADO"
+    if (aqui / "revisao.json").exists():  # parecer, mensagem final e resultado escolhidos pelo teste
+        r = json.loads((aqui / "revisao.json").read_text())
+        if r["parecer"] == "ausente":
+            e.pop("parecer", None)
+        else:
+            e["parecer"].update(pode=r["parecer"] != "nao",
+                                commit="0" * 40 if r["parecer"] == "outro" else commit)
+        if r["resultado"] is not None:
+            e["agentes"]["revisor"]["resultado"] = r["resultado"]
+        estado.ARQUIVO.write_text(json.dumps(e))
+        texto = r["mensagem"]
 print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": texto}}), flush=True)
 '''
 GH = """#!{python}
@@ -643,6 +654,115 @@ class Obra(Projeto):
         self.assertEqual(acao, "alterar as regras da fábrica")
         self.assertIn("b\\u202e", exato)
         self.assertIn("FORA", obra.descrever("Write", {"file_path": "../x"})[0])
+
+
+class Confirmacao(Projeto):
+    def revisao(self, mensagem, resultado=None, parecer="pode"):
+        (self.pasta / "revisao.json").write_text(json.dumps(
+            {"mensagem": mensagem, "resultado": resultado, "parecer": parecer}))
+
+    def construcao(self):
+        self.aprovado()
+        obra.construir("p1")
+        return self.ate_o_fim()
+
+    def test_confirmacao_so_no_resultado_abre_a_pr(self):
+        # A falha: o painel parava como contraditório um pedido aprovado.
+        self.revisao("Parecer registrado: pode aprovar.", "APROVADO\nTudo certo.")
+        s = self.construcao()
+        self.assertEqual((s["situacao"], s["pr"], s.get("resposta")), ("entregue", PR, None), s["motivo"])
+        self.assertEqual(len(self.prs()), 1)
+
+    def test_sem_confirmacao_ou_com_reprovacao_nao_abre_pr(self):
+        casos = (("APROVADO", "APROVADO", "nao"), ("APROVADO", "APROVADO", "ausente"),
+                 ("APROVADO", "APROVADO", "outro"), ("MUDANCAS\nFalta o item.", "APROVADO", "pode"),
+                 ("APROVADO\nok\nMUDANCAS", None, "pode"), ("APROVADO\nMas não aprove ainda.", None, "pode"),
+                 ("APROVADO", "MUDANCAS\nfalta", "pode"), ("APROVADO", "APROVADO\n**Não** aprove.", "pode"),
+                 ("pronto", "ok\nnao aprove", "pode"), ("NÃO APROVADO", "APROVADO", "pode"),
+                 ("Parecer registrado.", None, "pode"), ("", None, "pode"))
+        self.aprovado()
+        obra.construir("p1")
+        self.revisao(*casos[0])
+        s = self.ate_o_fim()
+        for caso in casos:
+            with self.subTest(caso=caso):
+                self.revisao(*caso)
+                if caso != casos[0]:
+                    obra.tentar(s["id"])
+                    s = self.ate_o_fim()
+                self.assertIn(s["situacao"], ("falhou", "reprovado"), s["motivo"])
+                self.assertEqual((self.prs(), self.enviadas(), s["pr"]), ([], "", ""))
+
+    def test_so_formas_aceitas_confirmam(self):
+        def passa(mensagem, resultado):
+            formas = (obra.forma(mensagem), obra.forma(resultado))
+            return (obra.CONFIRMA in formas and all(x in obra.ACEITAS for x in formas)
+                    and not obra.reprova(mensagem) and not obra.reprova(resultado))
+
+        pares = (("Mudanças necessárias: falta o item.", "APROVADO"), ("APROVADO", "Mudanças\n- falta o item"),
+                 ("Não recomendo aprovar.", "APROVADO"), ("APROVADO", "Reprovação: falta teste"),
+                 ("mudancas\nfalta", "APROVADO"))
+        frases = ("reprovei", "reprova", "Reprovados", "não deveria ser aprovado", "não dá para aprovar",
+                  "não é para aprovar", 'não "aprove"', "Rejeitado", "Aprovação negada", "nunca aprove",
+                  "MUDANÇA NECESSÁRIA")
+        for frase in frases:  # sozinha de um lado, e escondida depois de uma forma aceita
+            pares += ((frase, "APROVADO"), ("APROVADO", frase),
+                      (f"APROVADO\n{frase}", ""), ("Pode aprovar\n" + frase, "APROVADO"))
+        pares += (("APROVADO, mas falta teste", ""), ("APROVADO?", ""), ("Pode aprovar, só falta o item", "APROVADO"),
+                  ("Falta o item.", "APROVADO"), ("pode aprovar", "Pode aprovar"), ("Parecer registrado", ""))
+        for par in pares:
+            with self.subTest(par=par):
+                self.assertFalse(passa(*par))
+        for par in (("**Pode aprovar**\n\nMudou a tela.", "APROVADO\nTudo certo."),
+                    ("Pode aprovar.", "aprovado"), ("APROVADO", ""), ("", "**APROVADO**"),
+                    ("## APROVADO\nNão há ressalvas, pode aprovar.", "Parecer registrado.")):
+            with self.subTest(par=par):
+                self.assertTrue(passa(*par))
+
+    def test_resposta_fora_das_formas_para_e_aparece_na_tela(self):
+        self.revisao("APROVADO", "Falta o item.")
+        s = self.construcao()
+        self.assertEqual((s["situacao"], self.prs(), self.enviadas()), ("falhou", [], ""))
+        self.assertIn("Resultado registrado:\nFalta o item.", s["resposta"])
+        self.revisao("**Pode aprovar**\n\nMudou a tela.", "APROVADO")
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertEqual((s["situacao"], len(self.prs())), ("entregue", 1), s["motivo"])
+
+    def test_resultado_de_revisao_anterior_nao_vale(self):
+        self.revisao("pronto", "APROVADO", "ausente")
+        s = self.construcao()
+        self.assertEqual(self.estado()["agentes"]["revisor"]["resultado"], "APROVADO")
+        self.revisao("pronto")
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertEqual((s["situacao"], self.prs()), ("falhou", []))
+        self.assertIn("não confirmou", s["motivo"])
+
+    def test_parada_guarda_o_motivo_e_a_resposta(self):
+        self.revisao("MUDANCAS\nFalta o item <b>pedido</b>.")
+        s = self.construcao()
+        self.assertIn("contraditório", s["motivo"])
+        obra.atual = None  # como ao religar o painel
+        self.assertEqual(obra.situacao()["resposta"], "MUDANCAS\nFalta o item <b>pedido</b>.")
+        self.revisao("APROVADO", "MUDANCAS\nfalta")
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertIn("Resultado registrado:\nMUDANCAS", s["resposta"])
+        self.revisao("")
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertEqual(s["resposta"], "")
+        self.revisao("APROVADO")
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertEqual((s["situacao"], s["resposta"]), ("entregue", None), s["motivo"])
+
+    def test_a_tela_mostra_a_resposta_como_texto(self):
+        tela = (RAIZ / "painel" / "index.html").read_text()
+        self.assertIn("el('pre','resposta',p.resposta)", tela)
+        self.assertIn("O Revisor não respondeu nada.", tela)
+        self.assertNotIn("innerHTML", tela)
 
 
 class Senha(Base):
