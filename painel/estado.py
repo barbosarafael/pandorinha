@@ -361,6 +361,13 @@ def aplicar(e, cmd, args):
         return parecer(e, args)
     if cmd == "relogio":
         return relogio(e, json.load(sys.stdin))
+    if cmd == "agente":
+        # A construção pelo painel não passa pelos avisos de início e fim dos agentes.
+        return relogio(e, {"hook_event_name": args[0], "agent_type": args[1]})
+    if cmd == "limpar-parecer":
+        e.pop("parecer", None)
+        e.pop("entrega", None)
+        return e
     if cmd == "descartar-plano":
         return descartar_plano(e)
     if cmd in ("aguardar", "liberar"):

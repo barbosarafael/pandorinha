@@ -1,0 +1,367 @@
+"""Do Construir até a PR. Claude e gh são falsos e o projeto é uma cópia temporária: nada gasta
+consumo, sai deste computador ou toca no projeto real."""
+import http.client, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ / "painel"))
+sys.path.insert(0, str(RAIZ / "testes"))
+import estado, ideias, obra, pedido, servidor
+from test_pedido import CONTA, Base
+
+PR = "https://github.com/barbosarafael/pandorinha/pull/99"
+
+# Faz o papel do agente: pede permissão, só age se permitirem, e responde.
+CLAUDE = r'''#!{python}
+import json, subprocess, sys, time
+from pathlib import Path
+aqui = Path({pasta!r})
+if sys.argv[1:3] == ["auth", "status"]:
+    print((aqui / "conta.json").read_text())
+    sys.exit()
+sys.path.insert(0, {painel!r})
+import estado
+estado.RAIZ = Path.cwd(); estado.DADOS = aqui / "dados"; estado.ARQUIVO = estado.DADOS / "estado.json"
+papel = "construtor" if any(a.startswith("--tools=") and "Edit" in a for a in sys.argv) else "revisor"
+entrada = json.loads(sys.stdin.readline())["message"]["content"]
+with open(aqui / "chamadas", "a") as f:
+    f.write(json.dumps({{"papel": papel, "args": sys.argv[1:], "entrada": entrada}}) + "\n")
+modo = (aqui / "modo").read_text()
+
+def git(*a):
+    return subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout.strip()
+
+def permissao(ferramenta, dados):
+    print(json.dumps({{"type": "control_request", "request_id": "r1", "request": {{
+        "subtype": "can_use_tool", "tool_name": ferramenta, "input": dados}}}}), flush=True)
+    r = json.loads(sys.stdin.readline())["response"]["response"]
+    with open(aqui / "respostas", "a") as f:
+        f.write(r["behavior"] + "\n")
+    return r["behavior"] == "allow"
+
+texto = "feito"
+if papel == "construtor":
+    if modo == "falha":
+        sys.exit("limite de uso atingido")
+    if modo == "merge":
+        permissao("Bash", {{"command": "gh pr merge 99"}})
+        permissao("Bash", {{"command": "git push origin main"}})
+    n = len(list(Path(".").glob("feito*")))
+    if permissao("Write", {{"file_path": f"feito{{n}}.txt", "content": "x"}}):
+        Path(f"feito{{n}}.txt").write_text("x")
+        if modo == "demora":
+            time.sleep(60)
+        git("add", "-A"); git("commit", "-qm", "feito")
+else:
+    commit = git("rev-parse", "HEAD")
+    revisoes = sum('"papel": "revisor"' in x for x in (aqui / "chamadas").read_text().splitlines())
+    reprova = modo == "reprova" or (modo == "corrige" and revisoes == 1)
+    e = json.loads(estado.ARQUIVO.read_text())
+    e["visual"] = {{"situacao": "nada", "motivo": "", "commit": commit}}
+    if modo != "sem-parecer":
+        e["parecer"] = {{"pode": not reprova, "motivo": "falta" if reprova else "", "mudou": "Mudou.", "commit": commit}}
+    estado.ARQUIVO.write_text(json.dumps(e))
+    texto = "MUDANCAS\nfalta o item" if reprova else "APROVADO"
+print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": texto}}), flush=True)
+'''
+GH = """#!{python}
+import json, sys
+from pathlib import Path
+with open({log!r}, "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+if sys.argv[1:3] == ["pr", "create"]:
+    print({pr!r})
+else:
+    print(json.dumps({{"state": "OPEN", "mergedAt": None}}))
+"""
+
+
+class Obra(unittest.TestCase):
+    falso, esperar = Base.falso, Base.esperar
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.pasta = Path(temp.name)
+        self.repo, dados = self.pasta / "repo", self.pasta / "dados"
+        dados.mkdir()
+        (self.pasta / "bin").mkdir()
+        for nome, texto in (("claude", CLAUDE.format(python=sys.executable, pasta=str(self.pasta),
+                                                     painel=str(RAIZ / "painel"))),
+                            ("gh", GH.format(python=sys.executable, log=str(self.pasta / "gh"), pr=PR))):
+            arquivo = self.pasta / "bin" / nome
+            arquivo.write_text(texto)
+            arquivo.chmod(0o755)
+        (self.pasta / "conta.json").write_text(json.dumps(CONTA))
+        self.modo("ok")
+        limpo = {k: v for k, v in os.environ.items() if not k.startswith((*pedido.VARIAVEIS, "GIT_"))}
+        limpo.update(CLAUDE_CONFIG_DIR=str(self.pasta / "config"), PATH=f"{self.pasta / 'bin'}:{limpo['PATH']}",
+                     GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                     GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        ambiente = mock.patch.dict(os.environ, limpo, clear=True)
+        ambiente.start()
+        self.addCleanup(ambiente.stop)
+        shutil.copytree(RAIZ / ".claude", self.repo / ".claude",
+                        ignore=shutil.ignore_patterns("__pycache__", "settings.local.json"))
+        (self.repo / "entregas").mkdir()
+        (self.repo / "entregas" / "coisas.md").write_text("1. Primeira.\n2. Segunda.\n")
+        (self.repo / ".gitignore").write_text("__pycache__/\n")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.pasta / "origem")], check=True)
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "base"],
+                     ["remote", "add", "origin", str(self.pasta / "origem")], ["push", "-qu", "origin", "main"]):
+            self.git(*args)
+        for alvo, nome, valor in ((pedido, "CLAUDE", str(self.pasta / "bin" / "claude")),
+                                  (pedido, "GERENCIADAS", self.pasta), (obra, "atual", None),
+                                  (estado, "RAIZ", self.repo), (ideias, "RAIZ", self.repo),
+                                  (estado, "DADOS", dados), (estado, "ARQUIVO", dados / "estado.json")):
+            self.falso(alvo, nome, new=valor)
+        self.falso(estado, "print", new=lambda *a: None, create=True)
+        self.falso(estado, "limpar_fotos")
+        self.addCleanup(obra.desligar)
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
+
+    def modo(self, modo):
+        (self.pasta / "modo").write_text(modo)
+
+    def linhas(self, nome):
+        arquivo = self.pasta / nome
+        return arquivo.read_text().splitlines() if arquivo.exists() else []
+
+    def chamadas(self):
+        return [json.loads(x) for x in self.linhas("chamadas")]
+
+    def aprovado(self, texto="PLANO completo"):
+        pedido.arquivo_aprovado().write_text(json.dumps({"id": "p1", "pedido": "quero um botão", "texto": texto}))
+
+    def estado(self):
+        return json.loads(estado.ARQUIVO.read_text())
+
+    def pendente(self):
+        self.esperar(lambda: obra.situacao()["permissoes"] or obra.situacao()["situacao"] not in obra.RODANDO)
+        return obra.situacao()["permissoes"]
+
+    def ate_o_fim(self, permitir=True):
+        while True:
+            esperando = self.pendente()
+            if not esperando:
+                obra.atual["thread"].join(10)
+                return obra.situacao()
+            obra.responder(esperando[0]["id"], permitir)
+
+    def prs(self):
+        return [x for x in self.linhas("gh") if '"create"' in x]
+
+    def enviadas(self):
+        return subprocess.run(["git", "branch", "--list", "pandorinha/*"], cwd=self.pasta / "origem",
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_so_o_construir_leva_ate_a_pr(self):
+        self.aprovado()
+        self.assertEqual((obra.situacao(), self.chamadas()), (None, []))
+        obra.construir("p1")
+        permissao = self.pendente()[0]
+        self.assertEqual((permissao["quem"], permissao["acao"]), ("Construtor", "alterar um arquivo do projeto"))
+        self.assertIn("feito0.txt", permissao["exato"])
+        # Espera a pessoa: nada acontece sozinho.
+        self.assertEqual((self.linhas("respostas"), list(self.repo.glob("feito*"))), ([], []))
+        s = self.ate_o_fim()
+        self.assertEqual((s["situacao"], s["pr"]), ("entregue", PR), s["motivo"])
+        e = self.estado()
+        self.assertEqual((e["aguardando"], e["entrega"]["pr"], e["parecer"]["pode"]),
+                         (obra.VEZ_DO_MERGE, PR, True))
+        self.assertEqual(e["entrega"]["fabrica"], [])
+        self.assertEqual(e["placar"]["pendentes"], [{"pr": PR, "correcao": False}])
+        self.assertEqual(e["agentes"]["planejador"]["resultado"], "PLANO completo")
+        self.assertTrue(all(e["agentes"][a]["tempo"] > 0 and not e["agentes"][a]["desde"] for a in obra.NOMES))
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.assertTrue(self.enviadas())
+        self.assertEqual([json.loads(x)[:2] for x in self.linhas("gh") if json.loads(x)[1] != "view"], [["pr", "create"]])
+        args = self.chamadas()[0]["args"]
+        for opcao in ("--permission-prompt-tool=stdio", "--permission-mode=manual", "--setting-sources=project"):
+            self.assertIn(opcao, args)
+        ajustes = json.loads(next(a for a in args if a.startswith("--settings=")).split("=", 1)[1])
+        self.assertTrue({"Edit", "Write"} <= set(ajustes["permissions"]["ask"]))
+        self.assertTrue({"Bash(gh pr merge *)", "Bash(git push *)"} <= set(ajustes["permissions"]["deny"]))
+        with self.assertRaisesRegex(pedido.Recusado, "construção"):
+            pedido.pedir("outro")
+        obra.encerrar(s["id"])
+        self.assertEqual((obra.situacao(), self.estado()["aguardando"]), (None, ""))
+
+    def test_negar_impede_a_acao(self):
+        self.aprovado()
+        obra.construir("p1")
+        s = self.ate_o_fim(permitir=False)
+        self.assertEqual(s["situacao"], "falhou")
+        self.assertIn("sem salvar", s["motivo"])
+        self.assertEqual((self.linhas("respostas"), list(self.repo.glob("feito*")), self.prs()), (["deny"], [], []))
+
+    def test_merge_e_envio_a_main_nem_sao_perguntados(self):
+        self.modo("merge")
+        self.aprovado()
+        obra.construir("p1")
+        self.assertEqual(self.pendente()[0]["acao"], "alterar um arquivo do projeto")
+        self.assertEqual(self.linhas("respostas"), ["deny", "deny"])
+
+    def test_uma_correcao_automatica(self):
+        self.modo("corrige")
+        self.aprovado()
+        obra.construir("p1")
+        self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
+        self.assertEqual([c["papel"] for c in self.chamadas()], ["construtor", "revisor"] * 2)
+        self.assertIn("falta o item", self.chamadas()[2]["entrada"])
+
+    def test_falhas_nao_abrem_pr_nem_contam(self):
+        for modo, situacao, trecho in (("reprova", "reprovado", "duas vezes"), ("falha", "falhou", "limite de uso"),
+                                       ("sem-parecer", "falhou", "parecer")):
+            with self.subTest(modo=modo):
+                self.modo(modo)
+                (self.pasta / "chamadas").unlink(missing_ok=True)
+                self.aprovado()
+                obra.construir("p1", {"lista": "coisas", "numero": 1})
+                s = self.ate_o_fim()
+                self.assertEqual(s["situacao"], situacao, s["motivo"])
+                self.assertIn(trecho, s["motivo"])
+                e = self.estado()
+                self.assertEqual((self.prs(), self.enviadas(), e["placar"]["pendentes"], e["avanco"].get("coisas")),
+                                 ([], "", [], {}))
+                self.assertTrue(self.git("branch", "--list", s["branch"]))
+                if modo == "reprova":
+                    self.assertEqual(len(self.chamadas()), 4)
+                    self.assertEqual(e["aguardando"], obra.VEZ_DA_REVISAO)
+                for acao in (lambda: obra.cancelar(s["id"]), lambda: obra.construir("p1")):
+                    with self.assertRaises(pedido.Recusado):
+                        acao()
+                obra.encerrar(s["id"])
+
+    def test_cancelar_para_tudo_sem_apagar(self):
+        self.modo("demora")
+        self.aprovado()
+        obra.construir("p1", {"lista": "coisas", "numero": 1})
+        permissao = self.pendente()[0]
+        obra.responder(permissao["id"], True)
+        self.esperar((self.repo / "feito0.txt").exists)
+        processo = obra.atual["processo"]
+        obra.cancelar(obra.situacao()["id"])
+        obra.atual["thread"].join(10)
+        s = obra.situacao()
+        self.assertEqual(s["situacao"], "cancelada", s["motivo"])
+        self.assertIsNotNone(processo.poll())
+        self.assertTrue((self.repo / "feito0.txt").exists())
+        self.assertEqual(self.git("branch", "--show-current"), s["branch"])
+        e = self.estado()
+        self.assertEqual((self.prs(), e["placar"]["pendentes"], e["avanco"]["coisas"]), ([], [], {}))
+        self.assertTrue(e["agentes"]["construtor"]["interrompido"])
+        with self.assertRaises(pedido.Recusado):
+            obra.responder(permissao["id"], True)
+
+    def test_desligar_interrompe_e_nao_retoma(self):
+        self.aprovado()
+        obra.construir("p1")
+        self.pendente()
+        obra.desligar()
+        obra.atual = None  # painel ligado de novo
+        s = obra.situacao()
+        self.assertEqual((s["situacao"], s["permissoes"]), ("falhou", []))
+        self.assertIn("desligado", s["motivo"])
+        self.assertEqual(len(self.chamadas()), 1)
+
+    def test_lista_so_se_marcada(self):
+        self.aprovado()
+        self.assertEqual(obra.candidatas(), [{"lista": "coisas", "nome": "Coisas", "numero": 1}])
+        with self.assertRaisesRegex(pedido.Recusado, "próxima"):
+            obra.construir("p1", {"lista": "coisas", "numero": 2})
+        obra.construir("p1", {"lista": "coisas", "numero": 1})
+        self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
+        self.assertEqual(self.estado()["avanco"]["coisas"], {"1": {"situacao": "andamento", "pr": PR}})
+
+    def test_sem_marcar_nao_registra_lista(self):
+        self.aprovado("**Correção de algo já entregue:** x\nPLANO")
+        obra.construir("p1")
+        self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
+        self.assertNotIn("coisas", self.estado()["avanco"])
+        self.assertEqual(self.estado()["placar"]["pendentes"], [{"pr": PR, "correcao": True}])
+
+    def nada_comeca(self, trecho):
+        with self.assertRaisesRegex(pedido.Recusado, trecho):
+            obra.construir("p1")
+        self.assertEqual((obra.situacao(), self.chamadas()), (None, []))
+        self.assertTrue(pedido.arquivo_aprovado().exists())
+
+    def test_sem_travas_nada_comeca(self):
+        self.aprovado()
+        ajustes = self.repo / ".claude" / "settings.json"
+        original = ajustes.read_text()
+        sem_negar = json.loads(original)
+        sem_negar["permissions"]["deny"] = []
+        sem_hook = json.loads(original)
+        del sem_hook["hooks"]["PreToolUse"]
+        for texto in ("{", json.dumps(sem_negar), json.dumps(sem_hook),
+                      json.dumps({**json.loads(original), "disableAllHooks": True})):
+            ajustes.write_text(texto)
+            self.nada_comeca("Não comecei")
+        ajustes.write_text(original)
+        (self.repo / obra.HOOK).write_text("pass\n")
+        self.nada_comeca("travas")
+
+    def test_assinatura_e_mudanca_nao_salva(self):
+        self.aprovado()
+        (self.pasta / "conta.json").write_text("{}")
+        self.nada_comeca("Não comecei")
+        (self.pasta / "conta.json").write_text(json.dumps(CONTA))
+        (self.repo / "solto.txt").write_text("x")
+        self.nada_comeca("não salvas")
+
+    def test_regras_da_fabrica_e_invisiveis(self):
+        acao, exato = obra.descrever("Edit", {"file_path": str(self.repo / ".claude" / "x.md"),
+                                              "old_string": "a", "new_string": "b‮"})
+        self.assertEqual(acao, "alterar as regras da fábrica")
+        self.assertIn("b\\u202e", exato)
+        self.assertIn("FORA", obra.descrever("Write", {"file_path": "../x"})[0])
+
+
+class Senha(Base):
+    def setUp(self):
+        super().setUp()
+        self.construir, self.responder = self.falso(obra, "construir"), self.falso(obra, "responder")
+        s = ThreadingHTTPServer(("127.0.0.1", 0), partial(servidor.Quieto, directory=str(self.pasta)))
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+        self.porta = s.server_port
+
+    def chamar(self, metodo, caminho, corpo=None, **extra):
+        c = http.client.HTTPConnection("127.0.0.1", self.porta, timeout=5)
+        self.addCleanup(c.close)
+        host = f"127.0.0.1:{self.porta}"
+        c.request(metodo, caminho, corpo, {"Host": host, "Origin": f"http://{host}",
+                                           "Content-Type": "application/json", "X-Chave": servidor.CHAVE, **extra})
+        r = c.getresponse()
+        return r.status, r.read()
+
+    def test_construir_e_permitir_so_com_a_senha(self):
+        for caminho in ("/construir", "/permissao"):
+            for extra in ({}, {"X-Senha": "errada"}, {"X-Senha": servidor.CHAVE}):
+                self.assertEqual(self.chamar("POST", caminho, '{"id": "a"}', **extra)[0], 403)
+        self.construir.assert_not_called()
+        self.responder.assert_not_called()
+        self.chamar("POST", "/construir", '{"id": "a"}', **{"X-Senha": servidor.SENHA})
+        self.chamar("POST", "/permissao", '{"id": "b", "permitir": true}', **{"X-Senha": servidor.SENHA})
+        self.construir.assert_called_once_with("a", None)
+        self.responder.assert_called_once_with("b", True)
+
+    def test_senha_nunca_e_servida_e_a_tela_nao_muda(self):
+        for caminho in ("/pedido.json", "/", "/index.html"):
+            self.assertNotIn(servidor.SENHA.encode(), self.chamar("GET", caminho)[1])
+        (self.pasta / "index.html").write_text("outra tela")
+        self.assertEqual(self.chamar("GET", "/index.html")[1], servidor.TELA)
+        for caminho in ("/servidor.py", "/dados/obra.json", "/dados/aprovado.json", "/../CLAUDE.md"):
+            self.assertEqual(self.chamar("GET", caminho)[0], 404, caminho)
+
+
+if __name__ == "__main__":
+    unittest.main()

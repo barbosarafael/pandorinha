@@ -28,7 +28,7 @@ Terminal 1, a tela:
 ```bash
 python3 painel/servidor.py
 ```
-Abra http://localhost:8765
+Abra o endereço mostrado no terminal (`http://localhost:8765/#...`)
 
 Terminal 2, a fábrica:
 ```bash
