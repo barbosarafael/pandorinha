@@ -9,6 +9,9 @@
 @media(prefers-color-scheme:dark){:root{--bg:#191919;--card:#232323;--tx:#eee;--sub:#aaa;--bd:#3a3a3a;--ok:#7cc47f;--run:#6cb2f0;--wbg:#633806;--wtx:#faeeda}}
 body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px}
 #aviso{background:var(--wbg);color:var(--wtx);padding:12px 16px;border-radius:10px;font-weight:600;margin-bottom:12px}
+#entrega{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;margin-bottom:12px;overflow-wrap:anywhere}
+#entrega a{display:inline-block;background:var(--run);color:var(--card);padding:8px 14px;border-radius:8px;font-weight:600;text-decoration:none}
+#entrega .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
 #cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .card{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px;display:flex;flex-direction:column}
 .card.ativo{border-color:var(--run)}
@@ -29,6 +32,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 <p id="pedido">Nenhum pedido ainda. No Claude Code, use /build.</p>
 <p id="total" hidden></p>
 <div id="aviso" hidden></div>
+<div id="entrega" hidden></div>
 <div id="cards"></div>
 <script>
 const NOMES={planejador:'Planejador',construtor:'Construtor',revisor:'Revisor'};
@@ -38,7 +42,27 @@ const fmt=s=>s===null?'--:--':String(Math.floor(s/60)).padStart(2,'0')+':'+Strin
 const dur=t=>t.inicio?Math.max(0,(t.fim||t.parada||Date.now()/1000)-t.inicio):null;
 const rodandoT=t=>t.inicio&&!t.fim&&!t.parada;
 const medido=a=>a.desde||a.tempo?(a.tempo||0)+(a.desde?Math.max(0,Date.now()/1000-a.desde):0):null;
+const VEZ_DO_MERGE='revisar e fazer o merge da PR';
+const PR=/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/([1-9][0-9]*)$/;
+function desenharEntrega(){
+  const d=document.getElementById('entrega');
+  d.hidden=!estado||!estado.pedido||estado.aguardando!==VEZ_DO_MERGE;
+  d.replaceChildren();
+  if(d.hidden)return;
+  const {pr,commit,fabrica}=estado.entrega||{};
+  const m=typeof pr==='string'&&pr.match(PR);
+  if(!m||typeof commit!=='string'||!/^[0-9a-f]{40}$/.test(commit)){
+    d.textContent='link indisponível, use o do terminal';return;
+  }
+  if(!Array.isArray(fabrica))d.append(el('p','alerta','ATENÇÃO: não foi possível conferir se esta PR altera a própria fábrica. Confira os arquivos no GitHub.'));
+  else if(fabrica.length)d.append(el('p','alerta','ATENÇÃO: esta PR altera a própria fábrica: '+fabrica.join(', ')));
+  const a=el('a','','Abrir PR #'+m[1]+' para mergear');
+  a.href=pr;a.target='_blank';a.rel='noopener noreferrer';
+  d.append(a,el('p','','Commit revisado: '+commit+' (confira se é o último da PR)'),
+    el('p','','Esta página não detecta o merge. Depois de fazê-lo no GitHub, saia do Claude Code, rode git switch main && git pull e abra o Claude Code de novo.'));
+}
 function desenhar(){
+  desenharEntrega();
   const tg=document.getElementById('total');
   tg.hidden=!estado||!estado.pedido;
   if(tg.hidden)return;

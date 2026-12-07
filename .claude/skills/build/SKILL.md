@@ -37,7 +37,8 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 - Nenhuma opção abre PR: só o parecer APROVADO leva ao passo 4.
 
 ## 4. Entregar
-- Com parecer APROVADO, acione o `construtor` para enviar a branch e abrir a PR.
+- Com parecer APROVADO, anote o commit revisado (`git rev-parse HEAD`) e acione o `construtor` para enviar a branch e abrir a PR.
+- Rode `python3 painel/estado.py entrega <link da PR> <commit revisado>`.
 - Rode `python3 painel/estado.py aguardar "revisar e fazer o merge da PR"`.
 - Mostre o link da PR, o que mudou e o parecer.
 - Se `git diff --name-only main...HEAD` incluir `.claude/`, `painel/` ou `CLAUDE.md`, escreva em destaque: **ATENÇÃO: esta PR altera a própria fábrica**, e liste os arquivos.

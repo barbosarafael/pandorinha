@@ -56,6 +56,16 @@ Com a revisão aprovada, você recebe o link da PR. Abra e confira:
 
 O parecer e o alerta aparecem no Claude Code, junto com o link da PR.
 
+### Botão no painel
+
+Na sua vez do merge, o painel mostra **Abrir PR #N para mergear**. O botão só abre a PR no GitHub, em nova aba: **ele não faz o merge**.
+
+- Junto dele aparece o commit revisado. Confira se é o último da PR e se o endereço aberto é o do seu repositório.
+- Se a PR altera a própria fábrica, o painel destaca os arquivos.
+- Se aparecer "link indisponível, use o do terminal", use o link mostrado no Claude Code.
+- O botão some em um novo pedido ou fora da vez do merge.
+- O painel não detecta o merge: o aviso continua na tela mesmo depois dele. Siga os passos abaixo.
+
 Se estiver tudo certo, faça o merge no GitHub. Os agentes nunca fazem merge.
 
 Depois do merge, saia do Claude Code, atualize o projeto e abra o Claude Code de novo:

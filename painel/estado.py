@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Registra o andamento da fábrica em painel/dados/estado.json."""
-import fcntl, json, os, sys, time
+import fcntl, json, os, re, subprocess, sys, time
 from pathlib import Path
 
 DADOS = Path(__file__).resolve().parent / "dados"
 ARQUIVO = DADOS / "estado.json"
 AGENTES = ("planejador", "construtor", "revisor")
+PR = r"https://github\.com/barbosarafael/pandorinha/pull/[1-9][0-9]*"
+FABRICA = (".claude/", "painel/", "CLAUDE.md")
 
 
 def vazio(pedido=""):
@@ -26,9 +28,30 @@ def relogio(e, entrada):
     return e
 
 
+def arquivos_da_fabrica(commit):
+    """Arquivos da fábrica alterados até o commit revisado; None se não der para conferir."""
+    r = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", f"main...{commit}", "--"],
+                       cwd=DADOS.parent.parent, capture_output=True, text=True)
+    if r.returncode:
+        return None
+    return [a for a in r.stdout.split("\0") if a.startswith(FABRICA)]
+
+
+def entrega(e, args):
+    """Guarda a PR e o commit revisado para o botão do painel."""
+    e.pop("entrega", None)
+    if len(args) != 2 or not re.fullmatch(PR, args[0]) or not re.fullmatch("[0-9a-f]{40}", args[1]):
+        print("entrega recusada: informe o link de uma PR deste repositório e o commit completo")
+        return e
+    e["entrega"] = {"pr": args[0], "commit": args[1], "fabrica": arquivos_da_fabrica(args[1])}
+    return e
+
+
 def aplicar(e, cmd, args):
     if cmd == "novo":
         return vazio(" ".join(args))
+    if cmd == "entrega":
+        return entrega(e, args)
     if cmd == "relogio":
         return relogio(e, json.load(sys.stdin))
     if cmd == "aguardar":
@@ -45,7 +68,7 @@ def aplicar(e, cmd, args):
         e["aguardando"] = ""
         return e
     if cmd not in ("tarefas", "iniciar", "concluir", "resultado") or not args or args[0] not in AGENTES:
-        sys.exit("uso: estado.py novo|aguardar|liberar|tarefas|iniciar|concluir|resultado ...")
+        sys.exit("uso: estado.py novo|aguardar|liberar|entrega|tarefas|iniciar|concluir|resultado ...")
     ag = e["agentes"][args[0]]
     if cmd == "tarefas":
         for nome in args[1:]:
