@@ -42,6 +42,8 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 .marca.feita{color:var(--ok)}.marca.andamento,.marca.proxima{color:var(--run)}
 .rodape{margin-top:auto;border-top:1px solid var(--bd);padding-top:10px;color:var(--sub)}
 button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:inherit}
+.recolhivel{cursor:pointer}.recolhivel button{color:inherit;font-weight:inherit;text-align:left}
+.seta{display:inline-block;width:18px;font-family:ui-monospace,monospace}
 .copiar{border:1px solid var(--run);border-radius:8px;padding:6px 12px;margin-top:6px;font-weight:600}
 .comando{display:block;user-select:all}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
@@ -175,6 +177,20 @@ function desenharCopiar(bloco,chave,comando){
     p.append(el('code','comando',comando));bloco.append(p);
   }
 }
+// Listas concluídas que a pessoa abriu; recarregar a página volta a recolher.
+const listasAbertas=new Set();
+function recolher(cabecalho,corpo,id){
+  const h=cabecalho.firstElementChild,b=el('button'),seta=el('span','seta');
+  seta.setAttribute('aria-hidden','true');
+  b.append(seta,h.textContent);h.replaceChildren(b);
+  const mostrar=()=>{
+    const aberta=listasAbertas.has(id);
+    corpo.hidden=!aberta;seta.textContent=aberta?'v':'>';b.setAttribute('aria-expanded',aberta);
+  };
+  cabecalho.classList.add('recolhivel');
+  cabecalho.onclick=()=>{listasAbertas.has(id)?listasAbertas.delete(id):listasAbertas.add(id);mostrar()};
+  mostrar();
+}
 function desenharIdeias(listas){
   const d=document.getElementById('listas');d.replaceChildren();
   document.getElementById('ideias').hidden=false;
@@ -183,7 +199,9 @@ function desenharIdeias(listas){
   for(const lista of listas){
     const c=el('div','ideia');
     const resumo=lista.feitas===undefined?'':(lista.concluida?'[Concluída] ':'')+lista.feitas+' de '+lista.entregas.length+' feitas';
-    c.append(titulo('h3',lista.nome,resumo,lista.concluida?'feita':''));
+    const cabecalho=titulo('h3',lista.nome,resumo,lista.concluida?'feita':''),corpo=el('div');
+    c.append(cabecalho,corpo);
+    if(lista.concluida)recolher(cabecalho,corpo,lista.id);
     for(const e of lista.entregas){
       const pr=e.situacao==='feita'&&typeof e.pr==='string'&&e.pr.match(PR);
       const bloco=el('div','entrega');
@@ -193,7 +211,7 @@ function desenharIdeias(listas){
         const p=el('p');p.append(el('strong','',rotulo),texto);bloco.append(p);
       }
       desenharCopiar(bloco,lista.id+'/'+e.numero,e.comando);
-      c.append(bloco);
+      corpo.append(bloco);
     }
     d.append(c);
   }
