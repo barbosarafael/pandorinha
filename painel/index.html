@@ -47,11 +47,17 @@ button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:i
 .seta{display:inline-block;width:18px;font-family:ui-monospace,monospace}
 .copiar{border:1px solid var(--run);border-radius:8px;padding:6px 12px;margin-top:6px;font-weight:600}
 .comando{display:block;user-select:all}
+#novo{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;overflow-wrap:anywhere}
+#novo label{display:block;font-weight:600;margin-bottom:6px}
+#novo textarea{box-sizing:border-box;width:100%;min-height:64px;resize:vertical;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit}
+#novo .acao{display:block;margin:8px 0 0 auto;border:1px solid var(--run);border-radius:8px;padding:6px 14px;font-weight:600}
+#novo .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
 </style>
 </head>
 <body>
-<p id="pedido">Nenhum pedido ainda. No Claude Code, use /build.</p>
+<div id="novo" hidden></div>
+<p id="pedido">Nenhum pedido ainda.</p>
 <p id="placar"></p>
 <p id="total" hidden></p>
 <div id="aviso" hidden></div>
@@ -246,9 +252,59 @@ async function atualizar(){
   }catch(e){}
   setTimeout(atualizar,1000);
 }
+// Caixa de pedido: só é redesenhada quando algo muda, para não apagar o que se digita.
+let doPainel=null,ultimoDoPainel,rascunho='',recusa='';
+function desenharNovo(){
+  const d=document.getElementById('novo'),p=doPainel;
+  d.hidden=false;d.replaceChildren();
+  if(!p){d.append(el('p','','Não consigo receber pedidos agora. Desligue o painel (Ctrl+C) e ligue de novo.'));return}
+  if(p.situacao==='livre'){
+    const rotulo=el('label','','O que você quer?'),caixa=el('textarea'),b=el('button','acao','Pedir');
+    caixa.id=rotulo.htmlFor='caixa';caixa.maxLength=4000;caixa.value=rascunho;
+    caixa.oninput=()=>{rascunho=caixa.value};
+    b.onclick=()=>{b.disabled=true;enviar('pedir',{texto:rascunho})};
+    d.append(rotulo,caixa);
+    if(recusa)d.append(el('p','alerta',recusa));
+    d.append(b);return;
+  }
+  if(p.pedido)d.append(el('p','','Pedido: '+p.pedido));
+  if(p.situacao==='planejando')d.append(el('p','','Planejando...'));
+  else if(p.situacao==='pronto')d.append(el('strong','','PLANO'),el('pre','',p.texto),
+    el('p','','Nada foi construído. Para seguir com este plano, descarte aqui e peça de novo pelo terminal.'));
+  else d.append(el('p','alerta',p.motivo));
+  if(p.situacao==='terminal')d.append(el('p','','Descartar só libera o painel: não encerra a sessão aberta no terminal.'));
+  if(p.situacao==='planejando'||p.situacao==='pronto')d.append(el('p','','Aprovar pelo painel: em breve'));
+  if(recusa)d.append(el('p','alerta',recusa));
+  const b=el('button','acao','Descartar');
+  b.onclick=()=>{b.disabled=true;enviar('descartar',{id:p.id})};
+  d.append(b);
+}
+async function lerPedido(){
+  let txt=null;
+  try{
+    const r=await fetch('pedido.json',{cache:'no-store'});
+    if(r.ok)txt=await r.text();
+  }catch(e){}
+  if(txt!==ultimoDoPainel){ultimoDoPainel=txt;doPainel=txt&&JSON.parse(txt);desenharNovo()}
+}
+async function enviar(acao,dados){
+  recusa='';
+  try{
+    const r=await fetch(acao,{method:'POST',headers:{'Content-Type':'application/json','X-Chave':doPainel.chave},body:JSON.stringify(dados)});
+    if(!r.ok)recusa=(await r.json()).motivo;
+    else if(acao==='pedir')rascunho='';
+  }catch(e){recusa='Não consegui falar com o painel.'}
+  ultimoDoPainel=undefined;
+  await lerPedido();
+}
+async function atualizarPedido(){
+  await lerPedido();
+  setTimeout(atualizarPedido,1000);
+}
 desenharPlacar();
 atualizar();
 atualizarIdeias();
+atualizarPedido();
 </script>
 </body>
 </html>
