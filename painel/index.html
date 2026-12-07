@@ -50,7 +50,9 @@ button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:i
 #novo{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;overflow-wrap:anywhere}
 #novo label{display:block;font-weight:600;margin-bottom:6px}
 #novo textarea{box-sizing:border-box;width:100%;min-height:64px;resize:vertical;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit}
+#novo .botoes{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 #novo .acao{display:block;margin:8px 0 0 auto;border:1px solid var(--run);border-radius:8px;padding:6px 14px;font-weight:600}
+#novo .botoes .acao{margin:8px 0 0}
 #novo .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
 </style>
@@ -253,7 +255,7 @@ async function atualizar(){
   setTimeout(atualizar,1000);
 }
 // Caixa de pedido: só é redesenhada quando algo muda, para não apagar o que se digita.
-let doPainel=null,ultimoDoPainel,rascunho='',recusa='';
+let doPainel=null,ultimoDoPainel,rascunho='',recusa='',ajuste='',ajusteDe='',copiado;
 function desenharNovo(){
   const d=document.getElementById('novo'),p=doPainel;
   d.hidden=false;d.replaceChildren();
@@ -268,16 +270,52 @@ function desenharNovo(){
     d.append(b);return;
   }
   if(p.pedido)d.append(el('p','','Pedido: '+p.pedido));
-  if(p.situacao==='planejando')d.append(el('p','','Planejando...'));
-  else if(p.situacao==='pronto')d.append(el('strong','','PLANO'),el('pre','',p.texto),
-    el('p','','Nada foi construído. Para seguir com este plano, descarte aqui e peça de novo pelo terminal.'));
-  else d.append(el('p','alerta',p.motivo));
+  const botoes=el('div','botoes');
+  const botao=(nome,acao)=>{
+    const b=el('button','acao',nome);
+    b.onclick=()=>{for(const x of botoes.children)x.disabled=true;acao()};
+    botoes.append(b);
+  };
+  const descartar=nome=>botao(nome,()=>enviar('descartar',{id:p.id}));
+  if(p.situacao==='aprovado'){
+    d.append(el('strong','','PLANO APROVADO'),el('pre','',p.texto),
+      el('p','','Nada foi construído. Construir pelo painel: em breve.'));
+    if(copiado===false)d.append(el('p','alerta','Não consegui copiar. Selecione o texto do plano e copie à mão.'));
+    const c=el('button','acao',copiado?'Copiado':'Copiar plano');
+    c.onclick=async()=>{
+      try{await navigator.clipboard.writeText(p.texto);copiado=true}
+      catch(e){copiado=false}
+      desenharNovo();
+    };
+    botoes.append(c);
+    if(recusa)d.append(el('p','alerta',recusa));
+    descartar('Descartar aprovação');
+    d.append(botoes);return;
+  }
+  copiado=undefined;
+  // Com texto, há um plano na tela: pronto ou sendo ajustado.
+  if(p.texto){
+    d.append(el('strong','','PLANO'),el('pre','',p.texto));
+    if(p.correcao)d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera. Se não for correção, use Ajustar.'));
+    if(p.bloqueio)d.append(el('p','alerta',p.bloqueio+' Use Ajustar ou Cancelar.'));
+    if(p.motivo)d.append(el('p','alerta',p.motivo));
+  }
+  if(p.situacao==='planejando')d.append(el('p','',p.texto?'Ajustando...':'Planejando...'));
+  else if(p.situacao!=='pronto')d.append(el('p','alerta',p.motivo));
   if(p.situacao==='terminal')d.append(el('p','','Descartar só libera o painel: não encerra a sessão aberta no terminal.'));
-  if(p.situacao==='planejando'||p.situacao==='pronto')d.append(el('p','','Aprovar pelo painel: em breve'));
+  if(p.situacao==='pronto'){
+    // O ajuste digitado só se apaga quando chega outro plano.
+    if(ajusteDe!==p.id){ajusteDe=p.id;ajuste=''}
+    const rotulo=el('label','','Ajuste:'),caixa=el('textarea');
+    caixa.id=rotulo.htmlFor='ajuste';caixa.maxLength=4000;caixa.value=ajuste;
+    caixa.oninput=()=>{ajuste=caixa.value};
+    d.append(rotulo,caixa);
+    if(!p.bloqueio)botao(p.correcao?'Ok, é correção: o placar zera':'Ok',()=>enviar('aprovar',{id:p.id}));
+    botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
+  }
   if(recusa)d.append(el('p','alerta',recusa));
-  const b=el('button','acao','Descartar');
-  b.onclick=()=>{b.disabled=true;enviar('descartar',{id:p.id})};
-  d.append(b);
+  descartar(p.texto?'Cancelar':'Descartar');
+  d.append(botoes);
 }
 async function lerPedido(){
   let txt=null;

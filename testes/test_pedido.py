@@ -22,7 +22,9 @@ if modo == "demora":
     time.sleep(60)
 if modo == "falha":
     sys.exit("limite de uso atingido")
-print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": "PLANO completo"}}))
+plano = (aqui / "plano")
+texto = plano.read_text() if plano.exists() else "PLANO completo"
+print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": texto}}))
 """
 
 
@@ -122,6 +124,134 @@ class Planejar(Base):
             pedido.descartar("outro")
         with self.assertRaises(pedido.Recusado):
             pedido.descartar("terminal")
+
+
+class Decidir(Base):
+    def plano(self, texto="PLANO completo"):
+        (self.pasta / "plano").write_text(texto)
+
+    def pronto(self, texto="PLANO completo"):
+        self.plano(texto)
+        pedido.pedir("quero um botão")
+        return self.terminar()
+
+    def guardado(self):
+        return pedido.arquivo_aprovado().exists()
+
+    def test_ajustar_leva_tudo_e_traz_novo_plano(self):
+        antes = self.pronto()
+        self.plano("PLANO novo")
+        pedido.ajustar(antes["id"], "botão azul")
+        depois = self.terminar()
+        for trecho in ("quero um botão", "PLANO completo", "botão azul"):
+            self.assertIn(trecho, self.chamada()["entrada"])
+        self.assertEqual((depois["situacao"], depois["texto"], depois["motivo"]), ("pronto", "PLANO novo", ""))
+        # Tela antiga não aprova nem ajusta o plano novo.
+        for acao in (lambda: pedido.aprovar(antes["id"]), lambda: pedido.ajustar(antes["id"], "x")):
+            with self.assertRaises(pedido.Recusado):
+                acao()
+        self.assertFalse(self.guardado())
+
+    def test_ajuste_que_falha_mantem_o_plano(self):
+        antes = self.pronto()
+        self.modo("falha")
+        pedido.ajustar(antes["id"], "outra cor")
+        depois = self.terminar()
+        self.assertEqual((depois["situacao"], depois["texto"], depois["id"]), ("pronto", antes["texto"], antes["id"]))
+        self.assertIn("limite de uso atingido", depois["motivo"])
+
+    def test_durante_o_ajuste_nao_aprova_e_cancelar_encerra(self):
+        s = self.pronto()
+        self.modo("demora")
+        (self.pasta / "chamada.json").unlink()
+        pedido.ajustar(s["id"], "outra cor")
+        self.esperar(self.chamada)
+        with self.assertRaises(pedido.Recusado):
+            pedido.aprovar(s["id"])
+        processo = pedido.atual["processo"]
+        pedido.descartar(s["id"])
+        self.assertIsNotNone(processo.wait(timeout=5))
+        self.assertEqual(pedido.situacao()["situacao"], "livre")
+
+    def test_ajuste_vazio_recusado(self):
+        s = self.pronto()
+        with self.assertRaisesRegex(pedido.Recusado, "o que mudar"):
+            pedido.ajustar(s["id"], "  ")
+
+    def test_cancelar_nao_deixa_nada(self):
+        antes = set(self.pasta.iterdir())
+        s = self.pronto()
+        pedido.descartar(s["id"])
+        self.assertEqual(pedido.situacao()["situacao"], "livre")
+        self.assertFalse(self.guardado())
+        self.assertFalse(estado.ARQUIVO.exists())
+        self.assertEqual({p.name for p in set(self.pasta.iterdir()) - antes}, {"plano", "chamada.json"})
+
+    def test_ok_registra_uma_vez_sem_iniciar_nada_nem_mudar_o_placar(self):
+        e = estado.vazio()
+        e["placar"]["seguidos"] = 3
+        estado.ARQUIVO.write_text(json.dumps(e))
+        andamento = estado.ARQUIVO.read_text()
+        s = self.pronto()
+        self.assertFalse(self.guardado())
+        with self.assertRaises(pedido.Recusado):
+            pedido.aprovar("outro")
+        (self.pasta / "chamada.json").unlink()
+        with mock.patch.object(pedido.subprocess, "Popen") as popen, mock.patch.object(pedido.subprocess, "run") as run:
+            pedido.aprovar(s["id"])
+            with self.assertRaises(pedido.Recusado):
+                pedido.aprovar(s["id"])
+        popen.assert_not_called()
+        run.assert_not_called()
+        self.assertIsNone(self.chamada())
+        self.assertEqual(estado.ARQUIVO.read_text(), andamento)
+        a = pedido.situacao()
+        self.assertEqual((a["situacao"], a["pedido"], a["texto"]), ("aprovado", "quero um botão", "PLANO completo"))
+
+    def test_aprovado_sobrevive_a_religar_ate_descartar(self):
+        s = self.pronto()
+        pedido.aprovar(s["id"])
+        pedido.encerrar()
+        self.assertIsNone(pedido.atual)
+        self.assertEqual(pedido.situacao()["situacao"], "aprovado")
+        with self.assertRaisesRegex(pedido.Recusado, "aprovado"):
+            pedido.pedir("outro")
+        for ident in ("outro", "terminal"):
+            with self.assertRaises(pedido.Recusado):
+                pedido.descartar(ident)
+        pedido.descartar(s["id"])
+        self.assertEqual(pedido.situacao()["situacao"], "livre")
+        self.assertFalse(self.guardado())
+
+    def test_aprovacao_ilegivel_nao_libera_sozinha(self):
+        pedido.arquivo_aprovado().write_text("{")
+        self.assertEqual(pedido.situacao()["situacao"], "falhou")
+        with self.assertRaises(pedido.Recusado):
+            pedido.pedir("um")
+        pedido.descartar("ilegivel")
+        self.assertEqual(pedido.situacao()["situacao"], "livre")
+
+    def test_correcao_avisa_e_aceita_ok(self):
+        s = self.pronto("**Correção de algo já entregue:** o placar do M1 zera.\n**Problema:** x")
+        self.assertEqual((s["correcao"], s["bloqueio"]), (True, ""))
+        pedido.aprovar(s["id"])
+        self.assertFalse(estado.ARQUIVO.exists())
+
+    def test_lista_e_fora_do_marco_nao_aprovam(self):
+        for texto, trecho in (("**Ideia grande:** muito.\n1. a", "Ideia grande"),
+                              ("**Fora do marco atual:** não ajuda.", "fora do marco")):
+            with self.subTest(trecho=trecho):
+                s = self.pronto(texto)
+                self.assertIn(trecho, s["bloqueio"])
+                with self.assertRaisesRegex(pedido.Recusado, trecho):
+                    pedido.aprovar(s["id"])
+                self.assertFalse(self.guardado())
+                pedido.descartar(s["id"])
+
+    def test_aprovacao_fica_fora_do_git(self):
+        raiz = Path(__file__).resolve().parent.parent
+        self.assertIn("painel/dados/", (raiz / ".gitignore").read_text().splitlines())
+        self.assertEqual(pedido.arquivo_aprovado().parent, estado.DADOS)
 
 
 class Assinatura(Base):
@@ -251,6 +381,17 @@ class SoOPainel(Base):
                 self.assertEqual(self.chamar("POST", "/pedir", '{"texto": "oi"}', **{**self.certos(), **troca})[0], 403)
         self.assertEqual(self.chamar("GET", "/pedido.json", Host="outro.exemplo")[0], 403)
         self.pedir.assert_not_called()
+
+    def test_decisoes_chegam_e_so_da_propria_tela(self):
+        aprovar, ajustar = self.falso(pedido, "aprovar"), self.falso(pedido, "ajustar")
+        for caminho in ("/aprovar", "/ajustar"):
+            self.assertEqual(self.chamar("POST", caminho, '{"id": "a"}', **{**self.certos(), "X-Chave": "errada"})[0], 403)
+        aprovar.assert_not_called()
+        ajustar.assert_not_called()
+        self.chamar("POST", "/aprovar", '{"id": "a"}', **self.certos())
+        self.chamar("POST", "/ajustar", '{"id": "a", "texto": "b"}', **self.certos())
+        aprovar.assert_called_once_with("a")
+        ajustar.assert_called_once_with("a", "b")
 
     def test_recusa_chega_com_o_motivo(self):
         self.pedir.side_effect = pedido.Recusado("já há um")

@@ -72,6 +72,10 @@ class Quieto(SimpleHTTPRequestHandler):
             dados = json.loads(self.rfile.read(tamanho))
             if self.path == "/pedir":
                 pedido.pedir(dados.get("texto"))
+            elif self.path == "/ajustar":
+                pedido.ajustar(dados.get("id"), dados.get("texto"))
+            elif self.path == "/aprovar":
+                pedido.aprovar(dados.get("id"))
             elif self.path == "/descartar":
                 pedido.descartar(dados.get("id"))
             else:

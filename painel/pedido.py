@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Pedido feito pelo painel: aciona o Claude só para planejar, sem poder alterar o projeto.
-O pedido e o plano ficam só na memória do painel: descartar ou desligar o painel apaga."""
+O pedido e o plano ficam só na memória do painel: descartar ou desligar o painel apaga.
+Só o plano aprovado é guardado em painel/dados/ (fora do Git), até ser descartado. Nada o constrói."""
 import json, os, secrets, signal, subprocess, threading
 from pathlib import Path
 
@@ -19,7 +20,12 @@ Você só consegue ler o projeto: não há registro de tarefas nem de resultado 
 Nada será construído nem aprovado agora. Responda apenas com o plano (ou a lista) inteiro."""
 
 trava = threading.Lock()
-atual = None  # o pedido do painel; None quando livre
+atual = None  # o pedido do painel ainda não aprovado; None quando não há
+CAMPOS = ("id", "situacao", "pedido", "texto", "motivo")
+# Marcas que o planejador põe no começo de uma linha.
+CORRECAO = "Correção de algo já entregue"
+BLOQUEIOS = (("Fora do marco atual", "Ideia fora do marco: aprovar pelo painel ainda não é possível."),
+             ("Ideia grande", "Ideia grande: aprovar a lista pelo painel ainda não é possível."))
 
 
 class Recusado(Exception):
@@ -41,33 +47,106 @@ def do_terminal():
         return {"pedido": "", "motivo": "Não consegui ler o andamento do terminal."}
 
 
+def traz(texto, marca):
+    return any(linha.lstrip(" #>*-_").startswith(marca) for linha in texto.splitlines())
+
+
+def bloqueio(texto):
+    """Por que este plano não pode ser aprovado aqui; vazio se pode."""
+    return next((aviso for marca, aviso in BLOQUEIOS if traz(texto, marca)), "")
+
+
+def arquivo_aprovado():
+    return estado.DADOS / "aprovado.json"
+
+
+def aprovado():
+    """O plano aprovado guardado neste computador; None se não houver."""
+    try:
+        d = json.loads(arquivo_aprovado().read_text())
+        return {"id": str(d["id"]), "situacao": "aprovado", "pedido": str(d["pedido"]),
+                "texto": str(d["texto"]), "motivo": ""}
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError):
+        # Ilegível não é livre: só some se a pessoa descartar.
+        return {"id": "ilegivel", "situacao": "falhou", "pedido": "", "texto": "",
+                "motivo": "Não consegui ler o plano aprovado guardado."}
+
+
 def situacao():
     with trava:
-        if atual:
-            return {k: atual[k] for k in ("id", "situacao", "pedido", "texto", "motivo")}
-    terminal = do_terminal()
-    if terminal:
-        return {"id": "terminal", "situacao": "terminal", "texto": "", **terminal}
-    return {"id": "", "situacao": "livre", "pedido": "", "texto": "", "motivo": ""}
+        s = {k: atual[k] for k in CAMPOS} if atual else aprovado()
+    if not s:
+        terminal = do_terminal()
+        if terminal:
+            s = {"id": "terminal", "situacao": "terminal", "texto": "", **terminal}
+        else:
+            s = {"id": "", "situacao": "livre", "pedido": "", "texto": "", "motivo": ""}
+    return {**s, "correcao": traz(s["texto"], CORRECAO), "bloqueio": bloqueio(s["texto"])}
+
+
+def conferir_texto(texto, vazio):
+    texto = texto.strip() if isinstance(texto, str) else ""
+    if not texto:
+        raise Recusado(vazio)
+    if len(texto) > MAXIMO:
+        raise Recusado(f"Texto grande demais: use até {MAXIMO} caracteres.")
+    return texto
 
 
 def pedir(texto):
     global atual
-    texto = texto.strip() if isinstance(texto, str) else ""
-    if not texto:
-        raise Recusado("Escreva o que você quer antes de pedir.")
-    if len(texto) > MAXIMO:
-        raise Recusado(f"Pedido grande demais: use até {MAXIMO} caracteres.")
+    texto = conferir_texto(texto, "Escreva o que você quer antes de pedir.")
     with trava:
         if atual:
             raise Recusado("Já há um pedido no painel. Descarte-o antes de pedir outro.")
+        if aprovado():
+            raise Recusado("Há um plano aprovado guardado. Descarte a aprovação antes de pedir outro.")
         terminal = do_terminal()
         if terminal:
             raise Recusado(terminal["motivo"])
         atual = {"id": secrets.token_hex(8), "situacao": "planejando", "pedido": texto,
                  "texto": "", "motivo": "", "processo": None}
         item = atual
-    threading.Thread(target=planejar, args=(item,), daemon=True).start()
+    iniciar(item, "Pedido da pessoa:\n" + texto)
+
+
+def iniciar(item, entrada):
+    threading.Thread(target=planejar, args=(item, entrada), daemon=True).start()
+
+
+def na_tela(ident):
+    """O plano que a pessoa está vendo; chamado com a trava. Tela antiga é recusada."""
+    if not atual or atual["id"] != ident or atual["situacao"] != "pronto":
+        raise Recusado("Esse plano já não é o que está no painel.")
+    return atual
+
+
+def ajustar(ident, texto):
+    texto = conferir_texto(texto, "Escreva o que mudar antes de ajustar.")
+    with trava:
+        item = na_tela(ident)
+        item.update(situacao="planejando", motivo="", processo=None)
+        entrada = (f"Pedido da pessoa:\n{item['pedido']}\n\nPlano atual:\n{item['texto']}\n\n"
+                   f"Ajuste pedido:\n{texto}\n\nResponda com o plano (ou a lista) inteiro, já ajustado.")
+    iniciar(item, entrada)
+
+
+def aprovar(ident):
+    """Só registra o ok do plano exibido: não inicia nada nem mexe no placar."""
+    global atual
+    with trava:
+        item = na_tela(ident)
+        aviso = bloqueio(item["texto"])
+        if aviso:
+            raise Recusado(aviso)
+        arquivo = arquivo_aprovado()
+        arquivo.parent.mkdir(exist_ok=True)
+        tmp = arquivo.with_suffix(".tmp")
+        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto")}, ensure_ascii=False))
+        os.replace(tmp, arquivo)
+        atual = None
 
 
 def descartar(ident):
@@ -78,7 +157,11 @@ def descartar(ident):
             matar(atual["processo"])
             atual = None
             return
-        if atual or ident != "terminal":
+        guardado = None if atual else aprovado()
+        if guardado and guardado["id"] == ident:
+            arquivo_aprovado().unlink()
+            return
+        if atual or guardado or ident != "terminal":
             raise Recusado("Esse pedido já não está mais no painel.")
     # Só libera o registro: a sessão aberta no terminal não é encerrada daqui.
     estado.gravar("descartar-plano", [])
@@ -173,7 +256,7 @@ def plano_da_resposta(saida, erros, codigo):
     raise Recusado("o Claude não entregou o plano: " + detalhe)
 
 
-def planejar(item):
+def planejar(item, entrada):
     try:
         conferir_assinatura()
         with trava:
@@ -183,7 +266,7 @@ def planejar(item):
                 comando(), cwd=estado.RAIZ, env=ambiente(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
-            saida, erros = processo.communicate("Pedido da pessoa:\n" + item["pedido"], timeout=LIMITE)
+            saida, erros = processo.communicate(entrada, timeout=LIMITE)
         except subprocess.TimeoutExpired:
             matar(processo)
             processo.communicate()
@@ -195,4 +278,9 @@ def planejar(item):
         matar(item["processo"])
         fim = {"situacao": "falhou", "motivo": f"Sem plano: {erro}."}
     with trava:
+        if item["texto"]:  # era um ajuste
+            if fim["situacao"] == "pronto":
+                fim.update(id=secrets.token_hex(8), motivo="")  # plano novo: tela antiga não o aprova
+            else:
+                fim = {"situacao": "pronto", "motivo": f"Ajuste não aplicado, o plano anterior continua. {fim['motivo']}"}
         item.update(fim)

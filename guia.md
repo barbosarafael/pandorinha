@@ -26,13 +26,19 @@ Faça um pedido por vez. Se houver mudanças não salvas no projeto, a fábrica 
 
 ### Pedir pelo painel
 
-Para ver só o plano, escreva em **O que você quer?** no topo do painel e clique em **Pedir**. Não precisa abrir o Claude Code. Nada é construído nem aprovado, e o plano usa os arquivos como estão na pasta agora (atualize o projeto antes).
+Para planejar sem construir, escreva em **O que você quer?** no topo do painel e clique em **Pedir**. Não precisa abrir o Claude Code. Nada é construído, e o plano usa os arquivos como estão na pasta agora (atualize o projeto antes).
 
-- Um por vez: com um plano sendo feito ou esperando, no painel ou no terminal, o painel não aceita outro. O contrário não é bloqueado: o `/build` no terminal não sabe do pedido feito no painel.
-- **Descartar** apaga o plano e libera o painel. Para um pedido do terminal, só libera o painel: a sessão no terminal continua.
-- Para seguir com um plano, descarte e peça de novo com `/build`.
+- Um por vez: com um plano sendo feito, esperando ou aprovado no painel, ou esperando no terminal, o painel não aceita outro. O contrário não é bloqueado: o `/build` no terminal não sabe do pedido feito no painel.
+- Com o plano na tela, escolha:
+  - **Ok**: aprova o plano exibido. Nada começa a ser construído e o placar não muda.
+  - **Ajustar**: escreva em **Ajuste** o que mudar e receba um novo plano. Se o ajuste falhar, o plano anterior continua.
+  - **Cancelar**: apaga o pedido; nada é criado.
+- Correção de algo já entregue aparece em destaque e o botão vira **Ok, é correção: o placar zera**. Se não for correção, use **Ajustar**. Nesta fase o placar não muda pelo painel.
+- Lista de ideia grande e ideia fora do marco não podem ser aprovadas pelo painel: só **Ajustar** ou **Cancelar**.
+- **Plano aprovado:** só dá para ler, copiar e descartar (**Descartar aprovação**). Nada é construído e o `/build` não o reconhece: no terminal, ele planeja de novo e pede um novo ok.
+- **Descartar** um pedido do terminal só libera o painel: a sessão no terminal continua.
 - O painel só aciona o Claude se confirmar que a conexão é a sua assinatura; senão, explica o motivo. Uso extra pago ligado na conta não é percebido: confira o consumo na sua conta.
-- Desligar o painel apaga o pedido. Depois de atualizar o projeto, desligue (Ctrl+C) e ligue de novo.
+- Desligar o painel apaga o pedido ainda não aprovado. O plano aprovado fica guardado só neste computador (`painel/dados/`, fora do Git) até você descartar. Depois de atualizar o projeto, desligue (Ctrl+C) e ligue de novo.
 
 ### Ideia fora do marco
 
