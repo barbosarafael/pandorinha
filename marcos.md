@@ -39,6 +39,7 @@ Duas ideias grandes entregues em ordem:
 Ideias fora do marco atual ficam guardadas aqui.
 
 - O aviso automático ao apertar Esc não foi comprovado.
+- No painel, o tempo total do construtor não bate com a soma dos tempos das tarefas.
 
 ## Como escolher o próximo pedido
 
