@@ -29,8 +29,12 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 - Crie a branch: `git switch -c pandorinha/<nome-curto>`.
 - Acione o `construtor` com o plano aprovado.
 - Acione o `revisor` com o plano aprovado.
-- Se o parecer for MUDANCAS, acione o construtor com os apontamentos e revise de novo. No máximo 2 rodadas de correção.
-- Se ainda não passar, rode `python3 painel/estado.py aguardar "decidir sobre a revisão"`, explique e pare.
+- Na 1ª reprovação (parecer MUDANCAS), acione o construtor com os apontamentos e revise de novo. Só há 1 correção automática.
+- Na 2ª reprovação, rode `python3 painel/estado.py aguardar "decidir sobre a revisão"`, mostre os motivos e pergunte: **tentar de novo, ajustar o plano ou cancelar?** Encerre sua vez e espere a resposta. Sem uma escolha clara, pergunte outra vez.
+  - Tentar de novo: rode `liberar`, acione o construtor com os apontamentos para mais uma correção e revise de novo. Se reprovar, repita esta pergunta.
+  - Ajustar o plano: rode `liberar`, acione o planejador com o pedido, o plano atual, os motivos e o ajuste. Rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`, mostre o novo plano e pergunte **ok, ajustar ou cancelar?** Só siga com aprovação explícita. Então rode `liberar`, continue na mesma branch (não crie outra), acione o construtor e o revisor com o novo plano e zere a contagem de reprovações. Cancelar aqui tem o mesmo efeito da opção Cancelar abaixo.
+  - Cancelar: rode `python3 painel/estado.py liberar` e `git switch main`. Não abra PR nem apague a branch; diga o nome dela. Se a troca falhar ou houver mudanças não salvas, avise e não descarte nada.
+- Nenhuma opção abre PR: só o parecer APROVADO leva ao passo 4.
 
 ## 4. Entregar
 - Com parecer APROVADO, acione o `construtor` para enviar a branch e abrir a PR.
