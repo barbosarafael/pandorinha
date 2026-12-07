@@ -1,5 +1,6 @@
 """Ideias grandes: as listas de entregas que já tiveram o merge da pessoa. Só lê o Git."""
 import re, subprocess
+from datetime import datetime
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -41,6 +42,14 @@ def listas():
             for a in sorted(arquivos) if a.endswith(".md")]
 
 
+def data_do_merge(merge):
+    """dd/mm/aaaa no fuso deste computador; vazio se não houver data legível."""
+    try:
+        return datetime.fromisoformat(merge.replace("Z", "+00:00")).astimezone().strftime("%d/%m/%Y")
+    except (AttributeError, ValueError, OverflowError):
+        return ""
+
+
 def marcar(listas, avanco):
     """Junta o avanço registrado: feita, andamento, proxima (a primeira não iniciada) ou pendente.
     Sem entrega em andamento em nenhuma lista, a próxima ganha o comando que o painel copia."""
@@ -51,6 +60,8 @@ def marcar(listas, avanco):
             r = registro.get(str(e["numero"]))
             if r:
                 e["situacao"], e["pr"] = r["situacao"], r["pr"]
+                if r["situacao"] == "feita":
+                    e["data"] = data_do_merge(r.get("merge"))
             else:
                 e["situacao"], e["pr"] = "pendente" if achou_proxima else "proxima", ""
                 achou_proxima = True

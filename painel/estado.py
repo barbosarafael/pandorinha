@@ -162,8 +162,31 @@ def conferir_avanco(avanco):
             print("Entregas: não consegui confirmar o merge agora; nada muda, confiro depois.")
         elif s[0] == "MERGED":
             r["situacao"] = "feita"
+            guardar_data(r, s[1])
         elif s[0] == "CLOSED":
             del avanco[lista][n]
+    return avanco
+
+
+def guardar_data(registro, merge):
+    """Só uma data legível é guardada; sem ela, a busca se repete no pedido seguinte."""
+    if ideias.data_do_merge(merge):
+        registro["merge"] = merge
+
+
+def buscar_datas(avanco):
+    """Entregas feitas ainda sem data do merge. Nunca muda a situação nem uma data já guardada."""
+    falhou = False
+    for entregas in avanco.values():
+        for r in entregas.values():
+            if r["situacao"] != "feita" or not r["pr"] or r.get("merge"):
+                continue
+            s = merge_da_pr(r["pr"])
+            if s and s[0] == "MERGED":
+                guardar_data(r, s[1])
+            falhou = falhou or not r.get("merge")
+    if falhou:
+        print("Entregas: não consegui a data de algum merge; busco de novo no próximo pedido.")
     return avanco
 
 
@@ -229,7 +252,7 @@ def anotar_pr_da_entrega(e, pr):
 
 def novo(e, args):
     placar = conferir_placar(e.get("placar") or placar_vazio())
-    avanco = {"avanco": conferir_avanco(e["avanco"])} if "avanco" in e else {}
+    avanco = {"avanco": buscar_datas(conferir_avanco(e["avanco"]))} if "avanco" in e else {}
     print(f"Placar M1: {placar['seguidos']} de {META} pedidos seguidos sem retrabalho")
     limpar_fotos()
     # "conta" marca o pedido que começou já com o placar.

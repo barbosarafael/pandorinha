@@ -64,6 +64,33 @@ class Avanco(Base):
         self.assertEqual(self.marcas(), (["feita", "proxima", "pendente"], False))
         self.assertIn("entrega 2", self.aplicar("proxima"))
 
+    def datas(self):
+        lista = estado.ideias.marcar(estado.ideias.listas(), self.e["avanco"])[0]
+        return [e.get("data") for e in lista["entregas"]]
+
+    def test_merge_confirmado_ja_traz_a_data(self):
+        self.comecar()
+        self.entregar()
+        self.assertEqual(self.datas(), [None, None, None])
+        self.github[PR] = ("MERGED", "2026-01-15T12:00:00Z")
+        self.proximo()
+        self.assertEqual(self.datas(), ["15/01/2026", None, None])
+
+    def test_feita_antiga_busca_ate_conseguir_e_nao_perde(self):
+        self.e["avanco"] = {"exemplo": {"1": {"situacao": "feita", "pr": PR}}}
+        for resposta in (None, ("OPEN", ""), ("MERGED", ""), ("MERGED", "ilegível")):
+            if resposta:
+                self.github[PR] = resposta
+            self.proximo()
+            self.assertEqual(self.datas(), ["", None, None])
+            self.assertEqual(self.marcas()[0][0], "feita")
+        self.github[PR] = ("MERGED", "2026-01-15T12:00:00Z")
+        self.proximo()
+        self.assertEqual(self.datas()[0], "15/01/2026")
+        del self.github[PR]
+        self.proximo()
+        self.assertEqual(self.datas()[0], "15/01/2026")
+
     def test_pr_fechada_sem_merge_desfaz(self):
         self.comecar()
         self.entregar()

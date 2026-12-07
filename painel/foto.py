@@ -34,7 +34,8 @@ def exemplo_ideias():
             for n in range(1, quantas + 1)]}
     feita = {"situacao": "feita", "pr": "https://github.com/barbosarafael/pandorinha/pull/1"}
     return ideias.marcar([lista("a", "Ideia de exemplo", 4), lista("b", "Ideia concluída de exemplo", 1)],
-                         {"a": {"1": feita, "2": {"situacao": "andamento", "pr": ""}}, "b": {"1": feita}})
+                         {"a": {"1": {**feita, "merge": "2026-01-15T12:00:00Z"},
+                                "2": {"situacao": "andamento", "pr": ""}}, "b": {"1": feita}})
 
 
 def git(*args):
