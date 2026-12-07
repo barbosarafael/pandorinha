@@ -1,0 +1,64 @@
+# Pandorinha
+
+Você pede, os agentes planejam, constroem e revisam. Você aprova o plano e faz o merge.
+
+## Instalar (uma vez, no Linux)
+
+Precisa de: Claude Code logado na conta Pro, `git`, `gh` e `python3`.
+
+```bash
+gh auth login
+git clone https://github.com/barbosarafael/pandorinha.git
+unzip pandorinha.zip -d pandorinha   # ajuste o caminho do zip
+cd pandorinha
+git add .
+git commit -m "Primeira versão da Pandorinha"
+git branch -M main
+git push -u origin main
+```
+
+Este primeiro envio para a main é feito por você, no seu terminal.
+
+Depois, no GitHub: **Settings > Branches** (ou **Rules**), exija pull request para a `main`.
+Em repositório privado no plano gratuito, essa opção pode não valer.
+
+## Usar
+
+Terminal 1, a tela:
+```bash
+python3 painel/servidor.py
+```
+Abra http://localhost:8765
+
+Terminal 2, a fábrica:
+```bash
+claude
+```
+Aceite confiar na pasta e digite:
+```
+/build crie um guia.md explicando como pedir, aprovar e fazer o merge
+```
+
+1. Leia o plano e responda `ok`, `ajustar ...` ou `cancelar`.
+2. O Claude Code pode pedir permissão para editar, fazer commit e enviar a branch. Leia antes de aceitar.
+3. Abra a PR, revise e faça o merge no GitHub.
+
+Depois do merge: `git switch main && git pull` e reinicie o Claude Code.
+
+## Teste de sucesso
+
+- [ ] O plano veio curto e em linguagem de produto
+- [ ] A tela mostrou tarefas, tempos e "Ver resultado"
+- [ ] A PR contém o `guia.md` correto
+- [ ] Nenhum merge aconteceu sem você
+- [ ] O consumo do plano Pro foi aceitável (veja com `/usage`)
+
+## Se algo der errado
+
+Copie a mensagem e cole no Claude Code ou no chat onde a fábrica foi montada.
+
+## Limites desta versão
+
+- Um pedido por vez.
+- Os tempos dependem de os agentes registrarem cada tarefa.
+- O bloqueio de merge evita enganos, mas não é uma barreira de segurança completa.
