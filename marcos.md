@@ -13,7 +13,8 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 | **M1. Entrega confiável** (concluído) | Itens abaixo concluídos |
 | **M2. Demandas grandes** (concluído) | Uma ideia vira várias entregas em ordem, com avanço visível |
 | **M3. Só pelo painel** (concluído) | Um pedido vai do texto ao merge sem abrir o Claude Code (o merge segue sendo da pessoa) |
-| **M4. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
+| **M4. Gostoso de usar** | Itens abaixo concluídos |
+| **M5. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
 
 Marco atual: M4.
 
@@ -33,6 +34,20 @@ Duas ideias grandes entregues em ordem:
 
 1. [acompanhar-ideias](entregas/acompanhar-ideias.md) (2 de 2)
 2. [conduzir-ideias](entregas/conduzir-ideias.md) (5 de 5)
+
+## M4. Gostoso de usar
+
+Nesta ordem:
+
+- [ ] Agente de segurança que confere se está tudo certo no que vai ser entregue
+- [ ] Menos aprovações enquanto o Construtor trabalha
+- [ ] Tela minimalista
+- [ ] Aviso no computador quando a fábrica precisar da pessoa
+- [ ] Fila de pedidos
+- [ ] Backlog na tela
+- [ ] Ajustar o plano conversando
+- [ ] Anexar print no pedido
+- [ ] Desfazer uma entrega (o merge segue sendo da pessoa)
 
 ## Depois
 
