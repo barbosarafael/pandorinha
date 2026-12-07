@@ -10,7 +10,12 @@ import estado, ideias
 
 def listas_com_avanco():
     e = json.loads(estado.ARQUIVO.read_text()) if estado.ARQUIVO.exists() else estado.vazio()
-    return ideias.marcar(ideias.listas(), estado.semear(e)["avanco"])
+    avanco = estado.semear(e)["avanco"]
+    listas = ideias.marcar(ideias.listas(), avanco)
+    for lista in listas:
+        if lista["concluida"]:
+            lista["duracao"] = ideias.duracao(lista, avanco[lista["id"]])
+    return listas
 
 
 class Quieto(SimpleHTTPRequestHandler):

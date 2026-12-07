@@ -42,12 +42,44 @@ def listas():
             for a in sorted(arquivos) if a.endswith(".md")]
 
 
-def data_do_merge(merge):
-    """dd/mm/aaaa no fuso deste computador; vazio se não houver data legível."""
+def momento(merge):
+    """A data do merge no fuso deste computador; None se não for legível."""
     try:
-        return datetime.fromisoformat(merge.replace("Z", "+00:00")).astimezone().strftime("%d/%m/%Y")
+        return datetime.fromisoformat(merge.replace("Z", "+00:00")).astimezone()
     except (AttributeError, ValueError, OverflowError):
+        return None
+
+
+def data_do_merge(merge):
+    """dd/mm/aaaa; vazio se não houver data legível."""
+    m = momento(merge)
+    return m.strftime("%d/%m/%Y") if m else ""
+
+
+def merge_da_lista(id):
+    """Quando a lista chegou à main pela primeira vez; vazio se o Git não souber dizer."""
+    try:
+        datas = git("log", "--first-parent", "--diff-filter=A", "--format=%cI", MERGEADO,
+                    "--", f"entregas/{id}.md").split()
+    except (OSError, subprocess.SubprocessError):
         return ""
+    return datas[-1] if datas else ""
+
+
+def duracao(lista, registro):
+    """Do merge da lista ao merge da última entrega, nas duas maiores unidades.
+    Vazio se faltar alguma data ou se elas não fizerem sentido."""
+    inicio = momento(merge_da_lista(lista["id"]))
+    fins = [momento(registro.get(str(e["numero"]), {}).get("merge")) for e in lista["entregas"]]
+    if not inicio or not fins or not all(fins) or max(fins) < inicio:
+        return ""
+    minutos = int((max(fins) - inicio).total_seconds()) // 60
+    if not minutos:
+        return "menos de 1 min"
+    dias, horas, minutos = minutos // 1440, minutos // 60 % 24, minutos % 60
+    partes = [(dias, "dia" if dias == 1 else "dias"), (horas, "h"), (minutos, "min")]
+    maior = next(i for i, (n, _) in enumerate(partes) if n)
+    return " ".join(f"{n} {unidade}" for n, unidade in partes[maior:maior + 2] if n)
 
 
 def marcar(listas, avanco):
