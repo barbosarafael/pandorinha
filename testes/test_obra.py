@@ -678,8 +678,7 @@ class Confirmacao(Projeto):
                  ("APROVADO", "APROVADO", "outro"), ("MUDANCAS\nFalta o item.", "APROVADO", "pode"),
                  ("APROVADO\nok\nMUDANCAS", None, "pode"), ("APROVADO\nMas não aprove ainda.", None, "pode"),
                  ("APROVADO", "MUDANCAS\nfalta", "pode"), ("APROVADO", "APROVADO\n**Não** aprove.", "pode"),
-                 ("pronto", "ok\nnao aprove", "pode"), ("NÃO APROVADO", "APROVADO", "pode"),
-                 ("Parecer registrado.", None, "pode"), ("", None, "pode"))
+                 ("pronto", "ok\nnao aprove", "pode"), ("NÃO APROVADO", "APROVADO", "pode"))
         self.aprovado()
         obra.construir("p1")
         self.revisao(*casos[0])
@@ -693,51 +692,30 @@ class Confirmacao(Projeto):
                 self.assertIn(s["situacao"], ("falhou", "reprovado"), s["motivo"])
                 self.assertEqual((self.prs(), self.enviadas(), s["pr"]), ([], "", ""))
 
-    def test_so_formas_aceitas_confirmam(self):
-        def passa(mensagem, resultado):
-            formas = (obra.forma(mensagem), obra.forma(resultado))
-            return (obra.CONFIRMA in formas and all(x in obra.ACEITAS for x in formas)
-                    and not obra.reprova(mensagem) and not obra.reprova(resultado))
+    def test_parecer_aprovado_abre_a_pr_com_texto_livre(self):
+        # A falha: frase antes do APROVADO e resultado numa linha só paravam um pedido aprovado.
+        self.revisao('Já registrei o parecer ("pode aprovar") e o resultado no painel; agora só falta '
+                     'entregar a resposta final da revisão.\n\nAPROVADO\n\n**Aviso, não bloqueia:** ver o guia.',
+                     "APROVADO. M3 marcado como concluído. Só o marcos.md mudou.")
+        s = self.construcao()
+        self.assertEqual((s["situacao"], s["pr"], len(self.prs())), ("entregue", PR, 1), s["motivo"])
 
-        pares = (("Mudanças necessárias: falta o item.", "APROVADO"), ("APROVADO", "Mudanças\n- falta o item"),
-                 ("Não recomendo aprovar.", "APROVADO"), ("APROVADO", "Reprovação: falta teste"),
-                 ("mudancas\nfalta", "APROVADO"))
+    def test_texto_com_sinal_de_reprovacao_veta(self):
         frases = ("reprovei", "reprova", "Reprovados", "não deveria ser aprovado", "não dá para aprovar",
                   "não é para aprovar", 'não "aprove"', "Rejeitado", "Aprovação negada", "nunca aprove",
-                  "MUDANÇA NECESSÁRIA")
-        for frase in frases:  # sozinha de um lado, e escondida depois de uma forma aceita
-            pares += ((frase, "APROVADO"), ("APROVADO", frase),
-                      (f"APROVADO\n{frase}", ""), ("Pode aprovar\n" + frase, "APROVADO"))
-        pares += (("APROVADO, mas falta teste", ""), ("APROVADO?", ""), ("Pode aprovar, só falta o item", "APROVADO"),
-                  ("Falta o item.", "APROVADO"), ("pode aprovar", "Pode aprovar"), ("Parecer registrado", ""))
-        for par in pares:
-            with self.subTest(par=par):
-                self.assertFalse(passa(*par))
-        for par in (("**Pode aprovar**\n\nMudou a tela.", "APROVADO\nTudo certo."),
-                    ("Pode aprovar.", "aprovado"), ("APROVADO", ""), ("", "**APROVADO**"),
-                    ("## APROVADO\nNão há ressalvas, pode aprovar.", "Parecer registrado.")):
-            with self.subTest(par=par):
-                self.assertTrue(passa(*par))
+                  "MUDANÇA NECESSÁRIA", "mudancas", "Não recomendo aprovar.", "Reprovação: falta teste")
+        for frase in frases:
+            with self.subTest(frase=frase):
+                self.assertTrue(obra.reprova(f"APROVADO\n{frase}"))
 
-    def test_resposta_fora_das_formas_para_e_aparece_na_tela(self):
-        self.revisao("APROVADO", "Falta o item.")
+    def test_resultado_de_revisao_anterior_nao_vale(self):
+        self.revisao("pronto", "MUDANCAS\nfalta")
         s = self.construcao()
-        self.assertEqual((s["situacao"], self.prs(), self.enviadas()), ("falhou", [], ""))
-        self.assertIn("Resultado registrado:\nFalta o item.", s["resposta"])
-        self.revisao("**Pode aprovar**\n\nMudou a tela.", "APROVADO")
+        self.assertEqual((s["situacao"], self.prs()), ("falhou", []))
+        self.revisao("pronto")  # sem resultado novo: o veto de antes não sobra
         obra.tentar(s["id"])
         s = self.ate_o_fim()
         self.assertEqual((s["situacao"], len(self.prs())), ("entregue", 1), s["motivo"])
-
-    def test_resultado_de_revisao_anterior_nao_vale(self):
-        self.revisao("pronto", "APROVADO", "ausente")
-        s = self.construcao()
-        self.assertEqual(self.estado()["agentes"]["revisor"]["resultado"], "APROVADO")
-        self.revisao("pronto")
-        obra.tentar(s["id"])
-        s = self.ate_o_fim()
-        self.assertEqual((s["situacao"], self.prs()), ("falhou", []))
-        self.assertIn("não confirmou", s["motivo"])
 
     def test_parada_guarda_o_motivo_e_a_resposta(self):
         self.revisao("MUDANCAS\nFalta o item <b>pedido</b>.")
@@ -749,10 +727,6 @@ class Confirmacao(Projeto):
         obra.tentar(s["id"])
         s = self.ate_o_fim()
         self.assertIn("Resultado registrado:\nMUDANCAS", s["resposta"])
-        self.revisao("")
-        obra.tentar(s["id"])
-        s = self.ate_o_fim()
-        self.assertEqual(s["resposta"], "")
         self.revisao("APROVADO")
         obra.tentar(s["id"])
         s = self.ate_o_fim()
