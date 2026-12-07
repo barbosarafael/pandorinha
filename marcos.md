@@ -1,0 +1,30 @@
+# Marcos da Pandorinha
+
+**Objetivo:** ser uma fábrica de software cada vez mais autônoma, em que a pessoa só pede com `/build` e aprova.
+
+A pessoa continua aprovando o plano e fazendo o merge. Agentes nunca fazem merge nem push para a main.
+
+## Ordem
+
+Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para outros produtos.
+
+| Marco | Pronto quando |
+|---|---|
+| **M1. Entrega confiável** | Itens abaixo concluídos, incluindo 5 pedidos seguidos sem retrabalho |
+| **M2. Demandas grandes** | Uma ideia vira várias entregas em ordem, com avanço visível |
+| **M3. Só pelo painel** | Um pedido vai do texto ao merge sem abrir o Claude Code (o merge segue sendo da pessoa) |
+| **M4. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
+
+## M1. Entrega confiável
+
+- [ ] Testes automáticos em toda PR: relógios, estados do painel e bloqueio de merge
+- [ ] O revisor abre o painel e confere o que a pessoa veria
+- [ ] Ensaios do que nunca rodou de verdade: agente interrompido, duas reprovações e cancelamento
+- [ ] Placar dos pedidos seguidos sem retrabalho
+- [ ] 5 pedidos seguidos com merge e sem precisar voltar para corrigir
+
+Se um pedido precisar de correção depois do merge, a contagem zera e a falha vira um teste.
+
+## Como escolher o próximo pedido
+
+Ele precisa aproximar o marco atual. Melhoria que não aproxima fica para depois.
