@@ -18,18 +18,100 @@ def bloquear(motivo):
 
 
 def sem_heredoc(cmd):
-    """Remove o texto de heredocs entre aspas (dados), exceto quando alimentam um shell."""
-    saida, fim = [], None
-    for linha in cmd.split("\n"):
-        if fim:
-            if linha.strip() == fim:
-                fim = None
-            continue
-        saida.append(linha)
-        m = re.search(r"<<-?\s*(['\"])(\w+)\1", linha)
-        if m and not re.search(r"\b(bash|sh|zsh)\b", linha):
-            fim = m.group(2)
-    return "\n".join(saida)
+    """Remove o texto de heredocs entre aspas (dados), exceto quando alimentam um shell.
+    Lê o comando como o shell: `<<` entre aspas ou em comentário é só texto.
+    Na dúvida, para de esconder e todas as linhas restantes são examinadas."""
+    saida, pendentes = [], []  # pendentes: (fim, é <<-, esconde, nível)
+    pilha = []  # o que está aberto: aspas duplas, "$(", "<(" (também o >( ) ou "("
+    inicio = i = 0  # início do trecho ainda não copiado e posição de leitura
+    palavra_nova = True
+    while i < len(cmd):
+        em_aspas = bool(pilha) and pilha[-1] == '"'
+        c, resto = cmd[i], cmd[i:i + 3]
+        comeco, palavra_nova = palavra_nova, False
+        if c == "\\":
+            palavra_nova = comeco and cmd[i + 1:i + 2] == "\n"  # linha unida não muda a palavra
+            i += 2
+        elif c == "`" or resto.startswith("${") or resto == "$((" or resto.startswith("$["):
+            break
+        elif resto.startswith("$("):
+            pilha.append("$(")
+            palavra_nova = True
+            i += 2
+        elif c == '"':
+            if em_aspas:
+                pilha.pop()
+            else:
+                pilha.append('"')
+            i += 1
+        elif em_aspas:
+            i += 1
+        elif c == "'":
+            fecha = cmd.find("'", i + 1)
+            if fecha < 0:
+                break
+            i = fecha + 1
+        elif c == "#" and comeco:
+            fim_linha = cmd.find("\n", i)
+            i = len(cmd) if fim_linha < 0 else fim_linha
+        elif resto == "<<<":
+            palavra_nova = True
+            i += 3
+        elif resto.startswith("<<"):
+            m = re.compile(r"""<<(-?)[ \t]*(['"])(\w+)\2(?=[ \t\n;&|<>()]|$)""").match(cmd, i)
+            # Sem aspas, formato incomum ou dentro de <( ) e >( ).
+            if not m or "<(" in pilha:
+                break
+            # Dentro de $( ), só esconde se o marcador encerra a linha: o resto dela pode mudar onde o texto começa.
+            if "$(" in pilha and not re.compile(r"[ \t]*(\n|$)").match(cmd, m.end()):
+                break
+            linha = cmd[cmd.rfind("\n", 0, i) + 1:].split("\n", 1)[0]
+            esconde = not re.search(r"\b(bash|sh|zsh)\b", linha)
+            pendentes.append((m.group(3), m.group(1), esconde, len(pilha)))
+            i = m.end()
+        # `$'`, conta com (( )), índice de lista e `case` mudam as regras de leitura.
+        elif resto.startswith(("$'", "((")) or (comeco and re.match(r"case\s|\w+\[", cmd[i:])):
+            break
+        elif c == "(":
+            antes = cmd[max(i - 2, 0):i]
+            # `a=(`, `@(` e afins, ou linha unida antes do `(`: não dá para saber onde a palavra acaba.
+            if antes == "\\\n" or antes.endswith(tuple("=@!?*+")):
+                break
+            pilha.append("<(" if antes.endswith(("<", ">")) else "(")  # <( e >(
+            palavra_nova = True
+            i += 1
+        elif c == ")":
+            if not pilha or any(nivel >= len(pilha) for *_, nivel in pendentes):
+                break
+            # Depois de $( ), <( ) ou >( ) a palavra continua: um `#` colado é texto.
+            palavra_nova = pilha.pop() == "("
+            i += 1
+        elif c == "\n" and pendentes:
+            i += 1
+            for fim, tira_tab, esconde, nivel in pendentes:
+                corpo = i
+                while True:
+                    if i >= len(cmd):  # sem a linha final: examina tudo
+                        return "".join(saida) + cmd[inicio:]
+                    quebra = cmd.find("\n", i)
+                    prox = len(cmd) if quebra < 0 else quebra + 1
+                    linha = cmd[i:prox].removesuffix("\n")
+                    if tira_tab:
+                        linha = linha.lstrip("\t")
+                    i = prox
+                    if linha == fim:
+                        break
+                    if nivel and re.match(rf"{fim}[ \t]*\)", linha):  # o shell pode fechar aqui
+                        return "".join(saida) + cmd[inicio:]
+                if esconde:
+                    saida.append(cmd[inicio:corpo])
+                    inicio = i
+            pendentes = []
+            palavra_nova = True
+        else:
+            palavra_nova = c in " \t\n;&|<>"
+            i += 1
+    return "".join(saida) + cmd[inicio:]
 
 
 def branch_atual(cwd):
