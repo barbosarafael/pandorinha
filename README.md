@@ -45,6 +45,18 @@ Aceite confiar na pasta e digite:
 
 Depois do merge: `git switch main && git pull` e reinicie o Claude Code.
 
+## Testes automáticos
+
+Rodam sozinhos em toda PR, na abertura e a cada novo envio. No computador, na pasta do projeto:
+
+```bash
+python3 -m unittest discover -s testes
+```
+
+Não precisa instalar nada. Eles conferem os relógios, os estados do painel e o bloqueio de merge,
+sem mexer no painel real e sem fazer merge ou push. O visual do painel não é testado.
+Um teste falhando não impede o merge no GitHub: olhe o resultado na PR antes.
+
 ## Teste de sucesso
 
 - [ ] O plano veio curto e em linguagem de produto
