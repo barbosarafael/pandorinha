@@ -5,10 +5,17 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import estado, ideias, pedido
+import estado, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
+# Construir, Permitir e Negar exigem esta senha: ela só aparece no terminal que ligou o painel,
+# nunca é entregue por nenhum endereço nem gravada em disco.
+SENHA = secrets.token_urlsafe(16)
+COM_SENHA = ("/construir", "/permissao")
+# A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
+TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
+FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
 
 
 def listas_com_avanco():
@@ -44,14 +51,36 @@ class Quieto(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(corpo)
 
+    def enviar_bytes(self, corpo, tipo):
+        self.send_response(200)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def do_HEAD(self):
+        self.send_error(405)
+
     def do_GET(self):
         if not self.endereco_do_painel():
             return self.send_error(403)
         caminho = self.path.split("?")[0]
         if caminho == "/pedido.json":
-            return self.responder({**pedido.situacao(), "chave": CHAVE})
+            s = obra.situacao() or pedido.situacao()
+            if s["situacao"] == "aprovado":
+                s["entregas"] = obra.candidatas()
+            return self.responder({**s, "chave": CHAVE})
+        if caminho in ("/", "/index.html"):
+            return self.enviar_bytes(TELA, "text/html; charset=utf-8")
+        # Nenhum outro arquivo do projeto é servido.
+        if caminho == "/dados/estado.json" or caminho in FOTOS:
+            try:
+                corpo = (estado.DADOS / caminho.removeprefix("/dados/")).read_bytes()
+            except OSError:
+                return self.send_error(404)
+            return self.enviar_bytes(corpo, "image/png" if caminho in FOTOS else "application/json; charset=utf-8")
         if caminho != "/ideias.json":
-            return super().do_GET()
+            return self.send_error(404)
         try:
             listas = listas_com_avanco()
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -65,6 +94,8 @@ class Quieto(SimpleHTTPRequestHandler):
                 and self.headers.get("Content-Type") == "application/json"
                 and secrets.compare_digest(self.headers.get("X-Chave", "").encode(), CHAVE.encode())):
             return self.responder({"motivo": "Pedido recusado: recarregue o painel e tente de novo."}, 403)
+        if self.path in COM_SENHA and not secrets.compare_digest(self.headers.get("X-Senha", "").encode(), SENHA.encode()):
+            return self.responder({"motivo": "Sem a senha: abra o painel pelo endereço mostrado no terminal."}, 403)
         try:
             tamanho = int(self.headers.get("Content-Length", ""))
             if not 0 < tamanho <= 8 * pedido.MAXIMO:
@@ -76,6 +107,14 @@ class Quieto(SimpleHTTPRequestHandler):
                 pedido.ajustar(dados.get("id"), dados.get("texto"))
             elif self.path == "/aprovar":
                 pedido.aprovar(dados.get("id"))
+            elif self.path == "/construir":
+                obra.construir(dados.get("id"), dados.get("lista"))
+            elif self.path == "/permissao":
+                obra.responder(dados.get("id"), dados.get("permitir"))
+            elif self.path == "/cancelar":
+                obra.cancelar(dados.get("id"))
+            elif self.path == "/encerrar":
+                obra.encerrar(dados.get("id"))
             elif self.path == "/descartar":
                 pedido.descartar(dados.get("id"))
             else:
@@ -93,16 +132,19 @@ def desligar(*_):
 
 def main():
     pasta = str(Path(__file__).resolve().parent)
-    # Fechar o terminal também encerra o planejamento em andamento.
+    # Fechar o terminal também encerra o planejamento e a construção em andamento.
     signal.signal(signal.SIGTERM, desligar)
     signal.signal(signal.SIGHUP, desligar)
-    print("Painel em http://localhost:8765  (Ctrl+C para parar)")
     try:
-        ThreadingHTTPServer(("127.0.0.1", 8765), partial(Quieto, directory=pasta)).serve_forever()
+        servidor = ThreadingHTTPServer(("127.0.0.1", 8765), partial(Quieto, directory=pasta))
+        print(f"Painel em http://localhost:8765/#{SENHA}  (Ctrl+C para parar)\n"
+              "Abra por este endereço: ele leva a senha para Construir e responder permissões.", flush=True)
+        servidor.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         pedido.encerrar()
+        obra.desligar()
 
 
 if __name__ == "__main__":

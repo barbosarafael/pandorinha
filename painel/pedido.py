@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pedido feito pelo painel: aciona o Claude só para planejar, sem poder alterar o projeto.
 O pedido e o plano ficam só na memória do painel: descartar ou desligar o painel apaga.
-Só o plano aprovado é guardado em painel/dados/ (fora do Git), até ser descartado. Nada o constrói."""
+Só o plano aprovado é guardado em painel/dados/ (fora do Git). Só o Construir (obra.py) o constrói."""
 import json, os, secrets, signal, subprocess, threading
 from pathlib import Path
 
@@ -60,6 +60,11 @@ def arquivo_aprovado():
     return estado.DADOS / "aprovado.json"
 
 
+def arquivo_obra():
+    """Existe enquanto há uma construção no painel."""
+    return estado.DADOS / "obra.json"
+
+
 def aprovado():
     """O plano aprovado guardado neste computador; None se não houver."""
     try:
@@ -101,6 +106,8 @@ def pedir(texto):
     with trava:
         if atual:
             raise Recusado("Já há um pedido no painel. Descarte-o antes de pedir outro.")
+        if arquivo_obra().exists():
+            raise Recusado("Há uma construção no painel. Encerre antes de pedir outro.")
         if aprovado():
             raise Recusado("Há um plano aprovado guardado. Descarte a aprovação antes de pedir outro.")
         terminal = do_terminal()

@@ -4,7 +4,7 @@ Você pede, os agentes planejam, constroem e revisam. Você aprova o plano, e **
 
 ## 1. Pedir
 
-Em um terminal, entre na pasta do projeto. Só então ligue o painel com o comando abaixo e abra http://localhost:8765:
+Em um terminal, entre na pasta do projeto. Só então ligue o painel com o comando abaixo e abra o endereço que ele mostrar (`http://localhost:8765/#...`):
 
 ```bash
 python3 painel/servidor.py
@@ -26,19 +26,37 @@ Faça um pedido por vez. Se houver mudanças não salvas no projeto, a fábrica 
 
 ### Pedir pelo painel
 
-Para planejar sem construir, escreva em **O que você quer?** no topo do painel e clique em **Pedir**. Não precisa abrir o Claude Code. Nada é construído, e o plano usa os arquivos como estão na pasta agora (atualize o projeto antes).
+Abra o painel **pelo endereço com senha** que aparece no terminal ao ligá-lo (`http://localhost:8765/#...`). Escreva em **O que você quer?** no topo e clique em **Pedir**. Não precisa abrir o Claude Code. Pedir só planeja, e o plano usa os arquivos como estão na pasta agora (atualize o projeto antes).
 
-- Um por vez: com um plano sendo feito, esperando ou aprovado no painel, ou esperando no terminal, o painel não aceita outro. O contrário não é bloqueado: o `/build` no terminal não sabe do pedido feito no painel.
+- Um por vez: com um plano sendo feito, esperando, aprovado ou em construção no painel, ou esperando no terminal, o painel não aceita outro. O contrário não é bloqueado: o `/build` no terminal não sabe do pedido feito no painel.
 - Com o plano na tela, escolha:
-  - **Ok**: aprova o plano exibido. Nada começa a ser construído e o placar não muda.
+  - **Ok**: só guarda o plano. Nada começa e o placar não muda.
   - **Ajustar**: escreva em **Ajuste** o que mudar e receba um novo plano. Se o ajuste falhar, o plano anterior continua.
   - **Cancelar**: apaga o pedido; nada é criado.
-- Correção de algo já entregue aparece em destaque e o botão vira **Ok, é correção: o placar zera**. Se não for correção, use **Ajustar**. Nesta fase o placar não muda pelo painel.
+- Correção de algo já entregue aparece em destaque e o botão vira **Ok, é correção: o placar zera**. Se não for correção, use **Ajustar**.
 - Lista de ideia grande e ideia fora do marco não podem ser aprovadas pelo painel: só **Ajustar** ou **Cancelar**.
-- **Plano aprovado:** só dá para ler, copiar e descartar (**Descartar aprovação**). Nada é construído e o `/build` não o reconhece: no terminal, ele planeja de novo e pede um novo ok.
+- **Plano aprovado:** nada começou. Você pode copiar, **Cancelar** ou **Construir**. O `/build` não reconhece esse plano.
 - **Descartar** um pedido do terminal só libera o painel: a sessão no terminal continua.
 - O painel só aciona o Claude se confirmar que a conexão é a sua assinatura; senão, explica o motivo. Uso extra pago ligado na conta não é percebido: confira o consumo na sua conta.
-- Desligar o painel apaga o pedido ainda não aprovado. O plano aprovado fica guardado só neste computador (`painel/dados/`, fora do Git) até você descartar. Depois de atualizar o projeto, desligue (Ctrl+C) e ligue de novo.
+- Desligar o painel apaga o pedido ainda não aprovado. O plano aprovado fica guardado só neste computador (`painel/dados/`, fora do Git) até você construir ou cancelar. Depois de atualizar o projeto, desligue (Ctrl+C) e ligue de novo.
+
+### Construir pelo painel
+
+**Ainda não comprovado com um pedido real:** foi ensaiado sem consumo. Só o seu primeiro pedido do texto à PR, conferido por você depois do merge, comprova.
+
+- Se o plano for a próxima entrega de uma lista, **marque a caixa antes** (vem desmarcada). Sem marcar, a lista não muda. Se a entrega anterior ainda não teve merge, o Construir recusa.
+- **Construir** só começa com a sua assinatura, as travas de merge e de envio à main ativas, o projeto sem mudanças não salvas e nenhum plano ou agente em curso no terminal. Ele atualiza a main e cria uma branch.
+- O painel mostra as etapas e os tempos. Há 1 correção automática.
+- **Permissão pendente:** mostra quem pede, a ação exata e o motivo (quando o agente informa). Espera, sem prazo, você clicar **Permitir** ou **Negar**. Toda alteração de arquivo pergunta. O que o projeto já libera na rotina (testar, imagem, salvar) segue sem perguntar; liberações pessoais deste computador não valem aqui. **Leia antes de permitir:** um comando permitido faz o que está escrito nele.
+- Construir, Permitir e Negar só funcionam na tela aberta pelo endereço com senha. A senha muda cada vez que o painel é ligado; não a compartilhe.
+- Merge e envio à main continuam bloqueados mesmo que você permita. É uma barreira contra enganos: mantenha a main protegida no GitHub também.
+- Enviar a branch e abrir a PR são feitos pelo painel, só com a revisão aprovada.
+- **No fim:** parecer, o que mudou, antes e depois, aviso de fábrica alterada e o link da PR. **O merge é seu, no GitHub.** Use **Encerrar** para liberar o painel.
+- **Falha ou 2ª reprovação:** aparece o motivo, nenhuma PR é aberta e só dá para **Encerrar**. Se o envio funcionar e a PR falhar, a branch pode já estar no GitHub; o motivo avisa.
+- **Cancelar** para tudo e não apaga nada. Com mudanças não salvas, o projeto fica na branch da construção; resolva antes de construir de novo. Depois que a PR começa a ser aberta, não dá para cancelar.
+- Desligar o painel interrompe a construção; o que foi feito fica e nada é retomado sozinho.
+- A tela é a de quando o painel foi ligado: para ver uma versão nova, desligue e ligue.
+- Não use o `/build` no terminal enquanto o painel constrói: os dois mexem na mesma pasta.
 
 ### Ideia fora do marco
 
@@ -91,7 +109,7 @@ A PR só é aberta depois que o revisor aprova.
 
 ## 3. Fazer o merge
 
-Na sua vez, o painel mostra:
+Na sua vez, o painel mostra (no pedido pelo terminal ou pelo painel):
 
 - **Parecer:** **PODE APROVAR** ou **NÃO APROVE, porque...**
 - **O que mudou:** 2 ou 3 frases sem jargão.

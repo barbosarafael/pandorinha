@@ -54,6 +54,10 @@ button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:i
 #novo .acao{display:block;margin:8px 0 0 auto;border:1px solid var(--run);border-radius:8px;padding:6px 14px;font-weight:600}
 #novo .botoes .acao{margin:8px 0 0}
 #novo .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
+#novo .permissao{border:2px solid var(--run);border-radius:10px;padding:8px 12px;margin-top:12px}
+#novo .permissao pre{max-height:320px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px;font-family:ui-monospace,monospace}
+#novo .marcar{font-weight:400;margin-top:8px}
+#novo .motivo{white-space:pre-wrap}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
 </style>
 </head>
@@ -109,7 +113,7 @@ function desenharEntrega(){
     d.append(el('p','parecer'+(p.pode?'':' nao'),p.pode?'PODE APROVAR':'NÃO APROVE, porque '+p.motivo),
       el('strong','','O que mudou'),el('p','mudou',p.mudou));
     desenharVisual(d);
-  }else d.append(el('p','alerta','Parecer indisponível: veja o terminal. O visual não foi conferido.'));
+  }else d.append(el('p','alerta','Parecer indisponível. O visual não foi conferido.'));
   if(vez!==VEZ_DO_MERGE||!p||p.pode!==true)return;
   const {pr,commit,fabrica}=estado.entrega||{};
   const m=typeof pr==='string'&&pr.match(PR);
@@ -121,7 +125,7 @@ function desenharEntrega(){
   const a=el('a','','Abrir PR #'+m[1]+' para mergear');
   a.href=pr;a.target='_blank';a.rel='noopener noreferrer';
   d.append(a,el('p','','Commit revisado: '+commit+' (confira se é o último da PR)'),
-    el('p','','Esta página não detecta o merge. Depois de fazê-lo no GitHub, saia do Claude Code, rode git switch main && git pull e abra o Claude Code de novo.'));
+    el('p','','Esta página não detecta o merge. Depois de fazê-lo no GitHub, rode git switch main && git pull. No terminal, saia do Claude Code e abra de novo; no painel, desligue e ligue de novo.'));
 }
 function desenharPlacar(){
   const n=Math.min(5,Math.max(0,Math.floor(Number(estado&&estado.placar&&estado.placar.seguidos)||0)));
@@ -249,10 +253,66 @@ async function atualizar(){
     if(r.ok){
       const txt=await r.text();
       const rodando=estado&&Object.values(estado.agentes).some(a=>a.desde||a.tarefas.some(rodandoT));
-      if(txt!==ultimo||rodando){ultimo=txt;estado=JSON.parse(txt);desenhar()}
+      if(txt!==ultimo||rodando){ultimo=txt;estado=JSON.parse(txt);desenhar();desenharEtapas()}
     }
   }catch(e){}
   setTimeout(atualizar,1000);
+}
+// A senha chega no fim do endereço mostrado no terminal; sai da barra e fica só nesta aba.
+let senha='';
+function lerSenha(){
+  const s=location.hash.slice(1);
+  if(s){senha=s;try{sessionStorage.setItem('senha',s)}catch(e){}history.replaceState(null,'',location.pathname)}
+  else try{senha=sessionStorage.getItem('senha')||''}catch(e){}
+}
+lerSenha();
+addEventListener('hashchange',()=>{lerSenha();desenharNovo()});
+const SEM_SENHA='Para construir ou responder permissões, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
+let marcada='';
+const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Construção terminada: PR aberta',
+  reprovado:'Construção parada: reprovada duas vezes',falhou:'Construção falhou',cancelada:'Construção cancelada'};
+function desenharEtapas(){
+  const x=document.getElementById('etapas'),p=doPainel;
+  if(!x||!p||!estado)return;
+  const ordem={'':0,construtor:1,revisor:2,pr:3}[p.etapa];
+  const parte=(id,n)=>{
+    const t=medido(estado.agentes[id]);
+    const s=p.etapa===id?'em andamento':ordem>n?'ok':'na fila';
+    return NOMES[id]+' '+s+(t===null?'':' '+fmt(t));
+  };
+  x.textContent=['Planejador ok',parte('construtor',1),parte('revisor',2),...(p.etapa==='pr'?['Abrindo a PR']:[])].join(' | ');
+}
+function desenharObra(d,p){
+  const botoes=el('div','botoes');
+  const botao=(onde,nome,acao,dados)=>{
+    const b=el('button','acao',nome);
+    b.onclick=()=>{for(const x of onde.children)x.disabled=true;enviar(acao,dados)};
+    onde.append(b);
+  };
+  d.append(el('p','','Pedido: '+p.pedido),el('strong','',OBRA[p.situacao]||p.situacao));
+  if(p.lista)d.append(el('p','','Entrega '+p.lista.numero+' da lista '+p.lista.lista));
+  const rodando=p.situacao==='construindo'||p.situacao==='cancelando';
+  if(rodando){
+    const x=el('p');x.id='etapas';d.append(x);
+    for(const q of p.permissoes){
+      const c=el('div','permissao'),r=el('div','botoes');
+      c.append(el('strong','','SUA VEZ: permissão pendente'),el('p','','Quem pede: '+q.quem),el('p','','Ação: '+q.acao),
+        el('pre','',q.exato),el('p','motivo','Motivo: '+q.motivo));
+      if(senha){botao(r,'Negar','permissao',{id:q.id,permitir:false});botao(r,'Permitir','permissao',{id:q.id,permitir:true})}
+      else c.append(el('p','alerta',SEM_SENHA));
+      c.append(r);d.append(c);
+    }
+  }else{
+    if(p.motivo)d.append(el('p','alerta motivo',p.motivo));
+    if(p.branch&&p.situacao!=='entregue')d.append(el('p','','O que foi feito está na branch '+p.branch));
+    if(p.pr&&p.situacao!=='entregue')d.append(el('p','','PR: '+p.pr));
+    if(p.situacao==='entregue')d.append(el('p','','Parecer, resumo, imagens e o botão da PR estão logo abaixo. O merge é seu, no GitHub.'));
+  }
+  if(recusa)d.append(el('p','alerta',recusa));
+  if(p.situacao==='construindo'&&p.etapa!=='pr')botao(botoes,'Cancelar','cancelar',{id:p.id});
+  if(!rodando)botao(botoes,'Encerrar','encerrar',{id:p.id});
+  d.append(botoes);
+  desenharEtapas();
 }
 // Caixa de pedido: só é redesenhada quando algo muda, para não apagar o que se digita.
 let doPainel=null,ultimoDoPainel,rascunho='',recusa='',ajuste='',ajusteDe='',copiado;
@@ -269,6 +329,7 @@ function desenharNovo(){
     if(recusa)d.append(el('p','alerta',recusa));
     d.append(b);return;
   }
+  if(p.situacao in OBRA&&'etapa' in p){desenharObra(d,p);return}
   if(p.pedido)d.append(el('p','','Pedido: '+p.pedido));
   const botoes=el('div','botoes');
   const botao=(nome,acao)=>{
@@ -278,8 +339,16 @@ function desenharNovo(){
   };
   const descartar=nome=>botao(nome,()=>enviar('descartar',{id:p.id}));
   if(p.situacao==='aprovado'){
-    d.append(el('strong','','PLANO APROVADO'),el('pre','',p.texto),
-      el('p','','Nada foi construído. Construir pelo painel: em breve.'));
+    d.append(el('strong','','PLANO APROVADO, nada começou'),el('pre','',p.texto));
+    // A marca vem desmarcada e vale uma só.
+    const caixas=[];
+    for(const x of p.entregas||[]){
+      const r=el('label','marcar'),c=el('input'),chave=p.id+'/'+x.lista+'/'+x.numero;
+      c.type='checkbox';c.checked=marcada===chave;
+      c.onchange=()=>{marcada=c.checked?chave:'';for(const o of caixas)if(o!==c)o.checked=false};
+      caixas.push(c);r.append(c,' É a entrega '+x.numero+' da lista '+x.nome);d.append(r);
+    }
+    if(!senha)d.append(el('p','alerta',SEM_SENHA));
     if(copiado===false)d.append(el('p','alerta','Não consegui copiar. Selecione o texto do plano e copie à mão.'));
     const c=el('button','acao',copiado?'Copiado':'Copiar plano');
     c.onclick=async()=>{
@@ -289,7 +358,11 @@ function desenharNovo(){
     };
     botoes.append(c);
     if(recusa)d.append(el('p','alerta',recusa));
-    descartar('Descartar aprovação');
+    descartar('Cancelar');
+    if(senha)botao('Construir',()=>{
+      const x=(p.entregas||[]).find(x=>p.id+'/'+x.lista+'/'+x.numero===marcada);
+      enviar('construir',{id:p.id,lista:x?{lista:x.lista,numero:x.numero}:null});
+    });
     d.append(botoes);return;
   }
   copiado=undefined;
@@ -328,7 +401,7 @@ async function lerPedido(){
 async function enviar(acao,dados){
   recusa='';
   try{
-    const r=await fetch(acao,{method:'POST',headers:{'Content-Type':'application/json','X-Chave':doPainel.chave},body:JSON.stringify(dados)});
+    const r=await fetch(acao,{method:'POST',headers:{'Content-Type':'application/json','X-Chave':doPainel.chave,'X-Senha':encodeURIComponent(senha)},body:JSON.stringify(dados)});
     if(!r.ok)recusa=(await r.json()).motivo;
     else if(acao==='pedir')rascunho='';
   }catch(e){recusa='Não consegui falar com o painel.'}
