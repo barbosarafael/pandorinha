@@ -42,7 +42,9 @@ def listas():
 
 
 def marcar(listas, avanco):
-    """Junta o avanço registrado: feita, andamento, proxima (a primeira não iniciada) ou pendente."""
+    """Junta o avanço registrado: feita, andamento, proxima (a primeira não iniciada) ou pendente.
+    Sem entrega em andamento em nenhuma lista, a próxima ganha o comando que o painel copia."""
+    ocupado = any(r["situacao"] == "andamento" for registro in avanco.values() for r in registro.values())
     for lista in listas:
         registro, achou_proxima = avanco.get(lista["id"], {}), False
         for e in lista["entregas"]:
@@ -52,6 +54,8 @@ def marcar(listas, avanco):
             else:
                 e["situacao"], e["pr"] = "pendente" if achou_proxima else "proxima", ""
                 achou_proxima = True
+                if e["situacao"] == "proxima" and not ocupado:
+                    e["comando"] = f"/build próxima entrega da lista {lista['id']}"
         lista["feitas"] = sum(e["situacao"] == "feita" for e in lista["entregas"])
         lista["concluida"] = 0 < lista["feitas"] == len(lista["entregas"])
     return listas
