@@ -523,12 +523,31 @@ def primeira_linha(texto):
     return next((x for x in texto.splitlines() if x.strip()), "").strip(" #*`_>")
 
 
+# Falha fechada: só estas primeiras linhas deixam abrir a PR (sem diferenciar maiúsculas e acentos).
+CONFIRMA = "aprovado"
+ACEITAS = ("", CONFIRMA, "pode aprovar", "parecer registrado", "parecer registrado: pode aprovar",
+           "parecer registrado: aprovado")
+
+
+def sem_acentos(texto):
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c))
+
+
+def forma(texto):
+    """A primeira linha sem enfeites de formatação nem ponto final, para comparar com as ACEITAS."""
+    linha = re.sub(r"[*_`]", "", primeira_linha(texto)).strip(" #>")
+    return sem_acentos(linha).casefold().rstrip(" .!")
+
+
 def reprova(texto):
-    """Sinal de reprovação em qualquer linha; na dúvida, conta como reprovação."""
-    texto = unicodedata.normalize("NFC", texto)
-    return bool(re.search(r"MUDAN[CÇ]AS", texto) or re.search(
-        r"\breprov(o|ad[oa])\b|\bn[ãa]o[\s*_`]+((pode|posso|deve|devo|foi|está)[\s*_`]+(ser[\s*_`]+)?)?aprov",
-        texto, re.IGNORECASE))
+    """Segunda barreira: sinal de reprovação em qualquer linha, mesmo depois de uma forma aceita."""
+    texto = sem_acentos(texto)
+    return bool(re.search(r"MUDANCAS", texto) or re.search(
+        r"\b(reprov|rejeit)\w*|\baprovacao[\s*_`]+negada"
+        r"|\b(nao|nunca)\b([\s*_`\"'“”]+\w+){0,3}?[\s*_`\"'“”]+aprov"
+        r"|\bmudancas?[\s*_`]+necessari"
+        r"|^[ #>*_`]*mudancas?[ *_`.!:]*$",
+        texto, re.IGNORECASE | re.MULTILINE))
 
 
 def revisar(o, entrada):
@@ -542,14 +561,16 @@ def revisar(o, entrada):
     p = e.get("parecer") or {}
     resultado = e["agentes"]["revisor"]["resultado"]
     reprovou = reprova(texto) or reprova(resultado)
-    confirmou = any(primeira_linha(x).startswith("APROVADO") for x in (texto, resultado))
+    formas = (forma(texto), forma(resultado))
+    confirmou = CONFIRMA in formas and all(x in ACEITAS for x in formas)
     if p.get("commit") == commit:
         if p.get("pode") is True and confirmou and not reprovou:
             return True, commit, texto
         if p.get("pode") is False:
             return False, commit, texto
     resposta = texto
-    if reprova(resultado) and not reprova(texto):  # a divergência está no resultado: mostra também
+    # A divergência está no resultado: mostra também.
+    if forma(resultado) not in ACEITAS or reprova(resultado) and not reprova(texto):
         resposta = f"{texto}\n\nResultado registrado:\n{resultado}".strip()
     anotar(o, resposta=visivel(resposta))
     if p.get("commit") != commit:

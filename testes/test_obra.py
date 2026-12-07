@@ -693,6 +693,42 @@ class Confirmacao(Projeto):
                 self.assertIn(s["situacao"], ("falhou", "reprovado"), s["motivo"])
                 self.assertEqual((self.prs(), self.enviadas(), s["pr"]), ([], "", ""))
 
+    def test_so_formas_aceitas_confirmam(self):
+        def passa(mensagem, resultado):
+            formas = (obra.forma(mensagem), obra.forma(resultado))
+            return (obra.CONFIRMA in formas and all(x in obra.ACEITAS for x in formas)
+                    and not obra.reprova(mensagem) and not obra.reprova(resultado))
+
+        pares = (("Mudanças necessárias: falta o item.", "APROVADO"), ("APROVADO", "Mudanças\n- falta o item"),
+                 ("Não recomendo aprovar.", "APROVADO"), ("APROVADO", "Reprovação: falta teste"),
+                 ("mudancas\nfalta", "APROVADO"))
+        frases = ("reprovei", "reprova", "Reprovados", "não deveria ser aprovado", "não dá para aprovar",
+                  "não é para aprovar", 'não "aprove"', "Rejeitado", "Aprovação negada", "nunca aprove",
+                  "MUDANÇA NECESSÁRIA")
+        for frase in frases:  # sozinha de um lado, e escondida depois de uma forma aceita
+            pares += ((frase, "APROVADO"), ("APROVADO", frase),
+                      (f"APROVADO\n{frase}", ""), ("Pode aprovar\n" + frase, "APROVADO"))
+        pares += (("APROVADO, mas falta teste", ""), ("APROVADO?", ""), ("Pode aprovar, só falta o item", "APROVADO"),
+                  ("Falta o item.", "APROVADO"), ("pode aprovar", "Pode aprovar"), ("Parecer registrado", ""))
+        for par in pares:
+            with self.subTest(par=par):
+                self.assertFalse(passa(*par))
+        for par in (("**Pode aprovar**\n\nMudou a tela.", "APROVADO\nTudo certo."),
+                    ("Pode aprovar.", "aprovado"), ("APROVADO", ""), ("", "**APROVADO**"),
+                    ("## APROVADO\nNão há ressalvas, pode aprovar.", "Parecer registrado.")):
+            with self.subTest(par=par):
+                self.assertTrue(passa(*par))
+
+    def test_resposta_fora_das_formas_para_e_aparece_na_tela(self):
+        self.revisao("APROVADO", "Falta o item.")
+        s = self.construcao()
+        self.assertEqual((s["situacao"], self.prs(), self.enviadas()), ("falhou", [], ""))
+        self.assertIn("Resultado registrado:\nFalta o item.", s["resposta"])
+        self.revisao("**Pode aprovar**\n\nMudou a tela.", "APROVADO")
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertEqual((s["situacao"], len(self.prs())), ("entregue", 1), s["motivo"])
+
     def test_resultado_de_revisao_anterior_nao_vale(self):
         self.revisao("pronto", "APROVADO", "ausente")
         s = self.construcao()
