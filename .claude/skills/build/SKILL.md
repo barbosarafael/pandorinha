@@ -15,7 +15,7 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 ## 1. Preparar
 - Rode `git status --porcelain`. Se houver mudanças não salvas, avise e pare.
 - Rode `git switch main` e `git pull --ff-only`. Se falhar, explique e pare.
-- Rode `python3 painel/estado.py novo "<pedido resumido em uma linha, sem aspas>"`.
+- Rode `python3 painel/estado.py novo "<pedido resumido em uma linha, sem aspas>"`. Ele confere os merges e atualiza o placar do M1: repita para a pessoa o que ele disser sobre o placar.
 
 ## 2. Planejar
 - Acione o agente `planejador` com o pedido completo.
@@ -24,7 +24,8 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 - Mostre o plano inteiro, com o **Na tela**, sem acrescentar detalhes técnicos, e pergunte: **ok, ajustar ou cancelar?** Encerre sua vez e espere a resposta.
 - Ajustar: rode `liberar`, acione o planejador de novo com o ajuste e pergunte outra vez.
 - Cancelar: rode `python3 painel/estado.py liberar` e pare.
-- Só siga com aprovação explícita. Então rode `python3 painel/estado.py liberar`.
+- Se o plano trouxer **Correção de algo já entregue**, avise junto da pergunta que o placar do M1 zera e este pedido não conta; o ok confirma isso. Se a pessoa disser que não é correção, trate como ajuste.
+- Só siga com aprovação explícita. Então rode `python3 painel/estado.py liberar` e `python3 painel/estado.py correcao sim` (plano com **Correção de algo já entregue**) ou `python3 painel/estado.py correcao nao`.
 
 ## 3. Construir e revisar
 - Crie a branch: `git switch -c pandorinha/<nome-curto>`.
@@ -33,7 +34,7 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 - Na 1ª reprovação (parecer MUDANCAS), acione o construtor com os apontamentos e revise de novo. Só há 1 correção automática.
 - Na 2ª reprovação, rode `python3 painel/estado.py aguardar "decidir sobre a revisão"`, mostre **não aprove, porque...** em linguagem de produto, a situação do visual e pergunte: **tentar de novo, ajustar o plano ou cancelar?** Encerre sua vez e espere a resposta. Sem uma escolha clara, pergunte outra vez.
   - Tentar de novo: rode `liberar`, acione o construtor com os apontamentos para mais uma correção e revise de novo. Se reprovar, repita esta pergunta.
-  - Ajustar o plano: rode `liberar`, acione o planejador com o pedido, o plano atual, os motivos e o ajuste. Rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`, mostre o novo plano e pergunte **ok, ajustar ou cancelar?** Só siga com aprovação explícita. Então rode `liberar`, continue na mesma branch (não crie outra), acione o construtor e o revisor com o novo plano e zere a contagem de reprovações. Cancelar aqui tem o mesmo efeito da opção Cancelar abaixo.
+  - Ajustar o plano: rode `liberar`, acione o planejador com o pedido, o plano atual, os motivos e o ajuste. Rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`, mostre o novo plano e pergunte **ok, ajustar ou cancelar?** Só siga com aprovação explícita. Então rode `liberar`, registre `correcao sim` ou `correcao nao` como no passo 2, continue na mesma branch (não crie outra), acione o construtor e o revisor com o novo plano e zere a contagem de reprovações. Cancelar aqui tem o mesmo efeito da opção Cancelar abaixo.
   - Cancelar: rode `python3 painel/estado.py liberar` e `git switch main`. Não abra PR nem apague a branch; diga o nome dela. Se a troca falhar ou houver mudanças não salvas, avise e não descarte nada.
 - Nenhuma opção abre PR: só o parecer APROVADO leva ao passo 4.
 

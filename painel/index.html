@@ -27,6 +27,7 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 .topo{display:flex;justify-content:space-between;font-weight:600;padding-bottom:8px;border-bottom:1px solid var(--bd)}
 .linha{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:38px}
 .tempo{font:12px ui-monospace,monospace;color:var(--sub)}
+.casas{font-family:ui-monospace,monospace;white-space:pre;margin-left:12px;display:inline-block}
 .ic{width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px dashed var(--sub)}
 .ic.run{border:2px solid var(--run);border-top-color:transparent;animation:g 1s linear infinite}
 .ic.stop{border:2px solid var(--sub);border-radius:2px;background:var(--sub)}
@@ -39,6 +40,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 </head>
 <body>
 <p id="pedido">Nenhum pedido ainda. No Claude Code, use /build.</p>
+<p id="placar"></p>
 <p id="total" hidden></p>
 <div id="aviso" hidden></div>
 <div id="entrega" hidden></div>
@@ -100,7 +102,13 @@ function desenharEntrega(){
   d.append(a,el('p','','Commit revisado: '+commit+' (confira se é o último da PR)'),
     el('p','','Esta página não detecta o merge. Depois de fazê-lo no GitHub, saia do Claude Code, rode git switch main && git pull e abra o Claude Code de novo.'));
 }
+function desenharPlacar(){
+  const n=Math.min(5,Math.max(0,Math.floor(Number(estado&&estado.placar&&estado.placar.seguidos)||0)));
+  document.getElementById('placar').replaceChildren(
+    'M1: '+n+' de 5 pedidos seguidos sem retrabalho',el('span','casas','[x]'.repeat(n)+'[ ]'.repeat(5-n)));
+}
 function desenhar(){
+  desenharPlacar();
   desenharEntrega();
   const tg=document.getElementById('total');
   tg.hidden=!estado||!estado.pedido;
@@ -144,6 +152,7 @@ async function atualizar(){
   }catch(e){}
   setTimeout(atualizar,1000);
 }
+desenharPlacar();
 atualizar();
 </script>
 </body>

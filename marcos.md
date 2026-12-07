@@ -17,10 +17,10 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 
 ## M1. Entrega confiável
 
-- [ ] Testes automáticos em toda PR: relógios, estados do painel e bloqueio de merge
-- [ ] O revisor abre o painel e confere o que a pessoa veria
+- [x] Testes automáticos em toda PR: relógios, estados do painel e bloqueio de merge
+- [x] O revisor abre o painel e confere o que a pessoa veria
 - [ ] Ensaios do que nunca rodou de verdade: agente interrompido, duas reprovações e cancelamento
-- [ ] Placar dos pedidos seguidos sem retrabalho
+- [x] Placar dos pedidos seguidos sem retrabalho
 - [ ] 5 pedidos seguidos com merge e sem precisar voltar para corrigir
 
 Se um pedido precisar de correção depois do merge, a contagem zera e a falha vira um teste.

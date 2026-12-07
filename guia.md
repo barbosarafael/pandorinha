@@ -88,3 +88,15 @@ Depois do merge, saia do Claude Code, atualize o projeto e abra o Claude Code de
 git switch main && git pull
 claude
 ```
+
+## 4. Placar do M1
+
+O topo do painel mostra quantos pedidos seguidos saíram sem retrabalho, de 0 a 5.
+
+- **Soma 1:** o pedido entregue teve merge. A fábrica confere no GitHub no começo do pedido seguinte, então o número não muda na hora do merge. Cada PR conta uma vez só.
+- **Zera:** o pedido corrige algo já entregue. O plano avisa, você confirma ao aprovar, e ele não conta. O placar zera quando a correção tem merge, e a falha corrigida vira um teste.
+- **Não soma nem zera:** PR sem merge, pedido cancelado, ideia guardada em "Depois" e correções feitas antes do merge.
+- Se não der para confirmar o merge (sem internet, por exemplo), nada se perde: conta em um próximo pedido.
+- Correção feita por fora da fábrica não é percebida.
+
+O placar fica guardado só no seu computador (`painel/dados/`): se essa pasta for apagada, ele volta a 0.

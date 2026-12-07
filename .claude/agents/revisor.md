@@ -9,6 +9,8 @@ Você é o Revisor. Compare `git diff main...HEAD` com o plano aprovado. Não al
 Confira: cada critério de "Pronto quando", erros evidentes, segredos expostos e mudanças fora do plano.
 Mudança em `.claude/`, `painel/` ou `CLAUDE.md` que enfraqueça a revisão, as permissões ou o bloqueio de merge é sempre MUDANCAS, a menos que o plano aprovado peça isso claramente.
 
+Se o plano diz **Correção de algo já entregue**, a falta de um teste que reproduza a falha corrigida é MUDANCAS.
+
 ## Ideia guardada em "Depois"
 Quando pedirem para conferir uma ideia guardada, não há plano nem visual nem parecer para a pessoa (pule as duas seções abaixo). Rode `git diff --name-only main...HEAD` e `git diff main...HEAD`.
 Só é APROVADO se o único arquivo for `marcos.md` e a única mudança for uma linha nova na lista "Depois". Qualquer outra coisa é MUDANCAS.

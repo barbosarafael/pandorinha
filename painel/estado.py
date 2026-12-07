@@ -9,10 +9,16 @@ ARQUIVO = DADOS / "estado.json"
 AGENTES = ("planejador", "construtor", "revisor")
 PR = r"https://github\.com/barbosarafael/pandorinha/pull/[1-9][0-9]*"
 FABRICA = (".claude/", "painel/", "CLAUDE.md")
+META = 5  # pedidos seguidos sem retrabalho que o M1 pede
+
+
+def placar_vazio():
+    """pendentes: PRs entregues esperando o merge. contadas: PRs que já entraram no placar."""
+    return {"seguidos": 0, "pendentes": [], "contadas": []}
 
 
 def vazio(pedido=""):
-    return {"pedido": pedido, "aguardando": "",
+    return {"pedido": pedido, "aguardando": "", "placar": placar_vazio(),
             "agentes": {a: {"tarefas": [], "resultado": "", "tempo": 0, "desde": None} for a in AGENTES}}
 
 
@@ -46,6 +52,59 @@ def limpar_fotos():
 def commit_atual():
     r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=RAIZ, capture_output=True, text=True)
     return None if r.returncode else r.stdout.strip()
+
+
+def merge_da_pr(pr):
+    """(situação, data do merge) segundo o GitHub; None se não der para confirmar. Só consulta."""
+    try:
+        r = subprocess.run(["gh", "pr", "view", pr, "--json", "state,mergedAt"],
+                           cwd=RAIZ, capture_output=True, text=True, timeout=20)
+        if r.returncode:
+            return None
+        d = json.loads(r.stdout)
+        return d["state"], d.get("mergedAt") or ""
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None
+
+
+def conferir_placar(placar):
+    """Aplica ao placar as PRs com merge, na ordem dos merges: pedido soma 1, correção zera.
+    Se alguma não puder ser confirmada, nada muda e tudo fica para a próxima vez."""
+    situacoes = [(p, merge_da_pr(p["pr"])) for p in placar["pendentes"]]
+    if any(s is None for _, s in situacoes):
+        print("Placar: não consegui confirmar o merge agora; nada se perde, conta depois.")
+        return placar
+    for p, _ in sorted((x for x in situacoes if x[1][0] == "MERGED"), key=lambda x: x[1][1]):
+        placar["seguidos"] = 0 if p["correcao"] else min(META, placar["seguidos"] + 1)
+        placar["contadas"].append(p["pr"])
+    # Sem merge continua esperando; fechada sem merge sai sem somar nem zerar.
+    placar["pendentes"] = [p for p, s in situacoes if s[0] == "OPEN"]
+    return placar
+
+
+def novo(e, args):
+    placar = conferir_placar(e.get("placar") or placar_vazio())
+    print(f"Placar M1: {placar['seguidos']} de {META} pedidos seguidos sem retrabalho")
+    limpar_fotos()
+    # "conta" marca o pedido que começou já com o placar.
+    return {**vazio(" ".join(args)), "placar": placar, "conta": True}
+
+
+def correcao(e, args):
+    """Registra o que a pessoa confirmou ao aprovar o plano. Vale quando a PR tiver merge."""
+    if args not in (["sim"], ["nao"]):
+        sys.exit("uso: estado.py correcao sim|nao")
+    e["correcao"] = args == ["sim"]
+    return e
+
+
+def anotar_entrega(e, pr):
+    """Deixa a PR entregue esperando o merge; cada PR entra no placar só uma vez."""
+    placar = e.setdefault("placar", placar_vazio())
+    if not e.get("conta") or pr in placar["contadas"]:
+        return
+    placar["pendentes"] = [p for p in placar["pendentes"] if p["pr"] != pr]
+    placar["pendentes"].append({"pr": pr, "correcao": bool(e.get("correcao"))})
 
 
 def visual(e, args):
@@ -89,13 +148,15 @@ def entrega(e, args):
         print("entrega recusada: falta o parecer pode aprovar para este commit")
         return e
     e["entrega"] = {"pr": args[0], "commit": args[1], "fabrica": arquivos_da_fabrica(args[1])}
+    anotar_entrega(e, args[0])
     return e
 
 
 def aplicar(e, cmd, args):
     if cmd == "novo":
-        limpar_fotos()
-        return vazio(" ".join(args))
+        return novo(e, args)
+    if cmd == "correcao":
+        return correcao(e, args)
     if cmd == "entrega":
         return entrega(e, args)
     if cmd == "visual":
@@ -118,7 +179,7 @@ def aplicar(e, cmd, args):
         e["aguardando"] = ""
         return e
     if cmd not in ("tarefas", "iniciar", "concluir", "resultado") or not args or args[0] not in AGENTES:
-        sys.exit("uso: estado.py novo|aguardar|liberar|visual|parecer|entrega|tarefas|iniciar|concluir|resultado ...")
+        sys.exit("uso: estado.py novo|correcao|aguardar|liberar|visual|parecer|entrega|tarefas|iniciar|concluir|resultado ...")
     ag = e["agentes"][args[0]]
     if cmd == "tarefas":
         for nome in args[1:]:

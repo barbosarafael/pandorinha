@@ -19,6 +19,7 @@ Se a tela muda, escreva abaixo do desenho: "Na entrega você verá antes e depoi
 Se faltar uma decisão de produto, escreva a suposição que fez em **Dúvidas** (no máximo 3, só de produto).
 
 Leia `marcos.md`. Se a ideia não aproxima o marco atual, a primeira linha do plano é `**Fora do marco atual:**` e o motivo em uma frase.
+Se o pedido corrige algo já entregue (com merge), o plano traz, antes do **Problema**, a linha `**Correção de algo já entregue:** o placar do M1 zera e este pedido não conta. Ao aprovar, você confirma.` e o **Pronto quando** exige um teste que reproduza a falha. Ajuste em algo que ainda não teve merge não é correção.
 O resultado registrado é o plano inteiro, e sua resposta final também.
 
 ## Registro no painel (obrigatório)
