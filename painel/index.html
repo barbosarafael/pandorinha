@@ -267,10 +267,18 @@ function lerSenha(){
 }
 lerSenha();
 addEventListener('hashchange',()=>{lerSenha();desenharNovo()});
-const SEM_SENHA='Para construir ou responder permissões, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
+const SEM_SENHA='Para construir, tentar de novo ou responder permissões, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
 let marcada='';
 const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Construção terminada: PR aberta',
-  reprovado:'Construção parada: reprovada duas vezes',falhou:'Construção falhou',cancelada:'Construção cancelada'};
+  reprovado:'CONSTRUÇÃO PARADA: reprovada duas vezes',falhou:'CONSTRUÇÃO PARADA: falhou',
+  cancelada:'CONSTRUÇÃO PARADA: interrompida',interrompida:'CONSTRUÇÃO PARADA: interrompida'};
+function ondeParou(p){
+  const parou=p.situacao==='falhou'?'falhou':'parou';
+  const construtor=p.passo==='revisor'||p.etapa==='revisor'||p.etapa==='pr'?'ok':p.etapa==='construtor'?parou:'não começou';
+  const revisor=p.etapa==='pr'?'aprovou':p.situacao==='reprovado'||(p.parecer&&p.passo==='construtor')?'reprovou':
+    p.etapa==='revisor'?parou:p.parecer?'reprovou':'não começou';
+  return ['Planejador ok','Construtor '+construtor,'Revisor '+revisor,...(p.etapa==='pr'?['Abertura da PR '+parou]:[])].join(' | ');
+}
 function desenharEtapas(){
   const x=document.getElementById('etapas'),p=doPainel;
   if(!x||!p||!estado)return;
@@ -289,7 +297,8 @@ function desenharObra(d,p){
     b.onclick=()=>{for(const x of onde.children)x.disabled=true;enviar(acao,dados)};
     onde.append(b);
   };
-  d.append(el('p','','Pedido: '+p.pedido),el('strong','',OBRA[p.situacao]||p.situacao));
+  const titulo=p.situacao==='reprovado'&&p.tentativas?'CONSTRUÇÃO PARADA: reprovada de novo':OBRA[p.situacao]||p.situacao;
+  d.append(el('p','','Pedido: '+p.pedido),el('strong','',titulo));
   if(p.lista)d.append(el('p','','Entrega '+p.lista.numero+' da lista '+p.lista.lista));
   const rodando=p.situacao==='construindo'||p.situacao==='cancelando';
   if(rodando){
@@ -302,15 +311,24 @@ function desenharObra(d,p){
       else c.append(el('p','alerta',SEM_SENHA));
       c.append(r);d.append(c);
     }
-  }else{
+    if(p.silencio)d.append(el('p','alerta','! '+p.silencio.quem+' sem dar sinal há '+p.silencio.minutos+' min.'));
+  }else if(p.situacao==='entregue'){
     if(p.motivo)d.append(el('p','alerta motivo',p.motivo));
-    if(p.branch&&p.situacao!=='entregue')d.append(el('p','','O que foi feito está na branch '+p.branch));
-    if(p.pr&&p.situacao!=='entregue')d.append(el('p','','PR: '+p.pr));
-    if(p.situacao==='entregue')d.append(el('p','','Parecer, resumo, imagens e o botão da PR estão logo abaixo. O merge é seu, no GitHub.'));
+    d.append(el('p','','Parecer, resumo, imagens e o botão da PR estão logo abaixo. O merge é seu, no GitHub.'));
+  }else{
+    if(p.id!=='ilegivel')d.append(el('p','',ondeParou(p)));
+    d.append(el('p','alerta motivo','! Motivo: '+p.motivo),el('p','','O que foi feito continua guardado. '+
+      (p.pr?'PR: '+p.pr:p.etapa==='pr'?'Confira no GitHub se a PR chegou a ser aberta; tentar de novo não abre outra.':'Nenhuma PR foi aberta.')));
+    if(p.branch)d.append(el('p','','Branch: '+p.branch));
+    if(!senha&&p.id!=='ilegivel')d.append(el('p','alerta',SEM_SENHA));
   }
   if(recusa)d.append(el('p','alerta',recusa));
   if(p.situacao==='construindo'&&p.etapa!=='pr')botao(botoes,'Cancelar','cancelar',{id:p.id});
-  if(!rodando)botao(botoes,'Encerrar','encerrar',{id:p.id});
+  if(p.situacao==='entregue')botao(botoes,'Encerrar','encerrar',{id:p.id});
+  else if(!rodando){
+    botao(botoes,'Cancelar','encerrar',{id:p.id});
+    if(senha&&p.id!=='ilegivel')botao(botoes,'Tentar de novo','tentar',{id:p.id});
+  }
   d.append(botoes);
   desenharEtapas();
 }

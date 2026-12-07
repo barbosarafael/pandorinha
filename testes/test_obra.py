@@ -1,6 +1,6 @@
 """Do Construir até a PR. Claude e gh são falsos e o projeto é uma cópia temporária: nada gasta
 consumo, sai deste computador ou toca no projeto real."""
-import http.client, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+import http.client, json, os, shutil, subprocess, sys, tempfile, threading, time, unittest
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -46,6 +46,20 @@ texto = "feito"
 if papel == "construtor":
     if modo == "falha":
         sys.exit("limite de uso atingido")
+    if modo == "mudo":
+        time.sleep(60)
+    if modo.startswith("fundo"):
+        # Comando em segundo plano que segura a saída do agente aberta depois que ele sai.
+        filho = subprocess.Popen(["sleep", "60"], start_new_session=modo == "fundo-solto")
+        (aqui / "filho").write_text(str(filho.pid))
+        sys.exit()
+    if modo == "salva-e-demora":
+        Path("salvo.txt").write_text("x"); git("add", "-A"); git("commit", "-qm", "salvo")
+        (aqui / "salvou").write_text("x")
+        time.sleep(60)
+    if modo == "nada-a-fazer":
+        print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": "ok"}}), flush=True)
+        sys.exit()
     if modo == "merge":
         permissao("Bash", {{"command": "gh pr merge 99"}})
         permissao("Bash", {{"command": "git push origin main"}})
@@ -72,8 +86,14 @@ import json, sys
 from pathlib import Path
 with open({log!r}, "a") as f:
     f.write(json.dumps(sys.argv[1:]) + "\\n")
+aberta = Path({log!r} + "-aberta")
 if sys.argv[1:3] == ["pr", "create"]:
+    aberta.write_text("x")
+    if Path({log!r} + "-falha").exists():  # abriu no GitHub, mas a resposta se perdeu
+        sys.exit("sem resposta")
     print({pr!r})
+elif sys.argv[1:3] == ["pr", "list"]:
+    print(json.dumps([{{"url": {pr!r}, "state": "OPEN"}}] if aberta.exists() else []))
 else:
     print(json.dumps({{"state": "OPEN", "mergedAt": None}}))
 """
@@ -266,9 +286,187 @@ class Obra(unittest.TestCase):
         obra.desligar()
         obra.atual = None  # painel ligado de novo
         s = obra.situacao()
-        self.assertEqual((s["situacao"], s["permissoes"]), ("falhou", []))
+        self.assertEqual((s["situacao"], s["permissoes"]), ("interrompida", []))
         self.assertIn("desligado", s["motivo"])
         self.assertEqual(len(self.chamadas()), 1)
+
+    # --- quando algo trava ---
+
+    def parar_em(self, modo, lista=None):
+        self.modo(modo)
+        self.aprovado()
+        obra.construir("p1", lista)
+        return self.ate_o_fim()
+
+    def tentar(self, modo="ok"):
+        self.modo(modo)
+        obra.tentar(obra.situacao()["id"])
+        return self.ate_o_fim()
+
+    def papeis(self):
+        return [c["papel"] for c in self.chamadas()]
+
+    def test_tentar_apos_falha_mantem_plano_branch_e_travas(self):
+        antes = self.parar_em("falha", {"lista": "coisas", "numero": 1})
+        s = self.tentar()
+        self.assertEqual((s["situacao"], s["branch"], s["texto"]), ("entregue", antes["branch"], antes["texto"]),
+                         s["motivo"])
+        self.assertNotEqual(s["id"], antes["id"])
+        self.assertEqual((len(self.prs()), self.estado()["avanco"]["coisas"]["1"]["pr"]), (1, PR))
+        primeira, segunda = [c["args"] for c in self.chamadas()[:2]]
+        fixos = lambda args: [a for a in args if not a.startswith("--settings=")]
+        self.assertEqual(fixos(primeira), fixos(segunda))
+        permissoes = lambda args: json.loads(next(a for a in args if a.startswith("--settings=")).split("=", 1)[1])
+        self.assertEqual(permissoes(primeira)["permissions"], permissoes(segunda)["permissions"])
+        self.assertEqual(self.linhas("respostas"), ["allow"])
+
+    def test_tentar_apos_duas_reprovacoes_faz_mais_uma_rodada(self):
+        self.assertEqual(self.parar_em("reprova")["situacao"], "reprovado")
+        s = self.tentar("reprova")
+        self.assertEqual(s["situacao"], "reprovado")
+        self.assertIn("de novo", s["motivo"])
+        self.assertEqual((len(self.chamadas()), self.prs(), self.enviadas()), (6, [], ""))
+        self.assertIn("falta o item", self.chamadas()[4]["entrada"])
+        s = self.tentar()
+        self.assertEqual(s["situacao"], "entregue", s["motivo"])
+        self.assertEqual((self.papeis()[6:], len(self.prs())), (["construtor", "revisor"], 1))
+        self.assertEqual(len(self.git("log", "--format=%s", f"main..{s['branch']}").splitlines()), 4)
+
+    def test_tentar_aproveita_mudanca_nao_salva(self):
+        self.modo("demora")
+        self.aprovado()
+        obra.construir("p1")
+        obra.responder(self.pendente()[0]["id"], True)
+        self.esperar((self.repo / "feito0.txt").exists)
+        obra.cancelar(obra.situacao()["id"])
+        obra.atual["thread"].join(10)
+        s = self.tentar()
+        self.assertEqual(s["situacao"], "entregue", s["motivo"])
+        self.assertIn("feito0.txt", self.git("ls-tree", "--name-only", s["branch"]))
+
+    def test_tentar_apos_commit_antes_da_interrupcao(self):
+        self.modo("salva-e-demora")
+        self.aprovado()
+        obra.construir("p1")
+        self.esperar((self.pasta / "salvou").exists)
+        obra.desligar()
+        obra.atual = None
+        self.assertEqual(obra.situacao()["situacao"], "interrompida")
+        s = self.tentar("nada-a-fazer")
+        self.assertEqual(s["situacao"], "entregue", s["motivo"])
+
+    def test_tentar_nao_duplica_pr(self):
+        (self.pasta / "gh-falha").write_text("x")
+        s = self.parar_em("ok")
+        self.assertEqual((s["situacao"], s["etapa"]), ("falhou", "pr"), s["motivo"])
+        s = self.tentar()
+        self.assertEqual((s["situacao"], s["pr"]), ("entregue", PR), s["motivo"])
+        self.assertEqual(len(self.prs()), 1)
+        self.assertEqual(self.papeis(), ["construtor", "revisor", "revisor"])
+
+    def test_tentar_que_nao_pode_comecar_diz_por_que(self):
+        s = self.parar_em("falha")
+        (self.pasta / "conta.json").write_text("{}")
+        with self.assertRaisesRegex(pedido.Recusado, "Não dá para tentar de novo: .*conectado"):
+            obra.tentar(s["id"])
+        (self.pasta / "conta.json").write_text(json.dumps(CONTA))
+        (self.repo / "solto.txt").write_text("x")
+        with self.assertRaisesRegex(pedido.Recusado, "não salvas"):
+            obra.tentar(s["id"])
+        (self.repo / "solto.txt").unlink()
+        ajustes = self.repo / ".claude" / "settings.json"
+        original = ajustes.read_text()
+        ajustes.write_text(json.dumps({**json.loads(original), "disableAllHooks": True}))
+        with self.assertRaisesRegex(pedido.Recusado, "travas"):
+            obra.tentar(s["id"])
+        ajustes.write_text(original)
+        self.git("branch", "-D", s["branch"])
+        with self.assertRaisesRegex(pedido.Recusado, "não existe mais"):
+            obra.tentar(s["id"])
+        self.assertEqual((obra.situacao()["id"], len(self.chamadas())), (s["id"], 1))
+
+    def test_bloqueio_vem_da_main_ao_tentar(self):
+        s = self.parar_em("falha")
+        self.git("switch", s["branch"])
+        hook = self.repo / obra.HOOK
+        hook.write_text(hook.read_text() + "\n# alterado na branch\n")
+        self.git("commit", "-qam", "mexe no bloqueio")
+        self.modo("demora")
+        obra.tentar(s["id"])
+        self.pendente()
+        self.assertNotIn("alterado na branch", obra.atual["copia"].read_text())
+
+    def test_quem_terminou_nao_aparece_interrompido(self):
+        for modo in ("reprova", "sem-parecer", "nada-a-fazer"):
+            with self.subTest(modo=modo):
+                (self.pasta / "chamadas").unlink(missing_ok=True)
+                s = self.parar_em(modo)
+                agentes = self.estado()["agentes"]
+                self.assertFalse([a for a in obra.NOMES if agentes[a].get("interrompido")])
+                obra.encerrar(s["id"])
+
+    def test_cancelar_nao_fica_preso_com_comando_em_segundo_plano(self):
+        self.falso(obra, "FOLGA", new=60, create=True)
+        for modo in ("fundo", "fundo-solto"):
+            with self.subTest(modo=modo):
+                (self.pasta / "filho").unlink(missing_ok=True)
+                self.modo(modo)
+                self.aprovado()
+                obra.construir("p1")
+                self.esperar(lambda: (self.pasta / "filho").exists() and (self.pasta / "filho").read_text())
+                filho = int((self.pasta / "filho").read_text())
+                self.addCleanup(subprocess.run, ["kill", "-9", str(filho)], capture_output=True)
+                thread = obra.atual["thread"]
+                obra.cancelar(obra.situacao()["id"])
+                thread.join(10)
+                self.assertEqual(obra.situacao()["situacao"], "cancelada")
+                obra.encerrar(obra.situacao()["id"])
+
+    def test_agente_que_saiu_nao_prende_a_construcao(self):
+        self.falso(obra, "FOLGA", new=0.5)
+        s = self.parar_em("fundo")
+        self.assertEqual(s["situacao"], "falhou", s["motivo"])
+
+    def test_encerrar_nao_desmarca_entrega_do_terminal(self):
+        s = self.parar_em("falha", {"lista": "coisas", "numero": 1})
+        estado.gravar("proxima", ["coisas"])
+        estado.gravar("comecar-entrega", [])
+        obra.encerrar(s["id"])
+        self.assertEqual(self.estado()["avanco"]["coisas"], {"1": {"situacao": "andamento", "pr": ""}})
+
+    def test_painel_desligado_a_forca_libera_a_entrega(self):
+        self.aprovado()
+        obra.construir("p1", {"lista": "coisas", "numero": 1})
+        self.pendente()
+        guardado = obra.arquivo().read_text()
+        marcado = estado.ARQUIVO.read_text()
+        obra.desligar()
+        obra.atual = None
+        obra.arquivo().write_text(guardado)  # como se nada tivesse sido finalizado
+        estado.ARQUIVO.write_text(marcado)
+        obra.encerrar(obra.situacao()["id"])
+        self.assertEqual(self.estado()["avanco"]["coisas"], {})
+
+    def test_sem_sinal_so_avisa(self):
+        self.falso(obra, "SILENCIO", new=0.5)
+        self.aprovado()
+        obra.construir("p1")
+        self.pendente()
+        time.sleep(1)
+        self.assertIsNone(obra.situacao()["silencio"])  # esperando a pessoa não é silêncio
+        obra.cancelar(obra.situacao()["id"])
+        obra.atual["thread"].join(10)
+        obra.encerrar(obra.situacao()["id"])
+        self.modo("mudo")
+        self.aprovado()
+        obra.construir("p1")
+        self.esperar(lambda: obra.situacao()["silencio"])
+        s = obra.situacao()
+        self.assertEqual((s["silencio"]["quem"], s["situacao"]), ("Construtor", "construindo"))
+        obra.cancelar(s["id"])
+
+    def test_dez_minutos(self):
+        self.assertEqual(obra.SILENCIO, 600)
 
     def test_lista_so_se_marcada(self):
         self.aprovado()
@@ -344,11 +542,15 @@ class Senha(Base):
         return r.status, r.read()
 
     def test_construir_e_permitir_so_com_a_senha(self):
-        for caminho in ("/construir", "/permissao"):
+        tentar = self.falso(obra, "tentar")
+        for caminho in ("/construir", "/permissao", "/tentar"):
             for extra in ({}, {"X-Senha": "errada"}, {"X-Senha": servidor.CHAVE}):
                 self.assertEqual(self.chamar("POST", caminho, '{"id": "a"}', **extra)[0], 403)
         self.construir.assert_not_called()
         self.responder.assert_not_called()
+        tentar.assert_not_called()
+        self.chamar("POST", "/tentar", '{"id": "c"}', **{"X-Senha": servidor.SENHA})
+        tentar.assert_called_once_with("c")
         self.chamar("POST", "/construir", '{"id": "a"}', **{"X-Senha": servidor.SENHA})
         self.chamar("POST", "/permissao", '{"id": "b", "permitir": true}', **{"X-Senha": servidor.SENHA})
         self.construir.assert_called_once_with("a", None)

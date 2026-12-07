@@ -48,13 +48,22 @@ Abra o painel **pelo endereço com senha** que aparece no terminal ao ligá-lo (
 - **Construir** só começa com a sua assinatura, as travas de merge e de envio à main ativas, o projeto sem mudanças não salvas e nenhum plano ou agente em curso no terminal. Ele atualiza a main e cria uma branch.
 - O painel mostra as etapas e os tempos. Há 1 correção automática.
 - **Permissão pendente:** mostra quem pede, a ação exata e o motivo (quando o agente informa). Espera, sem prazo, você clicar **Permitir** ou **Negar**. Toda alteração de arquivo pergunta. O que o projeto já libera na rotina (testar, imagem, salvar) segue sem perguntar; liberações pessoais deste computador não valem aqui. **Leia antes de permitir:** um comando permitido faz o que está escrito nele.
-- Construir, Permitir e Negar só funcionam na tela aberta pelo endereço com senha. A senha muda cada vez que o painel é ligado; não a compartilhe.
+- Construir, Tentar de novo, Permitir e Negar só funcionam na tela aberta pelo endereço com senha. A senha muda cada vez que o painel é ligado; não a compartilhe.
 - Merge e envio à main continuam bloqueados mesmo que você permita. É uma barreira contra enganos: mantenha a main protegida no GitHub também.
 - Enviar a branch e abrir a PR são feitos pelo painel, só com a revisão aprovada.
 - **No fim:** parecer, o que mudou, antes e depois, aviso de fábrica alterada e o link da PR. **O merge é seu, no GitHub.** Use **Encerrar** para liberar o painel.
-- **Falha ou 2ª reprovação:** aparece o motivo, nenhuma PR é aberta e só dá para **Encerrar**. Se o envio funcionar e a PR falhar, a branch pode já estar no GitHub; o motivo avisa.
-- **Cancelar** para tudo e não apaga nada. Com mudanças não salvas, o projeto fica na branch da construção; resolva antes de construir de novo. Depois que a PR começa a ser aberta, não dá para cancelar.
+- **Cancelar** durante a construção para tudo e não apaga nada. Depois que a PR começa a ser aberta, não dá para cancelar.
 - Desligar o painel interrompe a construção; o que foi feito fica e nada é retomado sozinho.
+- **Sem sinal:** se um agente ficar 10 minutos sem dar sinal, sem permissão pendente, o painel avisa. Nada é cancelado sozinho: espere ou use **Cancelar**.
+
+#### Quando algo trava
+
+Falha, interrupção (inclusive painel desligado) ou 2ª reprovação mostram **CONSTRUÇÃO PARADA**, onde parou e o motivo. Escolha:
+
+- **Tentar de novo:** continua com o mesmo plano, a mesma branch e o que já foi feito, com as mesmas travas e permissões. Depois de reprovação, faz mais uma correção e revisão. A PR só é aberta com a revisão aprovada, e se já houver uma desta branch o painel usa a mesma. Precisa do endereço com senha. Se não puder começar, o painel diz por quê.
+- **Cancelar:** libera o painel sem apagar nada. A branch fica; com mudanças não salvas, o projeto continua nela e você precisa resolver antes de construir de novo.
+
+Para mudar o plano depois de uma reprovação, use **Cancelar** e faça um novo pedido. Se o envio funcionar e a PR falhar, a branch pode já estar no GitHub.
 - A tela é a de quando o painel foi ligado: para ver uma versão nova, desligue e ligue.
 - Não use o `/build` no terminal enquanto o painel constrói: os dois mexem na mesma pasta.
 

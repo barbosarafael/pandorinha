@@ -2,7 +2,7 @@
 """Construção pelo painel: do Construir até a PR. O painel é o coordenador: aciona um agente por vez,
 mostra cada permissão pendente e espera a resposta. Nunca faz merge. Na dúvida, nega ou não começa.
 A situação fica em painel/dados/obra.json (fora do Git); as permissões pendentes, só na memória."""
-import contextlib, importlib.util, io, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, unicodedata
+import contextlib, importlib.util, io, json, os, queue, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 from pathlib import Path
 
 import estado, ideias, pedido
@@ -18,7 +18,14 @@ NEGADO = "A pessoa negou no painel. Não tente fazer a mesma coisa por outro cam
 VEZ_DO_MERGE = "revisar e fazer o merge da PR"
 VEZ_DA_REVISAO = "decidir sobre a revisão"
 RODANDO = ("construindo", "cancelando")
-CAMPOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr", "lista")
+PARADAS = ("falhou", "cancelada", "interrompida", "reprovado")
+BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr", "lista")
+# O que o Tentar de novo precisa saber: próximo passo, commit antes dele, última reprovação,
+# correções automáticas que restam, se a entrega da lista está marcada por esta construção.
+NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": False, "tentativas": 0}
+CAMPOS = (*BASICOS, *NOVOS)
+SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
+FOLGA = 5       # segundos para ler o que sobrou depois que o agente saiu
 NOMES = {"construtor": "Construtor", "revisor": "Revisor"}
 
 trava = threading.RLock()     # protege a construção em memória
@@ -57,28 +64,46 @@ def guardar(o):
 def guardada():
     try:
         d = json.loads(arquivo().read_text())
-        return {k: d[k] for k in CAMPOS}
+        return {**{k: d[k] for k in BASICOS}, **antigos(d), **{k: d[k] for k in NOVOS if k in d}}
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError, TypeError):
-        return {**dict.fromkeys(CAMPOS, ""), "id": "ilegivel", "situacao": "falhou", "lista": None,
+        return {**dict.fromkeys(BASICOS, ""), **NOVOS, "id": "ilegivel", "situacao": "falhou", "lista": None,
                 "motivo": "Não consegui ler a construção guardada."}
+
+
+def antigos(d):
+    """Valores para uma construção guardada antes de existir o Tentar de novo."""
+    reprovada = d["situacao"] == "reprovado"
+    return {**NOVOS, "passo": "revisor" if d["etapa"] in ("revisor", "pr") and not reprovada else "construtor",
+            "parecer": d["motivo"] if reprovada else "", "correcoes": 0 if reprovada else 1,
+            "marcada": bool(d["lista"]) and d["situacao"] in RODANDO}
 
 
 def situacao():
     """A construção que o painel mostra; None se não houver."""
     with trava:
         if atual and atual["thread"].is_alive():
-            return {**{k: atual[k] for k in CAMPOS},
+            return {**{k: atual[k] for k in CAMPOS}, "silencio": silencio(atual),
                     "permissoes": [{k: p[k] for k in ("id", "quem", "acao", "exato", "motivo")}
                                    for p in atual["permissoes"].values()]}
         o = guardada()
     if not o:
         return None
     if o["situacao"] in RODANDO:
-        o.update(situacao="falhou", motivo="O painel foi desligado durante a construção. O que foi feito "
-                                          "continua no computador e nada será retomado sozinho.")
-    return {**o, "permissoes": []}
+        o.update(situacao="interrompida", motivo="O painel foi desligado durante a construção. O que foi feito "
+                                                 "continua no computador e nada será retomado sozinho.")
+    return {**o, "permissoes": [], "silencio": None}
+
+
+def silencio(o):
+    """Agente rodando sem dar sinal há tempo demais e sem esperar a pessoa; só avisa."""
+    if o["situacao"] != "construindo" or not o["processo"] or o["permissoes"]:
+        return None
+    parado = time.monotonic() - o["sinal"]
+    if parado < SILENCIO:
+        return None
+    return {"quem": NOMES[o["etapa"]], "minutos": int(parado // 60)}
 
 
 def candidatas():
@@ -132,11 +157,14 @@ def conferir_travas():
         raise Recusado("Não comecei: as travas de merge e de envio à main não estão ativas.")
 
 
-def copiar_travas():
+def copiar_travas(texto=None):
     """Cópia do bloqueio fora do projeto: alterar o projeto durante a construção não a desliga."""
     pasta = Path(tempfile.mkdtemp(prefix="pandorinha-travas-"))
     copia = pasta / "bloquear_merge.py"
-    shutil.copyfile(estado.RAIZ / HOOK, copia)
+    if texto is None:
+        shutil.copyfile(estado.RAIZ / HOOK, copia)
+    else:
+        copia.write_text(texto)
     spec = importlib.util.spec_from_file_location("trava_" + secrets.token_hex(4), copia)
     modulo = importlib.util.module_from_spec(spec)
     antes, sys.dont_write_bytecode = sys.dont_write_bytecode, True
@@ -170,8 +198,8 @@ def ajustes_da_sessao(copia):
 
 # --- agentes e permissões ---
 
-def instrucoes(nome):
-    texto = (estado.RAIZ / ".claude" / "agents" / f"{nome}.md").read_text()
+def instrucoes(nome, texto=None):
+    texto = texto or (estado.RAIZ / ".claude" / "agents" / f"{nome}.md").read_text()
     _, cabecalho, corpo = texto.split("---\n", 2)
     campos = dict(x.split(":", 1) for x in cabecalho.splitlines() if ":" in x)
     return {"modelo": campos.get("model", "sonnet").strip(),
@@ -269,7 +297,8 @@ def responder(ident, permitir):
         if not p:
             raise Recusado("Esse pedido de permissão já não está esperando.")
         del o["permissoes"][ident]
-    resposta = ({"behavior": "allow", "updatedInput": p["entrada"]} if permitir is True
+        o["sinal"] = time.monotonic()  # o tempo esperando a pessoa não é silêncio do agente
+    resposta =({"behavior": "allow", "updatedInput": p["entrada"]} if permitir is True
                 else {"behavior": "deny", "message": NEGADO})
     try:
         responder_ao_claude(p["processo"], o, p["pedido_id"], resposta)
@@ -277,14 +306,20 @@ def responder(ident, permitir):
         raise Recusado("O agente já não está esperando essa resposta.")
 
 
-def descendentes(pid):
-    filhos = {}
+def processos():
+    """(pid, pai, sessão) de cada processo deste computador."""
     for stat in Path("/proc").glob("[0-9]*/stat"):
         try:
-            pai = int(stat.read_text().rsplit(")", 1)[1].split()[1])
+            campos = stat.read_text().rsplit(")", 1)[1].split()
+            yield int(stat.parent.name), int(campos[1]), int(campos[3])
         except (OSError, ValueError, IndexError):
             continue
-        filhos.setdefault(pai, []).append(int(stat.parent.name))
+
+
+def descendentes(pid):
+    filhos = {}
+    for filho, pai, _ in processos():
+        filhos.setdefault(pai, []).append(filho)
     fila, saida = [pid], []
     while fila:
         for filho in filhos.get(fila.pop(), []):
@@ -294,10 +329,13 @@ def descendentes(pid):
 
 
 def matar_tudo(processo):
-    """Para o agente e os comandos que ele abriu, inclusive os em grupo próprio."""
-    if not processo or processo.poll() is not None:
+    """Para o agente e os comandos que ele abriu, inclusive os em grupo próprio e os que
+    continuaram em segundo plano depois de o agente sair."""
+    if not processo:
         return
-    outros = descendentes(processo.pid)
+    outros = set(descendentes(processo.pid)) if processo.poll() is None else set()
+    # O agente abre a própria sessão: quem ficou nela é dele, mesmo já sem pai.
+    outros.update(pid for pid, _, sessao in processos() if sessao == processo.pid)
     pedido.matar(processo)
     for pid in outros:
         with contextlib.suppress(OSError):
@@ -309,6 +347,35 @@ def conferir_parada(o):
         raise Parou
 
 
+def linhas_do_agente(o, processo):
+    """O que o agente escreve. Nunca fica preso: um comando em segundo plano pode segurar a saída
+    aberta, então a leitura para ao cancelar ou pouco depois de o agente sair."""
+    fila = queue.Queue()
+
+    def ler():
+        with contextlib.suppress(OSError, ValueError):
+            for linha in processo.stdout:
+                fila.put(linha)
+        fila.put(None)
+        processo.stdout.close()
+
+    threading.Thread(target=ler, daemon=True).start()
+    limite = None
+    while not o["parar"]:
+        if processo.poll() is not None:
+            limite = limite or time.monotonic() + FOLGA
+            if time.monotonic() > limite:
+                return
+        try:
+            linha = fila.get(timeout=0.2)
+        except queue.Empty:
+            continue
+        if linha is None:
+            return
+        o["sinal"] = time.monotonic()
+        yield linha
+
+
 def rodar_agente(o, nome, entrada):
     """Uma sessão do agente. Devolve a resposta final; qualquer outro fim é falha."""
     conferir_parada(o)
@@ -318,7 +385,7 @@ def rodar_agente(o, nome, entrada):
     except Recusado as motivo:
         raise Falhou(str(motivo))
     with trava:
-        o["etapa"] = nome
+        o["etapa"] = o["inacabado"] = nome
         guardar(o)
     final = None
     estado.gravar("agente", ["SubagentStart", nome])
@@ -326,13 +393,14 @@ def rodar_agente(o, nome, entrada):
         with tempfile.TemporaryFile("w+") as erros:
             with trava:
                 conferir_parada(o)
+                o["sinal"] = time.monotonic()
                 o["processo"] = processo = subprocess.Popen(
                     comando(o, nome), cwd=estado.RAIZ, env=ambiente(), stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=erros, text=True, start_new_session=True)
             try:
                 escrever(processo, o, {"type": "user", "message": {"role": "user", "content": entrada},
                                        "parent_tool_use_id": None, "session_id": ""})
-                for linha in processo.stdout:
+                for linha in linhas_do_agente(o, processo):
                     try:
                         m = json.loads(linha)
                         tipo = m.get("type")
@@ -362,16 +430,18 @@ def rodar_agente(o, nome, entrada):
                 with trava:
                     o["permissoes"].clear()
                     o["processo"] = None
-                processo.stdout.close()
                 with contextlib.suppress(OSError):
                     processo.stdin.close()
             erros.seek(0)
             detalhe = erros.read().strip()
     finally:
         estado.gravar("agente", ["SubagentStop", nome])
+    terminou = bool(final) and not final.get("is_error") and final.get("subtype") == "success"
+    if terminou:
+        o["inacabado"] = ""  # quem terminou não aparece como interrompido
     conferir_parada(o)
     texto = str((final or {}).get("result") or "").strip()
-    if not final or final.get("is_error") or final.get("subtype") != "success":
+    if not terminou:
         raise Falhou(f"O {NOMES[nome]} não terminou: {(texto or detalhe or 'sem resposta')[-500:]}")
     return texto
 
@@ -393,11 +463,20 @@ def conferir_branch(o):
     return git("rev-parse", "HEAD")
 
 
+def anotar(o, **campos):
+    with trava:
+        o.update(campos)
+        guardar(o)
+
+
 def construir_etapa(o, entrada):
-    antes = git("rev-parse", "HEAD")
+    # A base só muda quando o passo termina: commit salvo antes de uma interrupção continua valendo.
+    if not o["base"]:
+        anotar(o, base=git("rev-parse", "HEAD"))
     rodar_agente(o, "construtor", entrada)
-    if conferir_branch(o) == antes:
+    if conferir_branch(o) == o["base"]:
         raise Falhou("O Construtor terminou sem salvar nenhuma mudança (uma permissão negada pode ser o motivo).")
+    anotar(o, passo="revisor", base="")
 
 
 def revisar(o, entrada):
@@ -418,6 +497,24 @@ def revisar(o, entrada):
     raise Falhou("O parecer do Revisor está contraditório: não é seguro abrir a PR.")
 
 
+def pr_da_branch(branch):
+    """A PR já aberta desta branch, para não abrir outra; vazio se não houver nenhuma."""
+    try:
+        r = subprocess.run([GH, "pr", "list", f"--head={branch}", "--state=all", "--json", "url,state"],
+                           cwd=estado.RAIZ, capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise ValueError
+        achadas = [(x["url"], x["state"]) for x in json.loads(r.stdout)]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        raise Falhou("Não consegui conferir no GitHub se já existe PR desta branch: não enviei nem abri outra.")
+    for url, situacao_da_pr in achadas:
+        if situacao_da_pr == "OPEN" and re.fullmatch(estado.PR, url):
+            return url
+    if achadas:
+        raise Falhou(f"Esta branch já teve uma PR, mergeada ou fechada ({achadas[0][0]}): não abri outra.")
+    return ""
+
+
 def abrir_pr(o, commit):
     with trava:
         conferir_parada(o)
@@ -429,16 +526,20 @@ def abrir_pr(o, commit):
         raise Falhou(str(motivo))
     if not o["branch"].startswith("pandorinha/") or conferir_branch(o) != commit:
         raise Falhou("O que seria enviado não é o que foi revisado.")
+    existente = pr_da_branch(o["branch"]) if o["tentativas"] else ""
     git("push", "-u", "origin", "HEAD")
-    mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
-    titulo = o["pedido"].strip().splitlines()[0][:70]
-    corpo = f"## O que mudou\n{mudou}\n\n## Plano aprovado no painel\n{o['texto']}"
-    r = subprocess.run([GH, "pr", "create", "--base=main", f"--title={titulo}", f"--body={corpo}"],
-                       cwd=estado.RAIZ, capture_output=True, text=True, timeout=120)
-    achado = re.search(estado.PR, r.stdout)
-    if r.returncode or not achado:
-        raise Falhou(f"A branch foi enviada, mas a PR não foi aberta: {(r.stderr or r.stdout).strip()[-300:]}")
-    o["pr"] = achado[0]
+    if existente:
+        o["pr"] = existente
+    else:
+        mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
+        titulo = o["pedido"].strip().splitlines()[0][:70]
+        corpo = f"## O que mudou\n{mudou}\n\n## Plano aprovado no painel\n{o['texto']}"
+        r = subprocess.run([GH, "pr", "create", "--base=main", f"--title={titulo}", f"--body={corpo}"],
+                           cwd=estado.RAIZ, capture_output=True, text=True, timeout=120)
+        achado = re.search(estado.PR, r.stdout)
+        if r.returncode or not achado:
+            raise Falhou(f"A branch foi enviada, mas a PR não foi aberta: {(r.stderr or r.stdout).strip()[-300:]}")
+        o["pr"] = achado[0]
     estado.gravar("entrega", [o["pr"], commit])
     if (json.loads(estado.ARQUIVO.read_text()).get("entrega") or {}).get("pr") != o["pr"]:
         raise Falhou(f"A PR foi aberta ({o['pr']}), mas não consegui registrá-la.")
@@ -449,23 +550,33 @@ def trabalhar(o):
     construir = (f"{plano}\n\nImplemente o plano na branch atual ({o['branch']}) e faça commit. "
                  "Não envie e não abra PR: o painel faz isso depois da revisão.")
     revisao = f"{plano}\n\nRevise a branch atual ({o['branch']})."
+    if o["tentativas"]:
+        construir += ("\n\nEsta é uma nova tentativa: confira o que já foi feito na branch (commits e mudanças "
+                      "não salvas), aproveite e salve o que faz parte do plano. Não descarte nada.")
     fim, motivo = "falhou", ""
     try:
         registrar(o)
-        git("switch", "-c", o["branch"])
-        construir_etapa(o, construir)
-        aprovado, commit, parecer = revisar(o, revisao)
-        if not aprovado:
-            construir_etapa(o, f"{construir}\n\nA revisão reprovou. Corrija estes apontamentos:\n{parecer}")
-            aprovado, commit, parecer = revisar(o, f"{revisao}\nSegunda rodada. Na primeira foi pedido:\n{parecer}")
-            if not aprovado:
+        if not o["tentativas"]:  # no Tentar de novo a branch já está pronta
+            git("switch", "-c", o["branch"])
+        while True:
+            if o["passo"] == "construtor":
+                correcao = f"\n\nA revisão reprovou. Corrija estes apontamentos:\n{o['parecer']}" if o["parecer"] else ""
+                construir_etapa(o, construir + correcao)
+            anterior = f"\nNova rodada. Na anterior foi pedido:\n{o['parecer']}" if o["parecer"] else ""
+            aprovado, commit, parecer = revisar(o, revisao + anterior)
+            if aprovado:
+                break
+            repetir = o["correcoes"] > 0
+            anotar(o, parecer=parecer, passo="construtor", correcoes=0)
+            if not repetir:
                 raise Reprovada(parecer)
         abrir_pr(o, commit)
         fim = "entregue"
     except Parou:
         fim, motivo = o["parar"], "Construção interrompida a seu pedido. Nada do que foi feito foi apagado."
     except Reprovada as erro:
-        fim, motivo = "reprovado", f"O Revisor reprovou duas vezes. Nenhuma PR foi aberta.\n{erro}"
+        vezes = "de novo" if o["tentativas"] else "duas vezes"
+        fim, motivo = "reprovado", f"O Revisor reprovou {vezes}. Nenhuma PR foi aberta.\n{erro}"
     except (Exception, SystemExit) as erro:  # nenhuma falha pode deixar o painel "construindo" para sempre
         motivo = str(erro) or type(erro).__name__
         if o["parar"]:
@@ -478,10 +589,11 @@ def finalizar(o, fim, motivo):
     avisos = []
     try:
         if fim != "entregue":
-            if o["etapa"] in NOMES:
-                estado.gravar("interrompido", [o["etapa"]])
-            if o["lista"]:
+            if o["inacabado"]:
+                estado.gravar("interrompido", [o["inacabado"]])
+            if o["marcada"]:
                 estado.gravar("cancelar-entrega", [])
+                o["marcada"] = False
         if fim == "entregue":
             estado.gravar("aguardar", [VEZ_DO_MERGE])
         elif fim == "reprovado":
@@ -498,11 +610,10 @@ def finalizar(o, fim, motivo):
         avisos.append(f"Não consegui voltar para a main: {erro}.")
     shutil.rmtree(o["copia"].parent, ignore_errors=True)
     with trava:
-        o.update(situacao="cancelada" if fim == "desligado" else fim,
-                 motivo="\n".join(x for x in [motivo, *avisos] if x))
+        o.update(situacao=fim, motivo="\n".join(x for x in [motivo, *avisos] if x))
         if fim == "desligado":
-            o.update(situacao="falhou", motivo="O painel foi desligado durante a construção. Nada do que foi "
-                                               "feito foi apagado e nada será retomado sozinho.")
+            o.update(situacao="interrompida", motivo="O painel foi desligado durante a construção. Nada do que foi "
+                                                     "feito foi apagado e nada será retomado sozinho.")
         guardar(o)
 
 
@@ -546,6 +657,7 @@ def registrar(o):
         if alvo != o["lista"]:
             raise Falhou("Não consegui registrar a entrega da lista.")
         estado.gravar("comecar-entrega", [])
+        anotar(o, marcada=True)
     estado.gravar("resultado", ["planejador", o["texto"]])
 
 
@@ -581,17 +693,94 @@ def construir(ident, lista=None):
             copia, modulo = copiar_travas()
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
-        o = {"id": secrets.token_hex(8), "situacao": "construindo", "pedido": plano["pedido"],
-             "texto": plano["texto"], "motivo": "", "etapa": "", "pr": "", "lista": lista,
-             "branch": f"pandorinha/painel-{secrets.token_hex(4)}", "parar": "", "processo": None,
-             "permissoes": {}, "escrita": threading.Lock(), "agentes": agentes, "copia": copia, "trava": modulo}
-        o["thread"] = threading.Thread(target=trabalhar, args=(o,), daemon=True)
+        o = nova({**NOVOS, "pedido": plano["pedido"], "texto": plano["texto"], "etapa": "", "pr": "",
+                  "lista": lista, "branch": f"pandorinha/painel-{secrets.token_hex(4)}"}, agentes, copia, modulo)
         with pedido.trava:
             if (pedido.aprovado() or {}).get("id") != ident:
                 raise Recusado("Esse plano já não é o que está no painel.")
             guardar(o)
             pedido.arquivo_aprovado().unlink()
         with trava:
+            atual = o
+            o["thread"].start()
+    finally:
+        preparo.release()
+
+
+def nova(campos, agentes, copia, modulo):
+    """Uma execução em memória; o id é novo, para uma tela antiga não agir sobre ela."""
+    o = {**campos, "id": secrets.token_hex(8), "situacao": "construindo", "motivo": "", "parar": "",
+         "processo": None, "inacabado": "", "sinal": 0, "permissoes": {}, "escrita": threading.Lock(),
+         "agentes": agentes, "copia": copia, "trava": modulo}
+    o["thread"] = threading.Thread(target=trabalhar, args=(o,), daemon=True)
+    return o
+
+
+def fechar_relogio(g):
+    """Painel desligado à força pode ter deixado o relógio do agente aberto."""
+    if g["etapa"] in NOMES and estado.ARQUIVO.exists():
+        if json.loads(estado.ARQUIVO.read_text())["agentes"][g["etapa"]].get("desde"):
+            estado.gravar("interrompido", [g["etapa"]])
+
+
+def preparar_branch(g):
+    """Volta para a branch da construção sem descartar nada; True se há mudanças não salvas nela."""
+    onde, sujo = git("branch", "--show-current"), bool(git("status", "--porcelain"))
+    if onde != g["branch"]:
+        if sujo:
+            raise Recusado("há mudanças não salvas no projeto, fora da branch desta construção")
+        if git("branch", "--list", g["branch"]):
+            git("switch", g["branch"])
+        elif not g["etapa"]:  # parou antes de criar a branch
+            git("switch", "-c", g["branch"], "main")
+        else:
+            raise Recusado(f"a branch {g['branch']} não existe mais neste computador")
+    try:
+        conferir_travas()  # de novo, já com os arquivos da branch
+    except Recusado:
+        if onde != g["branch"]:
+            git("switch", onde or "main")
+        raise
+    return sujo
+
+
+def tentar(ident):
+    """Continua a construção parada: mesmo plano, mesma branch, mesmas travas e permissões."""
+    global atual
+    if not preparo.acquire(blocking=False):
+        raise Recusado("Já estou preparando uma construção.")
+    copia = None
+    try:
+        s = situacao()
+        if not s or s["id"] != ident or s["situacao"] not in PARADAS or ident == "ilegivel":
+            raise Recusado("Essa construção não pode ser tentada de novo.")
+        g = guardada()
+        try:
+            if not g["branch"].startswith("pandorinha/"):
+                raise Recusado("a branch guardada não é de uma construção")
+            if g["situacao"] in RODANDO:
+                fechar_relogio(g)
+            conferir_terminal()
+            pedido.conferir_assinatura()
+            conferir_travas()
+            # Bloqueio e instruções vêm da main: o que a construção alterou não vale para ela mesma.
+            agentes = {nome: instrucoes(nome, git("show", f"main:.claude/agents/{nome}.md")) for nome in NOMES}
+            copia, modulo = copiar_travas(git("show", f"main:{HOOK}") + "\n")
+            if g["lista"]:
+                if g["marcada"]:  # sobrou de um painel desligado à força
+                    estado.gravar("cancelar-entrega", [])
+                    g["marcada"] = False
+                    guardar(g)
+                conferir_entrega(g["lista"])
+            if preparar_branch(g):
+                g.update(passo="construtor")
+        except (Recusado, Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
+            if copia:
+                shutil.rmtree(copia.parent, ignore_errors=True)
+            raise Recusado(f"Não dá para tentar de novo: {str(erro).removeprefix('Não comecei: ').rstrip('.')}.")
+        o = nova({**g, "tentativas": g["tentativas"] + 1}, agentes, copia, modulo)
+        with trava:
+            guardar(o)
             atual = o
             o["thread"].start()
     finally:
@@ -622,7 +811,8 @@ def encerrar(ident):
                 for nome in NOMES:  # painel desligado à força pode ter deixado relógio aberto
                     if e["agentes"][nome].get("desde"):
                         estado.gravar("interrompido", [nome])
-                if o["lista"]:
+                # Só o que esta construção ainda marca: não desfaz entrega iniciada depois no terminal.
+                if guardada()["marcada"]:
                     estado.gravar("cancelar-entrega", [])
             if e.get("aguardando") in (VEZ_DO_MERGE, VEZ_DA_REVISAO):
                 estado.gravar("liberar", [])

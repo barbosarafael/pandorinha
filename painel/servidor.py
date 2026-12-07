@@ -9,10 +9,10 @@ import estado, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
-# Construir, Permitir e Negar exigem esta senha: ela só aparece no terminal que ligou o painel,
+# Construir, Tentar de novo, Permitir e Negar exigem esta senha: ela só aparece no terminal que ligou o painel,
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
-COM_SENHA = ("/construir", "/permissao")
+COM_SENHA = ("/construir", "/tentar", "/permissao")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -109,6 +109,8 @@ class Quieto(SimpleHTTPRequestHandler):
                 pedido.aprovar(dados.get("id"))
             elif self.path == "/construir":
                 obra.construir(dados.get("id"), dados.get("lista"))
+            elif self.path == "/tentar":
+                obra.tentar(dados.get("id"))
             elif self.path == "/permissao":
                 obra.responder(dados.get("id"), dados.get("permitir"))
             elif self.path == "/cancelar":
