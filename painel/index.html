@@ -36,6 +36,10 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 #ideias{margin-top:24px;overflow-wrap:anywhere}
 #ideias h2{font-size:18px}#ideias h3{font-size:16px;margin:0}#ideias h4{font-size:14px;margin:12px 0 0}#ideias p{margin:4px 0}
 .ideia{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;margin-bottom:12px}
+.titulo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+#ideias .titulo h4{margin:0}div.titulo+p{margin-top:4px}.entrega{margin-top:12px}
+.marca{font-weight:600;color:var(--sub);white-space:nowrap}
+.marca.feita{color:var(--ok)}.marca.andamento,.marca.proxima{color:var(--run)}
 .rodape{margin-top:auto;border-top:1px solid var(--bd);padding-top:10px;color:var(--sub)}
 button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:inherit}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
@@ -146,19 +150,30 @@ function desenhar(){
     c.append(r);cards.append(c);
   }
 }
+const MARCAS={feita:'[Feita]',andamento:'[Em andamento]',proxima:'[Próxima]',pendente:'[Pendente]'};
+function titulo(tag,nome,marca,cls){
+  const d=el('div','titulo');d.append(el(tag,'',nome));
+  if(marca)d.append(el('span','marca '+cls,marca));
+  return d;
+}
 function desenharIdeias(listas){
   const d=document.getElementById('listas');d.replaceChildren();
   document.getElementById('ideias').hidden=false;
   if(!listas){d.append(el('p','','Não foi possível ler as ideias grandes agora.'));return}
   if(!listas.length){d.append(el('p','','Nenhuma ideia grande aprovada ainda.'));return}
   for(const lista of listas){
-    const c=el('div','ideia');c.append(el('h3','',lista.nome));
+    const c=el('div','ideia');
+    const resumo=lista.feitas===undefined?'':(lista.concluida?'[Concluída] ':'')+lista.feitas+' de '+lista.entregas.length+' feitas';
+    c.append(titulo('h3',lista.nome,resumo,lista.concluida?'feita':''));
     for(const e of lista.entregas){
-      c.append(el('h4','',e.numero+'. '+e.nome));
-      for(const [titulo,texto] of [['Você ganha: ',e.ganha],['Pronta quando: ',e.pronta]]){
+      const pr=e.situacao==='feita'&&typeof e.pr==='string'&&e.pr.match(PR);
+      const bloco=el('div','entrega');
+      bloco.append(titulo('h4',e.numero+'. '+e.nome,(MARCAS[e.situacao]||'')+(pr?' PR '+pr[1]:''),e.situacao));
+      for(const [rotulo,texto] of [['Você ganha: ',e.ganha],['Pronta quando: ',e.pronta]]){
         if(!texto)continue;
-        const p=el('p');p.append(el('strong','',titulo),texto);c.append(p);
+        const p=el('p');p.append(el('strong','',rotulo),texto);bloco.append(p);
       }
+      c.append(bloco);
     }
     d.append(c);
   }

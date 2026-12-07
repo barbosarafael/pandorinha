@@ -3,6 +3,8 @@
 import fcntl, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
+import ideias
+
 RAIZ = Path(__file__).resolve().parent.parent
 DADOS = RAIZ / "painel" / "dados"
 ARQUIVO = DADOS / "estado.json"
@@ -132,12 +134,106 @@ def conferir_placar(placar):
     return placar
 
 
+def semear(e):
+    """Uma única vez, quando ainda não há avanço registrado: o que veio antes da marcação."""
+    if "avanco" in e:
+        return e
+    lista = e.setdefault("avanco", {}).setdefault("acompanhar-ideias", {})
+    lista["1"] = {"situacao": "feita", "pr": "https://github.com/barbosarafael/pandorinha/pull/20"}
+    # O pedido que criou a marcação começou antes dela existir.
+    if "entrega 2 de entregas/acompanhar-ideias.md" in e.get("pedido", ""):
+        lista["2"] = {"situacao": "andamento", "pr": ""}
+        e["alvo"] = {"lista": "acompanhar-ideias", "numero": 2}
+    return e
+
+
+def em_andamento(avanco):
+    return [(lista, n, r) for lista, entregas in avanco.items()
+            for n, r in entregas.items() if r["situacao"] == "andamento"]
+
+
+def conferir_avanco(avanco):
+    """Merge confirmado vira feita; PR fechada sem merge desfaz; o resto fica como está."""
+    for lista, n, r in em_andamento(avanco):
+        if not r["pr"]:
+            continue
+        s = merge_da_pr(r["pr"])
+        if s is None:
+            print("Entregas: não consegui confirmar o merge agora; nada muda, confiro depois.")
+        elif s[0] == "MERGED":
+            r["situacao"] = "feita"
+        elif s[0] == "CLOSED":
+            del avanco[lista][n]
+    return avanco
+
+
+def proxima(e, args):
+    """proxima [lista]: escolhe a entrega deste pedido. Não marca nada: isso só com o ok."""
+    e.pop("alvo", None)
+    try:
+        listas = ideias.marcar(ideias.listas(), e.get("avanco", {}))
+    except (OSError, subprocess.SubprocessError):
+        print("Não comecei: não consegui ler as listas de entregas.")
+        return e
+    for lista, n, r in em_andamento(e.get("avanco", {})):
+        espera = f"aguarda o merge de {r['pr']}" if r["pr"] else \
+            "está em andamento sem PR; se foi abandonada, rode estado.py cancelar-entrega"
+        print(f"Não comecei: uma entrega por vez. A entrega {n} da lista {lista} {espera}.")
+        return e
+    nome = " ".join(args).strip().lower()
+    abertas = [x for x in listas if x["entregas"] and not x["concluida"]]
+    if nome:
+        abertas = [x for x in abertas if nome in (x["id"], x["nome"].lower())]
+    if not abertas:
+        print("Não comecei: não há entrega pendente" + (" nessa lista." if nome else "."))
+    elif len(abertas) > 1:
+        print("Qual lista? " + ", ".join(x["id"] for x in abertas))
+    else:
+        lista = abertas[0]
+        item = next(x for x in lista["entregas"] if x["situacao"] == "proxima")
+        e["alvo"] = {"lista": lista["id"], "numero": item["numero"]}
+        e["pedido"] = f"{lista['nome']}, entrega {item['numero']}: {item['nome']}"
+        print(f"{e['pedido']}\nVocê ganha: {item['ganha']}\nPronta quando: {item['pronta']}")
+    return e
+
+
+def comecar_entrega(e):
+    """Com o ok do plano, a entrega escolhida fica em andamento."""
+    alvo = e.get("alvo")
+    if not alvo or em_andamento(e.get("avanco", {})):
+        print("Nada marcado: escolha antes com estado.py proxima, uma entrega por vez.")
+        return e
+    lista = e.setdefault("avanco", {}).setdefault(alvo["lista"], {})
+    if str(alvo["numero"]) not in lista:
+        lista[str(alvo["numero"])] = {"situacao": "andamento", "pr": ""}
+    return e
+
+
+def cancelar_entrega(e):
+    """Desfaz o andamento deste pedido, ou o de um pedido abandonado antes da PR."""
+    alvo = e.pop("alvo", None) or {}
+    for lista, n, r in em_andamento(e.get("avanco", {})):
+        if not r["pr"] or (lista, n) == (alvo.get("lista"), str(alvo.get("numero"))):
+            del e["avanco"][lista][n]
+    return e
+
+
+def anotar_pr_da_entrega(e, pr):
+    alvo = e.get("alvo")
+    if not alvo:
+        return
+    r = e.get("avanco", {}).get(alvo["lista"], {}).get(str(alvo["numero"]))
+    if r and r["situacao"] == "andamento":
+        r["pr"] = pr
+
+
 def novo(e, args):
     placar = conferir_placar(e.get("placar") or placar_vazio())
+    avanco = {"avanco": conferir_avanco(e["avanco"])} if "avanco" in e else {}
     print(f"Placar M1: {placar['seguidos']} de {META} pedidos seguidos sem retrabalho")
     limpar_fotos()
     # "conta" marca o pedido que começou já com o placar.
-    return {**vazio(" ".join(args)), "placar": placar, "conta": True}
+    return {**vazio(" ".join(args)), **avanco, "placar": placar, "conta": True}
 
 
 def correcao(e, args):
@@ -199,6 +295,7 @@ def entrega(e, args):
         return e
     e["entrega"] = {"pr": args[0], "commit": args[1], "fabrica": arquivos_da_fabrica(args[1])}
     anotar_entrega(e, args[0])
+    anotar_pr_da_entrega(e, args[0])
     return e
 
 
@@ -209,6 +306,12 @@ def aplicar(e, cmd, args):
         return correcao(e, args)
     if cmd == "entrega":
         return entrega(e, args)
+    if cmd == "proxima":
+        return proxima(e, args)
+    if cmd == "comecar-entrega":
+        return comecar_entrega(e)
+    if cmd == "cancelar-entrega":
+        return cancelar_entrega(e)
     if cmd == "visual":
         return visual(e, args)
     if cmd == "parecer":
@@ -229,7 +332,7 @@ def aplicar(e, cmd, args):
         e["aguardando"] = ""
         return e
     if cmd not in ("tarefas", "iniciar", "concluir", "resultado", "interrompido") or not args or args[0] not in AGENTES:
-        sys.exit("uso: estado.py novo|correcao|aguardar|liberar|visual|parecer|entrega|tarefas|iniciar|concluir|resultado|interrompido ...")
+        sys.exit("uso: estado.py novo|correcao|aguardar|liberar|visual|parecer|entrega|proxima|comecar-entrega|cancelar-entrega|tarefas|iniciar|concluir|resultado|interrompido ...")
     ag = e["agentes"][args[0]]
     if cmd == "tarefas":
         for nome in args[1:]:
@@ -262,7 +365,7 @@ def gravar(cmd, args):
     with open(DADOS / ".trava", "w") as trava:
         fcntl.flock(trava, fcntl.LOCK_EX)
         estado = json.loads(ARQUIVO.read_text()) if ARQUIVO.exists() else vazio()
-        estado = aplicar(estado, cmd, args)
+        estado = aplicar(semear(estado), cmd, args)
         tmp = ARQUIVO.with_suffix(".tmp")
         tmp.write_text(json.dumps(estado, ensure_ascii=False, indent=1))
         os.replace(tmp, ARQUIVO)

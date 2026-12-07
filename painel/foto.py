@@ -6,7 +6,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import estado
+import estado, ideias
 
 CHROME = "/usr/bin/google-chrome"
 TELA = "painel/index.html"
@@ -28,9 +28,13 @@ def exemplo():
 
 
 def exemplo_ideias():
-    return [{"nome": "Ideia de exemplo", "entregas": [
-        {"numero": n, "nome": f"Entrega de exemplo {n}", "ganha": "texto de exemplo.", "pronta": "texto de exemplo."}
-        for n in (1, 2)]}]
+    def lista(ident, nome, quantas):
+        return {"id": ident, "nome": nome, "entregas": [
+            {"numero": n, "nome": f"Entrega de exemplo {n}", "ganha": "texto de exemplo.", "pronta": "texto de exemplo."}
+            for n in range(1, quantas + 1)]}
+    feita = {"situacao": "feita", "pr": "https://github.com/barbosarafael/pandorinha/pull/1"}
+    return ideias.marcar([lista("a", "Ideia de exemplo", 4), lista("b", "Ideia concluída de exemplo", 1)],
+                         {"a": {"1": feita, "2": {"situacao": "andamento", "pr": ""}}, "b": {"1": feita}})
 
 
 def git(*args):
@@ -54,7 +58,7 @@ def fotografar(html, destino):
         try:
             subprocess.run(
                 [CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,1200", "--virtual-time-budget=3000",
+                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,1600", "--virtual-time-budget=3000",
                  # A página não alcança nada fora deste computador.
                  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
                  f"--screenshot={destino}", f"http://127.0.0.1:{servidor.server_port}/index.html"],
