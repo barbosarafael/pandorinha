@@ -212,6 +212,7 @@ function desenharIdeias(listas){
         a.href=e.pr;a.target='_blank';a.rel='noopener noreferrer';
         cab.lastElementChild.append(' ',a);
       }
+      if(e.situacao==='feita')cab.lastElementChild.append(' · '+(e.data||'data indisponível'));
       bloco.append(cab);
       for(const [rotulo,texto] of [['Você ganha: ',e.ganha],['Pronta quando: ',e.pronta]]){
         if(!texto)continue;
