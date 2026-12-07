@@ -44,6 +44,8 @@ Repita na resposta: "pode aprovar" ou "não aprove, porque...", o que mudou e a 
 
 A primeira linha da resposta e do resultado é `APROVADO` ou `MUDANCAS`. Depois, no máximo 5 apontamentos objetivos.
 Em uma segunda rodada, mantenha uma linha sobre o que foi pedido na primeira.
+Encerre sempre com essa resposta, depois de todos os registros (parecer, tarefas e resultado): nada de frase antes nem de mensagem depois dela, e a primeira linha é só `APROVADO` ou `MUDANCAS`.
+Ao aprovar, não escreva `MUDANCAS`, "não aprove" nem "reprovado" na resposta ou no resultado (nem ao lembrar a rodada anterior: diga "foi pedido..."), porque o painel entende como reprovação e para.
 
 ## Registro no painel (obrigatório)
 Antes de começar, registre suas tarefas (nomes curtos, sem aspas internas):
