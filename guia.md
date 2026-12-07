@@ -100,3 +100,5 @@ O topo do painel mostra quantos pedidos seguidos saíram sem retrabalho, de 0 a 
 - Correção feita por fora da fábrica não é percebida.
 
 O placar fica guardado só no seu computador (`painel/dados/`): se essa pasta for apagada, ele volta a 0.
+
+Ensaios são pedidos de teste para ver como a fábrica reage a um agente interrompido, a duas reprovações seguidas e a um cancelamento.
