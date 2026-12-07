@@ -27,12 +27,12 @@ class Imagens(unittest.TestCase):
 
     def test_tela_muda_gera_antes_e_depois(self):
         with mock.patch.object(foto, "fotografar", side_effect=lambda html, d: d.write_bytes(b"png")):
-            self.assertEqual(foto.gerar(), ("ok", ""))
+            self.assertEqual(foto.gerar("abc"), ("ok", ""))
         self.assertEqual(sorted(a.name for a in self.fotos.iterdir()), ["antes.png", "depois.png"])
 
     def test_tela_nao_muda(self):
         self.mudou = b""
-        self.assertEqual(foto.gerar(), ("nada", ""))
+        self.assertEqual(foto.gerar("abc"), ("nada", ""))
         self.assertFalse(self.fotos.exists())
 
     def test_falha_nao_deixa_imagem(self):
@@ -41,7 +41,7 @@ class Imagens(unittest.TestCase):
             if destino.name == "depois.png":
                 raise subprocess.TimeoutExpired("chrome", 60)
         with mock.patch.object(foto, "fotografar", side_effect=falhar):
-            situacao, motivo = foto.gerar()
+            situacao, motivo = foto.gerar("abc")
         self.assertEqual(situacao, "falhou")
         self.assertIn("demorou", motivo)
         self.assertFalse(self.fotos.exists())
@@ -49,9 +49,10 @@ class Imagens(unittest.TestCase):
     def test_texto_do_terminal_na_falha(self):
         with mock.patch.object(foto.sys, "argv", ["foto.py", "falhou", "sem", "Chrome"]), \
              mock.patch.object(estado, "gravar") as gravar, \
+             mock.patch.object(estado, "commit_atual", return_value="abc"), \
              contextlib.redirect_stdout(io.StringIO()) as saida:
             foto.main()
-        gravar.assert_called_once_with("visual", ["falhou", "sem Chrome"])
+        gravar.assert_called_once_with("visual", ["falhou", "abc", "sem Chrome"])
         self.assertEqual(saida.getvalue(), "Sem imagem: sem Chrome. O visual não foi conferido.\n")
 
 

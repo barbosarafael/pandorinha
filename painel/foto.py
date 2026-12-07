@@ -58,16 +58,16 @@ def fotografar(html, destino):
         raise RuntimeError("o Chrome não gerou a imagem")
 
 
-def gerar():
-    """Devolve (situação, motivo): ok, nada (a tela não mudou) ou falhou."""
+def gerar(alvo):
+    """Fotografa o commit alvo. Devolve (situação, motivo): ok, nada (a tela não mudou) ou falhou."""
     estado.limpar_fotos()
     try:
-        base = git("merge-base", "main", "HEAD").decode().strip()
-        if not git("diff", "--name-only", base, "HEAD", "--", TELA):
+        base = git("merge-base", "main", alvo).decode().strip()
+        if not git("diff", "--name-only", base, alvo, "--", TELA):
             return "nada", ""
         fotos = estado.DADOS / "fotos"
         fotos.mkdir(parents=True)
-        for nome, commit in (("antes", base), ("depois", "HEAD")):
+        for nome, commit in (("antes", base), ("depois", alvo)):
             fotografar(git("show", f"{commit}:{TELA}"), fotos / f"{nome}.png")
         return "ok", ""
     except FileNotFoundError:
@@ -84,14 +84,18 @@ def gerar():
 
 def main():
     args = sys.argv[1:]
+    # Resolvido uma vez só: a imagem e o registro são do mesmo commit.
+    commit = estado.commit_atual()
+    if not commit:
+        sys.exit("não foi possível identificar o último commit")
     if args[:1] == ["falhou"] and args[1:]:
         estado.limpar_fotos()
         situacao, motivo = "falhou", " ".join(args[1:])
     elif not args:
-        situacao, motivo = gerar()
+        situacao, motivo = gerar(commit)
     else:
         sys.exit("uso: foto.py  |  foto.py falhou <motivo>")
-    estado.gravar("visual", [situacao, motivo])
+    estado.gravar("visual", [situacao, commit, motivo])
     if situacao == "ok":
         print(f"Abra e confira as duas imagens:\n{estado.DADOS / 'fotos/antes.png'}\n{estado.DADOS / 'fotos/depois.png'}")
     elif situacao == "nada":

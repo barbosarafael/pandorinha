@@ -59,6 +59,9 @@ const ampliada=document.getElementById('ampliada');
 ampliada.onclick=()=>{ampliada.hidden=true};
 function desenharVisual(d){
   const v=estado.visual||{};
+  if(!v.commit||v.commit!==estado.parecer.commit){
+    d.append(el('p','alerta','Sem imagem deste commit. O visual não foi conferido.'));return;
+  }
   if(v.situacao==='nada'){d.append(el('p','','Nada muda na tela.'));return}
   if(v.situacao!=='ok'){
     d.append(el('p','alerta','Sem imagem: '+(v.motivo||'não foi gerada')+'. O visual não foi conferido.'));return;

@@ -9,11 +9,9 @@
       "Bash(python3 -m unittest discover -s testes)",
       "Bash(python3 painel/foto.py)",
       "Bash(python3 painel/foto.py falhou *)",
-      "Bash(git add *)",
-      "Bash(git commit *)",
+      "Bash(python3 painel/rotina.py salvar *)",
       "Bash(git push -u origin HEAD)",
-      "Bash(gh pr create --base main *)",
-      "Edit(/painel/index.html)"
+      "Bash(python3 painel/rotina.py pr *)"
     ],
     "ask": [
       "Edit(/.claude/**)",

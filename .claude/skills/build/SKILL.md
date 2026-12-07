@@ -20,7 +20,7 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 ## 2. Planejar
 - Acione o agente `planejador` com o pedido completo.
 - Rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`.
-- Se o plano começar com **Fora do marco atual**: avise a pessoa e acione o `construtor` para guardar a ideia na lista "Depois" do `marcos.md` (é a única PR sem revisor). Mostre o link, rode `aguardar "decidir sobre ideia fora do marco"` e diga: a ideia ficou em "Depois"; para construir agora mesmo assim, responda **construir mesmo assim**. Encerre sua vez. Só com esse ok explícito rode `liberar` e siga abaixo (a PR do "Depois" pode ser fechada sem merge). Sem ele, não construa.
+- Se o plano começar com **Fora do marco atual**: avise a pessoa e acione o `construtor` para guardar a ideia na lista "Depois" do `marcos.md`, sem enviar. Acione o `revisor` para conferir que só o `marcos.md` mudou. Só com APROVADO acione o `construtor` para enviar e abrir a PR; com MUDANCAS, não abra PR: mostre o motivo, diga o nome da branch e pare. Mostre o link, rode `aguardar "decidir sobre ideia fora do marco"` e diga: a ideia ficou em "Depois"; para construir agora mesmo assim, responda **construir mesmo assim**. Encerre sua vez. Só com esse ok explícito rode `liberar` e siga abaixo (a PR do "Depois" pode ser fechada sem merge). Sem ele, não construa.
 - Mostre o plano inteiro, com o **Na tela**, sem acrescentar detalhes técnicos, e pergunte: **ok, ajustar ou cancelar?** Encerre sua vez e espere a resposta.
 - Ajustar: rode `liberar`, acione o planejador de novo com o ajuste e pergunte outra vez.
 - Cancelar: rode `python3 painel/estado.py liberar` e pare.

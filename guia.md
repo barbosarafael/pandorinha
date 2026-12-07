@@ -26,7 +26,7 @@ Faça um pedido por vez. Se houver mudanças não salvas no projeto, a fábrica 
 
 ### Ideia fora do marco
 
-Se o pedido não aproxima o marco atual (`marcos.md`), a fábrica avisa e abre uma PR que guarda a ideia na lista **Depois**. Faça o merge dela para guardar. Para construir agora, responda `construir mesmo assim` e feche essa PR sem merge. Guardar a ideia ainda pode pedir permissão.
+Se o pedido não aproxima o marco atual (`marcos.md`), a fábrica avisa e abre uma PR que guarda a ideia na lista **Depois**, depois de o revisor conferir que só o `marcos.md` mudou. Faça o merge dela para guardar. Para construir agora, responda `construir mesmo assim` e feche essa PR sem merge. Guardar a ideia ainda pode pedir permissão.
 
 ## 2. Aprovar
 
@@ -38,7 +38,7 @@ Leia o plano e responda:
 - `ajustar ...`: diga o que mudar. Você recebe um novo plano para avaliar.
 - `cancelar`: o pedido para aqui.
 
-Ler, testar, gerar imagem, salvar (commit), enviar a branch e abrir a PR não pedem permissão. Mudar o visual do painel também não. Mudar as regras da fábrica (instruções, agentes, permissões, bloqueio) pede seu ok. Outras ações, como trocar de branch ou editar outros arquivos, ainda podem perguntar. **Leia cada pedido antes de aceitar.**
+Testar, gerar imagem, salvar (commit), enviar a branch e abrir a PR não pedem permissão. Salvar e abrir a PR passam por um atalho fechado (`painel/rotina.py`), que só aceita mensagem e arquivos, ou título e texto. Os comandos soltos `git add`, `git commit` e `gh pr create` não são liberados. Editar arquivos, inclusive o visual do painel, não é liberado: o Claude Code pode perguntar, conforme o modo em que está. Mudar as regras da fábrica (instruções, agentes, permissões) pede seu ok. Outras ações, como criar ou trocar de branch, ainda podem perguntar. **Leia cada pedido antes de aceitar.**
 
 ### Se a revisão não passar
 
@@ -60,7 +60,7 @@ Na sua vez, o painel mostra:
 - **O que mudou:** 2 ou 3 frases sem jargão.
 - **ANTES e DEPOIS** da tela, com dados de exemplo; clique para ampliar. Se nada muda, aparece "Nada muda na tela". Se a imagem falhar, aparece o motivo e que **o visual não foi conferido**.
 
-As imagens ficam só no seu computador (nunca no Git ou na PR) e são apagadas no próximo pedido. Hoje a imagem é a do painel. Reprovado não tem botão de PR.
+As imagens ficam só no seu computador (nunca no Git ou na PR) e são apagadas no próximo pedido. Hoje a imagem é a do painel. Reprovado não tem botão de PR. O parecer só vale se as imagens forem do mesmo commit revisado.
 
 Com a revisão aprovada, você recebe o link da PR. Abra e confira:
 

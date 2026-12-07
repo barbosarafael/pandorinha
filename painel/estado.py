@@ -49,12 +49,12 @@ def commit_atual():
 
 
 def visual(e, args):
-    """Situação das imagens. Começa uma nova revisão: o parecer anterior deixa de valer."""
-    if not args or args[0] not in ("ok", "nada", "falhou"):
-        sys.exit("uso: estado.py visual ok|nada|falhou [motivo]")
+    """Situação das imagens do commit informado. Começa uma nova revisão: o parecer anterior deixa de valer."""
+    if len(args) < 2 or args[0] not in ("ok", "nada", "falhou"):
+        sys.exit("uso: estado.py visual ok|nada|falhou <commit> [motivo]")
     e.pop("parecer", None)
     e.pop("entrega", None)
-    e["visual"] = {"situacao": args[0], "motivo": " ".join(args[1:]).strip(), "commit": commit_atual()}
+    e["visual"] = {"situacao": args[0], "motivo": " ".join(args[2:]).strip(), "commit": args[1]}
     return e
 
 
@@ -68,7 +68,12 @@ def parecer(e, args):
     mudou = sys.stdin.read().strip()
     if not mudou:
         sys.exit("informe o que mudou pela entrada")
-    e["parecer"] = {"pode": pode, "motivo": motivo, "mudou": mudou, "commit": commit_atual()}
+    commit = commit_atual()
+    if not commit or (e.get("visual") or {}).get("commit") != commit:
+        # Sem sys.exit: o parecer anterior precisa sair do arquivo.
+        print("parecer recusado: o visual não é do último commit; rode python3 painel/foto.py")
+        return e
+    e["parecer"] = {"pode": pode, "motivo": motivo, "mudou": mudou, "commit": commit}
     print("PODE APROVAR" if pode else f"NÃO APROVE, porque {motivo}")
     return e
 
@@ -80,7 +85,7 @@ def entrega(e, args):
         print("entrega recusada: informe o link de uma PR deste repositório e o commit completo")
         return e
     p = e.get("parecer") or {}
-    if not p.get("pode") or p.get("commit") != args[1]:
+    if not p.get("pode") or p.get("commit") != args[1] or (e.get("visual") or {}).get("commit") != args[1]:
         print("entrega recusada: falta o parecer pode aprovar para este commit")
         return e
     e["entrega"] = {"pr": args[0], "commit": args[1], "fabrica": arquivos_da_fabrica(args[1])}

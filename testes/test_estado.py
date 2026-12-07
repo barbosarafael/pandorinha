@@ -169,6 +169,12 @@ class Entrega(Base):
         self.git = self.falso(estado.subprocess, "run")
         self.git.return_value = mock.Mock(returncode=0, stdout="README.md\0painel/estado.py\0")
         self.e["parecer"] = {"pode": True, "commit": COMMIT}
+        self.e["visual"] = {"commit": COMMIT}
+
+    def test_visual_de_outro_commit_nao_entrega(self):
+        self.e["visual"] = {"commit": "b" * 40}
+        self.assertIn("entrega recusada", self.aplicar("entrega", PR, COMMIT))
+        self.assertNotIn("entrega", self.e)
 
     def test_aceita(self):
         self.aplicar("entrega", PR, COMMIT)
@@ -202,6 +208,16 @@ class Parecer(Base):
         super().setUp()
         git = self.falso(estado.subprocess, "run")
         git.return_value = mock.Mock(returncode=0, stdout=COMMIT + "\n")
+        self.e["visual"] = {"situacao": "nada", "motivo": "", "commit": COMMIT}
+
+    def test_visual_de_outro_commit_ou_ausente_nao_vale(self):
+        for visual in (None, {"situacao": "ok", "commit": "b" * 40}):
+            for args in (("pode",), ("nao", "motivo")):
+                with self.subTest(visual=visual, args=args):
+                    self.e.update(visual=visual, parecer={"pode": True}, entrega={})
+                    self.assertIn("parecer recusado", self.parecer(*args))
+                    self.assertNotIn("parecer", self.e)
+                    self.assertNotIn("entrega", self.e)
 
     def parecer(self, *args, mudou="Mudou a tela."):
         with mock.patch.object(estado.sys, "stdin", io.StringIO(mudou)):
@@ -221,7 +237,7 @@ class Parecer(Base):
 
     def test_nova_imagem_invalida_o_parecer(self):
         self.parecer("pode")
-        self.aplicar("visual", "falhou", "sem Chrome")
+        self.aplicar("visual", "falhou", COMMIT, "sem Chrome")
         self.assertNotIn("parecer", self.e)
         self.assertEqual(self.e["visual"], {"situacao": "falhou", "motivo": "sem Chrome", "commit": COMMIT})
 

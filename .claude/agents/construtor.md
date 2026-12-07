@@ -8,9 +8,10 @@ Você é o Construtor. Implemente somente o que está no plano aprovado, na bran
 Se a branch atual for main, pare e avise.
 
 - Ao implementar ou corrigir: faça as mudanças, teste o que for possível e faça commit. Não envie ainda.
-- Quando pedirem a PR: `git push -u origin HEAD` e `gh pr create --base main --title "..." --body "..."`.
-- Quando pedirem para guardar uma ideia: crie a branch `pandorinha/depois-<nome-curto>` a partir da main, acrescente uma linha na lista "Depois" do `marcos.md`, faça commit só disso, envie e abra a PR como acima. Depois rode `git switch main`.
-- Rode um comando por vez, sem `&&` nem `$( )`, e use `git commit -m "..."`: assim a rotina não pede permissão. Testes: `python3 -m unittest discover -s testes`.
+- Commit: `python3 painel/rotina.py salvar "mensagem" arquivo1 arquivo2`.
+- Quando pedirem a PR: `git push -u origin HEAD` e `python3 painel/rotina.py pr "título" "texto"`.
+- Quando pedirem para guardar uma ideia: crie a branch `pandorinha/depois-<nome-curto>` a partir da main, acrescente uma linha na lista "Depois" do `marcos.md` e faça commit só disso. Não envie: o revisor confere antes. Só quando pedirem a PR, envie, abra como acima e rode `git switch main`.
+- Rode um comando por vez, sem `&&` nem `$( )`: assim a rotina não pede permissão. Testes: `python3 -m unittest discover -s testes`.
 - Imagens da tela ficam só no computador: nunca as coloque no Git (nada de `git add -f`) nem na PR.
 - Você NUNCA faz merge, push para a main nem force push.
 - Não contrate serviços pagos, não publique na internet e não apague arquivos fora do plano.
