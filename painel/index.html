@@ -17,6 +17,7 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 .tempo{font:12px ui-monospace,monospace;color:var(--sub)}
 .ic{width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px dashed var(--sub)}
 .ic.run{border:2px solid var(--run);border-top-color:transparent;animation:g 1s linear infinite}
+.ic.stop{border:2px solid var(--sub);border-radius:2px;background:var(--sub)}
 .ic.ok{border:0;color:var(--ok);font-weight:700;line-height:14px}
 @keyframes g{to{transform:rotate(360deg)}}
 .rodape{margin-top:auto;border-top:1px solid var(--bd);padding-top:10px;color:var(--sub)}
@@ -33,7 +34,8 @@ const NOMES={planejador:'Planejador',construtor:'Construtor',revisor:'Revisor'};
 const abertos=new Set();let estado=null,ultimo='';
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 const fmt=s=>s===null?'--:--':String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
-const dur=t=>t.inicio?Math.max(0,(t.fim||Date.now()/1000)-t.inicio):null;
+const dur=t=>t.inicio?Math.max(0,(t.fim||t.parada||Date.now()/1000)-t.inicio):null;
+const rodandoT=t=>t.inicio&&!t.fim&&!t.parada;
 function desenhar(){
   if(!estado||!estado.pedido)return;
   document.getElementById('pedido').textContent='Pedido: '+estado.pedido;
@@ -42,14 +44,14 @@ function desenhar(){
   const cards=document.getElementById('cards');cards.replaceChildren();
   for(const [id,nome] of Object.entries(NOMES)){
     const a=estado.agentes[id],ts=a.tarefas;
-    const ativo=ts.some(t=>t.inicio&&!t.fim);
+    const ativo=ts.some(rodandoT);
     const total=a.desde||a.tempo?(a.tempo||0)+(a.desde?Math.max(0,Date.now()/1000-a.desde):0):null;
     const c=el('div','card'+(ativo?' ativo':''));
     const topo=el('div','topo');topo.append(el('span','',nome),el('span','tempo',fmt(total)));c.append(topo);
     for(const t of ts){
-      const st=t.fim?'ok':t.inicio?'run':'';
+      const st=t.fim?'ok':t.parada?'stop':t.inicio?'run':'';
       const ic=el('span','ic '+st,st==='ok'?'✓':'');
-      ic.title=st==='ok'?'concluída':st==='run'?'em andamento':'na fila';
+      ic.title=st==='ok'?'concluída':st==='stop'?'interrompida':st==='run'?'em andamento':'na fila';
       const l=el('div','linha');l.append(ic,el('span','',t.nome),el('span','tempo',fmt(dur(t))));c.append(l);
     }
     const r=el('div','rodape');
@@ -58,7 +60,7 @@ function desenhar(){
       b.onclick=()=>{abertos.has(id)?abertos.delete(id):abertos.add(id);desenhar()};
       r.append(b);
       if(abertos.has(id))r.append(el('pre','',a.resultado));
-    }else r.textContent=ativo?'Trabalhando':ts.some(t=>t.inicio)?'Em andamento':'Na fila';
+    }else r.textContent=ativo?'Trabalhando':ts.some(t=>t.parada&&!t.fim)?'Interrompido':ts.some(t=>t.inicio)?'Em andamento':'Na fila';
     c.append(r);cards.append(c);
   }
 }
@@ -67,7 +69,7 @@ async function atualizar(){
     const r=await fetch('dados/estado.json',{cache:'no-store'});
     if(r.ok){
       const txt=await r.text();
-      const rodando=estado&&Object.values(estado.agentes).some(a=>a.desde||a.tarefas.some(t=>t.inicio&&!t.fim));
+      const rodando=estado&&Object.values(estado.agentes).some(a=>a.desde||a.tarefas.some(rodandoT));
       if(txt!==ultimo||rodando){ultimo=txt;estado=JSON.parse(txt);desenhar()}
     }
   }catch(e){}

@@ -36,6 +36,10 @@ def aplicar(e, cmd, args):
         # Na vez da pessoa nenhum agente roda: relógio aberto é de chamada interrompida.
         for ag in e["agentes"].values():
             ag["desde"] = None
+            # Tarefa aberta para de contar e continua parada depois de liberar.
+            for t in ag["tarefas"]:
+                if t["inicio"] and not t["fim"] and not t.get("parada"):
+                    t["parada"] = time.time()
         return e
     if cmd == "liberar":
         e["aguardando"] = ""
@@ -56,9 +60,10 @@ def aplicar(e, cmd, args):
         t = ag["tarefas"][n - 1]
         if cmd == "iniciar":
             t["inicio"], t["fim"] = time.time(), None
+            t.pop("parada", None)
         else:
             t["inicio"] = t["inicio"] or time.time()
-            t["fim"] = time.time()
+            t["fim"] = t.get("parada") or time.time()
     return e
 
 

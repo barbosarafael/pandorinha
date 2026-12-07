@@ -60,5 +60,6 @@ Copie a mensagem e cole no Claude Code ou no chat onde a fábrica foi montada.
 ## Limites desta versão
 
 - Um pedido por vez.
-- Os tempos dependem de os agentes registrarem cada tarefa.
+- O tempo total do card é o tempo em que o agente roda, medido automaticamente.
+- O tempo de cada tarefa vem do registro feito pelo agente e para quando chega a sua vez.
 - O bloqueio de merge evita enganos, mas não é uma barreira de segurança completa.
