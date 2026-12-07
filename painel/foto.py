@@ -53,7 +53,8 @@ def fotografar(html, destino):
         (site / "dados").mkdir(parents=True)
         (site / "index.html").write_bytes(html)
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
-        (site / "pedido.json").write_text(json.dumps({"situacao": "livre"}))
+        (site / "pedido.json").write_text(json.dumps(
+            {"situacao": "livre", "entregue": "https://github.com/barbosarafael/pandorinha/pull/1"}))
         (site / "ideias.json").write_text(json.dumps(exemplo_ideias()))
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), partial(Mudo, directory=str(site)))
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
