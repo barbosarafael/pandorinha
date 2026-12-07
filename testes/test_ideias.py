@@ -67,6 +67,51 @@ class Listas(unittest.TestCase):
         self.salvar("entregas/a.md", "1. Trocada.\n")
         self.assertEqual(ideias.listas()[0]["entregas"], ESPERADO)
 
+    def lista_mergeada_em(self, data):
+        with mock.patch.dict("os.environ", {"GIT_COMMITTER_DATE": data}):
+            self.salvar("entregas/a.md")
+        self.mergear()
+        return ideias.listas()[0]
+
+    def duracao(self, lista, *merges):
+        return ideias.duracao(lista, {str(n): {"merge": m} for n, m in enumerate(merges, 1) if m})
+
+    def test_duracao_ate_a_ultima_entrega_nas_duas_maiores_unidades(self):
+        lista = self.lista_mergeada_em("2026-01-01T10:00:00+00:00")
+        cedo = "2026-01-01T10:00:30Z"
+        for fim, esperado in (("2026-01-01T10:00:59Z", "menos de 1 min"), ("2026-01-01T10:08:59Z", "8 min"),
+                              ("2026-01-01T13:12:00Z", "3 h 12 min"), ("2026-01-01T13:00:00Z", "3 h"),
+                              ("2026-01-02T10:05:00Z", "1 dia"), ("2026-01-03T14:30:00Z", "2 dias 4 h")):
+            self.assertEqual(self.duracao(lista, fim, cedo), esperado)
+
+    def test_duracao_conta_o_primeiro_merge_da_lista(self):
+        self.lista_mergeada_em("2026-01-01T10:00:00+00:00")
+        with mock.patch.dict("os.environ", {"GIT_COMMITTER_DATE": "2026-01-01T11:00:00+00:00"}):
+            self.salvar("entregas/a.md", LISTA + "\n")
+        self.mergear()
+        merge = "2026-01-01T12:00:00Z"
+        self.assertEqual(self.duracao(ideias.listas()[0], merge, merge), "2 h")
+
+    def test_duracao_indisponivel_sem_alguma_data(self):
+        lista = self.lista_mergeada_em("2026-01-01T10:00:00+00:00")
+        merge = "2026-01-01T12:00:00Z"
+        self.assertEqual(self.duracao(lista, merge, None), "")
+        self.assertEqual(self.duracao(lista, "ilegível", merge), "")
+        self.assertEqual(self.duracao({**lista, "id": "sem-merge"}, merge, merge), "")
+        self.git("update-ref", "-d", ideias.MERGEADO)
+        self.assertEqual(self.duracao(lista, merge, merge), "")
+
+    def test_painel_recebe_duracao_so_da_lista_concluida(self):
+        self.lista_mergeada_em("2026-01-01T10:00:00+00:00")
+        arquivo = self.raiz / "estado.json"
+        p = mock.patch.object(servidor.estado, "ARQUIVO", arquivo)  # nunca o real
+        p.start()
+        self.addCleanup(p.stop)
+        feita = {"situacao": "feita", "pr": "", "merge": "2026-01-01T10:08:00Z"}
+        for registro, esperado in (({"1": feita}, None), ({"1": feita, "2": feita}, "8 min")):
+            arquivo.write_text(json.dumps({"avanco": {"a": registro}}))
+            self.assertEqual(servidor.listas_com_avanco()[0].get("duracao"), esperado)
+
     def test_painel_recebe_as_listas_e_erro_nao_vira_lista_vazia(self):
         http = ThreadingHTTPServer(("127.0.0.1", 0), partial(servidor.Quieto, directory=str(self.raiz)))
         threading.Thread(target=http.serve_forever, daemon=True).start()

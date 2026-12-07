@@ -199,7 +199,8 @@ function desenharIdeias(listas){
   if(!listas.length){d.append(el('p','','Nenhuma ideia grande aprovada ainda.'));return}
   for(const lista of listas){
     const c=el('div','ideia');
-    const resumo=lista.feitas===undefined?'':(lista.concluida?'[Concluída] ':'')+lista.feitas+' de '+lista.entregas.length+' feitas';
+    const tempo=lista.concluida?' · '+(lista.duracao?'levou '+lista.duracao:'tempo indisponível'):'';
+    const resumo=lista.feitas===undefined?'':(lista.concluida?'[Concluída] ':'')+lista.feitas+' de '+lista.entregas.length+' feitas'+tempo;
     const cabecalho=titulo('h3',lista.nome,resumo,lista.concluida?'feita':''),corpo=el('div');
     c.append(cabecalho,corpo);
     if(lista.concluida)recolher(cabecalho,corpo,lista.id);
