@@ -229,8 +229,9 @@ def proxima(e, args):
     return e
 
 
-def comecar_entrega(e):
-    """Com o ok do plano, a entrega escolhida fica em andamento."""
+def comecar_entrega(e, args=()):
+    """Com o ok do plano, a entrega escolhida fica em andamento.
+    O painel passa um sinal, para depois desfazer só a marca que ele mesmo fez."""
     alvo = e.get("alvo")
     if not alvo or em_andamento(e.get("avanco", {})):
         print("Nada marcado: escolha antes com estado.py proxima, uma entrega por vez.")
@@ -238,15 +239,26 @@ def comecar_entrega(e):
     lista = e.setdefault("avanco", {}).setdefault(alvo["lista"], {})
     if str(alvo["numero"]) not in lista:
         lista[str(alvo["numero"])] = {"situacao": "andamento", "pr": ""}
+        e.pop("marca", None)
+        if args:
+            e["marca"] = args[0]
     return e
 
 
 def cancelar_entrega(e):
     """Desfaz o andamento deste pedido, ou o de um pedido abandonado antes da PR."""
+    e.pop("marca", None)
     alvo = e.pop("alvo", None) or {}
     for lista, n, r in em_andamento(e.get("avanco", {})):
         if not r["pr"] or (lista, n) == (alvo.get("lista"), str(alvo.get("numero"))):
             del e["avanco"][lista][n]
+    return e
+
+
+def soltar_entrega(e, args):
+    """Cancela a entrega só se a marca em andamento ainda for a deste sinal."""
+    if args and e.get("marca") == args[0]:
+        return cancelar_entrega(e)
     return e
 
 
@@ -264,8 +276,9 @@ def novo(e, args):
     avanco = {"avanco": buscar_datas(conferir_avanco(e["avanco"]))} if "avanco" in e else {}
     print(f"Placar M1: {placar['seguidos']} de {META} pedidos seguidos sem retrabalho")
     limpar_fotos()
+    marca = {"marca": e["marca"]} if "marca" in e else {}  # acompanha o avanço, que continua
     # "conta" marca o pedido que começou já com o placar.
-    return {**vazio(" ".join(args)), **avanco, "placar": placar, "conta": True,
+    return {**vazio(" ".join(args)), **avanco, **marca, "placar": placar, "conta": True,
             "planejando": True}
 
 
@@ -352,9 +365,11 @@ def aplicar(e, cmd, args):
     if cmd == "proxima":
         return proxima(e, args)
     if cmd == "comecar-entrega":
-        return comecar_entrega(e)
+        return comecar_entrega(e, args)
     if cmd == "cancelar-entrega":
         return cancelar_entrega(e)
+    if cmd == "soltar-entrega":
+        return soltar_entrega(e, args)
     if cmd == "visual":
         return visual(e, args)
     if cmd == "parecer":
