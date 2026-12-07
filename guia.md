@@ -4,7 +4,7 @@ Você pede, os agentes planejam, constroem e revisam. Você aprova o plano, e **
 
 ## 1. Pedir
 
-Em um terminal, ligue o painel e abra http://localhost:8765:
+Em um terminal, entre na pasta do projeto. Só então ligue o painel com o comando abaixo e abra http://localhost:8765:
 
 ```bash
 python3 painel/servidor.py
@@ -36,7 +36,13 @@ Durante o trabalho, o Claude Code pode pedir permissão para editar arquivos, fa
 
 ### Se a revisão não passar
 
-A fábrica tenta corrigir até 2 vezes. Se ainda assim a revisão não passar, ela explica o motivo e para, e o painel mostra "decidir sobre a revisão". Leia os apontamentos e decida o que fazer: converse sobre eles no Claude Code ou deixe o pedido de lado.
+Na 1ª reprovação, a fábrica faz 1 correção automática e revisa de novo. Na 2ª reprovação, ela mostra os motivos e para, e o painel mostra "decidir sobre a revisão". Responda no Claude Code:
+
+- `tentar de novo`: mais uma correção e revisão. Se reprovar, a fábrica pergunta outra vez.
+- `ajustar o plano`: diga o que mudar. Você recebe um novo plano e precisa aprová-lo. O trabalho segue na mesma branch e a contagem de reprovações volta a zero.
+- `cancelar`: nenhuma PR é aberta, a branch fica guardada e o projeto volta para a main.
+
+A PR só é aberta depois que o revisor aprova.
 
 ## 3. Fazer o merge
 

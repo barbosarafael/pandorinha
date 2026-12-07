@@ -10,14 +10,32 @@ AGENTES = ("planejador", "construtor", "revisor")
 
 def vazio(pedido=""):
     return {"pedido": pedido, "aguardando": "",
-            "agentes": {a: {"tarefas": [], "resultado": ""} for a in AGENTES}}
+            "agentes": {a: {"tarefas": [], "resultado": "", "tempo": 0, "desde": None} for a in AGENTES}}
+
+
+def relogio(e, entrada):
+    """Chamado pelos hooks SubagentStart e SubagentStop: soma só o tempo em que o agente roda."""
+    ag = e["agentes"].get(entrada.get("agent_type"))
+    if ag is None:
+        return e
+    if entrada.get("hook_event_name") == "SubagentStart":
+        ag["desde"] = time.time()
+    elif entrada.get("hook_event_name") == "SubagentStop" and ag.get("desde"):
+        ag["tempo"] = ag.get("tempo", 0) + time.time() - ag["desde"]
+        ag["desde"] = None
+    return e
 
 
 def aplicar(e, cmd, args):
     if cmd == "novo":
         return vazio(" ".join(args))
+    if cmd == "relogio":
+        return relogio(e, json.load(sys.stdin))
     if cmd == "aguardar":
         e["aguardando"] = " ".join(args)
+        # Na vez da pessoa nenhum agente roda: relógio aberto é de chamada interrompida.
+        for ag in e["agentes"].values():
+            ag["desde"] = None
         return e
     if cmd == "liberar":
         e["aguardando"] = ""

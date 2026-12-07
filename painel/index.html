@@ -43,7 +43,7 @@ function desenhar(){
   for(const [id,nome] of Object.entries(NOMES)){
     const a=estado.agentes[id],ts=a.tarefas;
     const ativo=ts.some(t=>t.inicio&&!t.fim);
-    const total=ts.some(t=>t.inicio)?ts.reduce((s,t)=>s+(dur(t)||0),0):null;
+    const total=a.desde||a.tempo?(a.tempo||0)+(a.desde?Math.max(0,Date.now()/1000-a.desde):0):null;
     const c=el('div','card'+(ativo?' ativo':''));
     const topo=el('div','topo');topo.append(el('span','',nome),el('span','tempo',fmt(total)));c.append(topo);
     for(const t of ts){
@@ -67,7 +67,7 @@ async function atualizar(){
     const r=await fetch('dados/estado.json',{cache:'no-store'});
     if(r.ok){
       const txt=await r.text();
-      const rodando=estado&&Object.values(estado.agentes).some(a=>a.tarefas.some(t=>t.inicio&&!t.fim));
+      const rodando=estado&&Object.values(estado.agentes).some(a=>a.desde||a.tarefas.some(t=>t.inicio&&!t.fim));
       if(txt!==ultimo||rodando){ultimo=txt;estado=JSON.parse(txt);desenhar()}
     }
   }catch(e){}
