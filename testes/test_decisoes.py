@@ -49,7 +49,7 @@ class Decisoes(test_obra.Projeto):
         self.assertEqual((o["situacao"], o["pr"], o["fabrica"]), ("entregue", PR, []), o["motivo"])
         self.assertEqual(self.git("show", f"{o['branch']}:entregas/nova.md"), LISTA)
         self.assertEqual(self.git("diff", "--name-status", f"main...{o['branch']}"), "A\tentregas/nova.md")
-        self.assertEqual([c["papel"] for c in self.chamadas()], ["construtor", "revisor"])
+        self.assertEqual([c["papel"] for c in self.chamadas()], ["construtor", "revisor", "seguranca"])
         e = self.estado()
         self.assertEqual((e["aguardando"], e.get("entrega"), e["avanco"].get("nova")),
                          ("fazer o merge da PR da lista", None, None))
@@ -120,7 +120,7 @@ class Decisoes(test_obra.Projeto):
         self.placar_intacto()
         obra.mesmo_assim(o["id"])
         s = pedido.situacao()
-        self.assertEqual((obra.situacao(), s["tipo"], s["texto"], len(self.chamadas())), (None, "plano", FORA, 2))
+        self.assertEqual((obra.situacao(), s["tipo"], s["texto"], len(self.chamadas())), (None, "plano", FORA, 3))
         pedido.aprovar(s["id"])
         obra.construir(s["id"])
         self.assertEqual(self.ate_o_fim()["situacao"], "entregue")

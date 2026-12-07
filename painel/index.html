@@ -76,7 +76,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 <section id="ideias" hidden><h2>Ideias grandes</h2><div id="listas"></div></section>
 <div id="ampliada" hidden><img alt="Imagem ampliada"></div>
 <script>
-const NOMES={planejador:'Planejador',construtor:'Construtor',revisor:'Revisor'};
+const NOMES={planejador:'Planejador',construtor:'Construtor',revisor:'Revisor',seguranca:'Segurança'};
+const agente=id=>estado.agentes[id]||{tarefas:[]};
+const VEZ_DA_SEGURANCA='decidir sobre a segurança';
+const LIBERAM=['liberado','aviso'];
+const BLOQUEIO={bloqueado:'PR NÃO ABERTA: problema de segurança',incompleta:'PR NÃO ABERTA: conferência de segurança incompleta',
+  mudou:'PR NÃO ABERTA: o projeto mudou depois da conferência de segurança'};
 const abertos=new Set();let estado=null,ultimo='';
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 const fmt=s=>s===null?'--:--':String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -106,12 +111,28 @@ function desenharVisual(d){
   }
   d.append(fotos);
 }
+// Avisos e motivos da Segurança, sempre como texto.
+function desenharAchados(d,s){
+  if(s.motivo)d.append(el('p','',s.motivo));
+  for(const a of s.achados||[])d.append(el('p','',a.motivo),el('p','','Onde: '+a.onde));
+}
+function desenharAvisos(d,s){
+  if(!s||s.situacao!=='aviso')return;
+  const x=el('div','alerta');x.append(el('p','','ATENÇÃO: avisos de segurança'));
+  desenharAchados(x,s);d.append(x);
+}
 function desenharEntrega(){
   const d=document.getElementById('entrega');
   const vez=estado&&estado.pedido?estado.aguardando:'';
-  d.hidden=vez!==VEZ_DO_MERGE&&vez!==VEZ_DA_REVISAO;
+  d.hidden=vez!==VEZ_DO_MERGE&&vez!==VEZ_DA_REVISAO&&vez!==VEZ_DA_SEGURANCA;
   d.replaceChildren();
   if(d.hidden){ampliada.hidden=true;return}
+  if(vez===VEZ_DA_SEGURANCA){
+    const s=estado.seguranca||{};
+    d.append(el('p','parecer nao',BLOQUEIO[s.situacao]||BLOQUEIO.incompleta));
+    desenharAchados(d,s);
+    d.append(el('p','','Responda no terminal: tentar de novo ou cancelar.'));return;
+  }
   const p=estado.parecer;
   if(p){
     d.append(el('p','parecer'+(p.pode?'':' nao'),p.pode?'PODE APROVAR':'NÃO APROVE, porque '+p.motivo),
@@ -119,6 +140,7 @@ function desenharEntrega(){
     desenharVisual(d);
   }else d.append(el('p','alerta','Parecer indisponível. O visual não foi conferido.'));
   if(vez!==VEZ_DO_MERGE||!p||p.pode!==true)return;
+  desenharAvisos(d,estado.seguranca);
   const {pr,commit,fabrica}=estado.entrega||{};
   const m=typeof pr==='string'&&pr.match(PR);
   if(!m||typeof commit!=='string'||!/^[0-9a-f]{40}$/.test(commit)||commit!==p.commit){
@@ -145,14 +167,14 @@ function desenhar(){
   const tg=document.getElementById('total');
   tg.hidden=!estado||!estado.pedido;
   if(tg.hidden)return;
-  const tempos=Object.keys(NOMES).map(id=>medido(estado.agentes[id])).filter(s=>s!==null);
+  const tempos=Object.keys(NOMES).map(id=>medido(agente(id))).filter(s=>s!==null);
   tg.textContent='Tempo dos agentes: '+fmt(tempos.length?tempos.reduce((x,y)=>x+y):null);
   document.getElementById('pedido').textContent='Pedido: '+estado.pedido;
   const av=document.getElementById('aviso');
   av.hidden=!estado.aguardando;av.textContent='Sua vez: '+estado.aguardando;
   const cards=document.getElementById('cards');cards.replaceChildren();
   for(const [id,nome] of Object.entries(NOMES)){
-    const a=estado.agentes[id],ts=a.tarefas;
+    const a=agente(id),ts=a.tarefas;
     const ativo=ts.some(rodandoT);
     const total=medido(a);
     const c=el('div','card'+(ativo?' ativo':''));
@@ -294,11 +316,13 @@ const SEM_SENHA='Para construir, guardar, começar uma entrega, tentar de novo o
 let marcada='';
 const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Construção terminada: PR aberta',
   reprovado:'CONSTRUÇÃO PARADA: reprovada duas vezes',falhou:'CONSTRUÇÃO PARADA: falhou',
-  cancelada:'CONSTRUÇÃO PARADA: interrompida',interrompida:'CONSTRUÇÃO PARADA: interrompida'};
+  cancelada:'CONSTRUÇÃO PARADA: interrompida',interrompida:'CONSTRUÇÃO PARADA: interrompida',
+  bloqueado:'PR NÃO ABERTA: problema de segurança'};
 // O que só guarda texto tem outros títulos.
 const GUARDA={lista:{nome:'LISTA',construindo:'Guardando a lista',entregue:'LISTA GUARDADA: PR aberta'},
   depois:{nome:'IDEIA',construindo:'Guardando em "Depois"',entregue:'IDEIA GUARDADA: PR aberta'}};
 function tituloDaObra(p){
+  if(p.situacao==='bloqueado')return BLOQUEIO[(p.seguranca||{}).situacao]||BLOQUEIO.incompleta;
   const g=GUARDA[p.tipo];
   if(g){
     if(g[p.situacao])return g[p.situacao];
@@ -317,6 +341,7 @@ function desenharGuardada(d,p){
   }else linha.append(' link indisponível');
   if(!Array.isArray(p.fabrica))d.append(el('p','alerta','ATENÇÃO: não foi possível conferir se esta PR altera a própria fábrica. Confira os arquivos no GitHub.'));
   else if(p.fabrica.length)d.append(el('p','alerta','ATENÇÃO: esta PR altera a própria fábrica: '+p.fabrica.join(', ')));
+  desenharAvisos(d,p.seguranca);
   d.append(linha,el('p','',p.tipo==='lista'?'A lista só vale depois do seu merge, no GitHub. Nada foi construído.':
     'O merge é seu, no GitHub. Nada foi construído. Se for construir mesmo assim, a PR pode ser fechada sem merge.'));
   if(p.tipo==='depois'&&!senha)d.append(el('p','alerta',SEM_SENHA));
@@ -347,21 +372,27 @@ function desenharMerge(d,p){
 }
 function ondeParou(p){
   const parou=p.situacao==='falhou'?'falhou':'parou';
-  const construtor=p.passo==='revisor'||p.etapa==='revisor'||p.etapa==='pr'?'ok':p.etapa==='construtor'?parou:'não começou';
-  const revisor=p.etapa==='pr'?'aprovou':p.situacao==='reprovado'||(p.parecer&&p.passo==='construtor')?'reprovou':
+  const depois=p.etapa==='seguranca'||p.etapa==='pr';  // o Revisor já aprovou
+  const construtor=p.passo==='revisor'||p.etapa==='revisor'||depois?'ok':p.etapa==='construtor'?parou:'não começou';
+  const revisor=depois?'aprovou':p.situacao==='reprovado'||(p.parecer&&p.passo==='construtor')?'reprovou':
     p.etapa==='revisor'?parou:p.parecer?'reprovou':'não começou';
-  return ['Planejador ok','Construtor '+construtor,'Revisor '+revisor,...(p.etapa==='pr'?['Abertura da PR '+parou]:[])].join(' | ');
+  const s=(p.seguranca||{}).situacao;
+  const seguranca=p.situacao==='bloqueado'?(s==='bloqueado'?'bloqueou':s==='mudou'?'perdeu a validade':'não terminou'):
+    p.etapa==='pr'||LIBERAM.includes(s)?'ok':p.etapa==='seguranca'?parou:'não começou';
+  return ['Planejador ok','Construtor '+construtor,'Revisor '+revisor,'Segurança '+seguranca,
+    ...(p.etapa==='pr'?['Abertura da PR '+parou]:[])].join(' | ');
 }
 function desenharEtapas(){
   const x=document.getElementById('etapas'),p=doPainel;
   if(!x||!p||!estado)return;
-  const ordem={'':0,construtor:1,revisor:2,pr:3}[p.etapa];
+  const ordem={'':0,construtor:1,revisor:2,seguranca:3,pr:4}[p.etapa];
   const parte=(id,n)=>{
-    const t=medido(estado.agentes[id]);
+    const t=medido(agente(id));
     const s=p.etapa===id?'em andamento':ordem>n?'ok':'na fila';
     return NOMES[id]+' '+s+(t===null?'':' '+fmt(t));
   };
-  x.textContent=['Planejador ok',parte('construtor',1),parte('revisor',2),...(p.etapa==='pr'?['Abrindo a PR']:[])].join(' | ');
+  x.textContent=['Planejador ok',parte('construtor',1),parte('revisor',2),parte('seguranca',3),
+    ...(p.etapa==='pr'?['Abrindo a PR']:[])].join(' | ');
 }
 function desenharObra(d,p){
   const botoes=el('div','botoes');
@@ -392,7 +423,12 @@ function desenharObra(d,p){
     desenharMerge(d,p);
   }else{
     if(p.id!=='ilegivel')d.append(el('p','',ondeParou(p)));
-    d.append(el('p','alerta motivo','! Motivo: '+p.motivo));
+    if(p.situacao==='bloqueado'){
+      const x=el('div','alerta');desenharAchados(x,p.seguranca||{});d.append(x);
+      // Avisos do fim (andamento, branch), sem repetir o que já está acima.
+      for(const aviso of p.motivo.split('\n'))
+        if(/^(Há mudanças não salvas:|Não consegui )/.test(aviso))d.append(el('p','alerta',aviso));
+    }else d.append(el('p','alerta motivo','! Motivo: '+p.motivo));
     // Só quando o painel parou sem confirmar a aprovação; sempre como texto.
     if(typeof p.resposta==='string'){
       if(p.resposta)d.append(el('p','','O que o Revisor respondeu:'),el('pre','resposta',p.resposta));
@@ -413,7 +449,7 @@ function desenharObra(d,p){
       else if(senha&&p.tipo==='depois'&&fase!=='falhou')botao(botoes,'Construir mesmo assim','mesmo-assim',{id:p.id});
     }
   }else if(!rodando){
-    botao(botoes,'Cancelar','encerrar',{id:p.id});
+    botao(botoes,p.situacao==='bloqueado'?'Encerrar':'Cancelar','encerrar',{id:p.id});
     // Reprovação ao guardar não tem nova tentativa: mostra o motivo e a branch.
     if(senha&&p.id!=='ilegivel'&&!(p.tipo&&p.situacao==='reprovado'))botao(botoes,'Tentar de novo','tentar',{id:p.id});
   }

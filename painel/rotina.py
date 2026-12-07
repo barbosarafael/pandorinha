@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """As duas ações da rotina que rodam sem pedir permissão, em formato fechado.
+A PR só é enviada e aberta com a conferência de segurança deste commit.
 Uso: rotina.py salvar <mensagem> <arquivo>...  |  rotina.py pr <título> <texto>"""
-import subprocess, sys
+import json, subprocess, sys
 from pathlib import Path
+
+import conferencia, estado
 
 RAIZ = Path(__file__).resolve().parent.parent
 USO = "uso: rotina.py salvar <mensagem> <arquivo>...  |  rotina.py pr <título> <texto>"
@@ -31,6 +34,17 @@ def salvar(mensagem, arquivos):
     rodar("git", "commit", f"--message={mensagem}")
 
 
+def conferir_seguranca():
+    """Sem conferência liberada para exatamente o que está aqui, nada é enviado."""
+    try:
+        estado.gravar("seguranca", ["conferir"])  # mostra o motivo e leva ao painel
+        situacao = json.loads(estado.ARQUIVO.read_text())["seguranca"]["situacao"]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        sys.exit("recusado: não consegui ler a conferência de segurança")
+    if situacao not in conferencia.LIBERAM:
+        sys.exit("recusado: a PR não foi aberta")
+
+
 def main(args):
     cmd, resto = args[:1], args[1:]
     salvando = cmd == ["salvar"] and len(resto) >= 2
@@ -41,6 +55,8 @@ def main(args):
     if salvando:
         salvar(resto[0], resto[1:])
     else:
+        conferir_seguranca()
+        rodar("git", "push", "-u", "origin", "HEAD")
         # Destino, origem e repositório não são escolhidos por quem chama.
         rodar("gh", "pr", "create", "--base=main", f"--title={resto[0]}", f"--body={resto[1]}")
 

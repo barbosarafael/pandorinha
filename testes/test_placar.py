@@ -26,6 +26,7 @@ class Placar(Base):
     def entregar(self, pr=PR):
         self.e["parecer"] = {"pode": True, "commit": COMMIT}
         self.e["visual"] = {"commit": COMMIT}
+        self.e["seguranca"] = {"situacao": "liberado", "commit": COMMIT}
         self.aplicar("entrega", pr, COMMIT)
 
     def proximo(self):

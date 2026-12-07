@@ -49,6 +49,7 @@ class Rotina(unittest.TestCase):
     def setUp(self):
         self.branch, self.preparados = "pandorinha/x\n", "a.py\0"
         self.rodar = self.falso("rodar")
+        self.conferir = self.falso("conferir_seguranca")
         self.falso("saida", side_effect=lambda *c: self.branch if "branch" in c else self.preparados)
 
     def falso(self, nome, **opcoes):
@@ -75,7 +76,7 @@ class Rotina(unittest.TestCase):
     def test_texto_com_cara_de_opcao_continua_texto(self):
         rotina.main(["pr", "--repo=x", "--body-file=y"])
         self.assertEqual(self.comandos(),
-                         [("gh", "pr", "create", "--base=main", "--title=--repo=x", "--body=--body-file=y")])
+                         [("git", "push", "-u", "origin", "HEAD"), ("gh", "pr", "create", "--base=main", "--title=--repo=x", "--body=--body-file=y")])
 
     def test_dados_locais_nao_entram_no_commit(self):
         self.preparados = "painel/dados/fotos/antes.png\0"
