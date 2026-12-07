@@ -125,6 +125,6 @@ O topo do painel mostra quantos pedidos seguidos saíram sem retrabalho, de 0 a 
 
 O placar fica guardado só no seu computador (`painel/dados/`): se essa pasta for apagada, ele volta a 0.
 
-## Ainda não comprovado
+## M3 concluído
 
-O caminho do texto ao merge só pelo painel foi ensaiado sem consumo. Só dois pedidos reais seus até o merge, sem abrir o Claude Code, comprovam o M3.
+O M3, do texto ao merge só pelo painel, sem abrir o Claude Code, está concluído. O marco atual é o M4 (`marcos.md`).

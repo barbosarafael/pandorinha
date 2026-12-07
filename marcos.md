@@ -12,10 +12,10 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 |---|---|
 | **M1. Entrega confiável** (concluído) | Itens abaixo concluídos |
 | **M2. Demandas grandes** (concluído) | Uma ideia vira várias entregas em ordem, com avanço visível |
-| **M3. Só pelo painel** | Um pedido vai do texto ao merge sem abrir o Claude Code (o merge segue sendo da pessoa) |
+| **M3. Só pelo painel** (concluído) | Um pedido vai do texto ao merge sem abrir o Claude Code (o merge segue sendo da pessoa) |
 | **M4. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
 
-Marco atual: M3.
+Marco atual: M4.
 
 ## M1. Entrega confiável (concluído)
 
