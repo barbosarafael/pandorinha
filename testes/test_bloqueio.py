@@ -1,5 +1,5 @@
 """Bloqueio de merge. Os comandos abaixo são só texto entregue ao bloqueio: nenhum é executado."""
-import contextlib, io, json, sys, unittest
+import contextlib, io, json, shlex, sys, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -119,6 +119,46 @@ MERGE_ESCONDIDO_NA_PR = (
     'gh pr create --title t --body "${ gh pr merge 7; }"',
 )
 
+# Marcador de heredoc que é só texto (ou duvidoso) não esconde as linhas seguintes.
+MARCADOR_FALSO = (
+    """echo "<<'EOF'\"""",
+    """echo '<<"EOF"'""",
+    """git commit -m "usa <<'EOF'\"""",
+    "# <<'EOF'",
+    "echo ok # <<'EOF'",
+    "echo $((1<<'2'))",
+    "((x = 1<<'2'))",
+    "cat <<<'EOF'",
+    "echo \\<<'EOF'",
+    """echo "a \\" <<'EOF'\"""",
+    """echo $'a\\' <<'EOF' '""",
+    "cat <<EOF\n<<'X'\nEOF",
+    "cat <<'EOF'\n  EOF\ncat <<'X'\nEOF",
+    'echo "$(cat <<\'EOF\'\ntexto\nEOF)"',
+    "cat <<'EOF'",
+)
+APOS_MARCADOR_FALSO = tuple(
+    f"{marcador}\n{acao}"
+    for marcador in MARCADOR_FALSO
+    for acao in ("gh pr merge 7", "git push origin main")
+)
+APOS_MARCADOR_FALSO += tuple(
+    f"bash -c {shlex.quote(comando)}" for comando in APOS_MARCADOR_FALSO
+)
+
+# Heredoc de verdade: o texto continua sendo só texto.
+TEXTO = "gh pr merge 7\ngit push origin main\n"
+HEREDOC_REAL = (
+    f"cat <<'FIM'\n{TEXTO}FIM",
+    f'cat <<"FIM" > nota.txt\n{TEXTO}FIM\necho ok',
+    f"cat <<-'FIM'\n\t{TEXTO}\tFIM",
+    f"cat <<'A' <<'B'\n{TEXTO}A\n{TEXTO}B",
+    f"""git commit -m "$(cat <<'FIM'\nIt's "x" )\n{TEXTO}FIM\n)\"""",
+    f"""gh pr create --title t --body "$(cat <<'FIM'\n{TEXTO}FIM\n)\"""",
+    f"""# it's\necho "(" && cat <<'FIM'\n{TEXTO}FIM""",
+    f"bash -c {shlex.quote(chr(10).join(['cat <<' + chr(39) + 'FIM' + chr(39), TEXTO + 'FIM']))}",
+)
+
 # Dependem da branch: barrados quando se está na main.
 SEM_DESTINO = ("git push", "git push origin", "git push -u origin HEAD",
                "/usr/bin/git push", "bash -c 'git push -u origin HEAD'")
@@ -167,6 +207,16 @@ class Bloqueio(unittest.TestCase):
         for comando in MERGE_ESCONDIDO_NA_PR:
             with self.subTest(comando=comando):
                 self.assertEqual(self.bash(comando), 2)
+
+    def test_marcador_falso_nao_esconde(self):
+        for comando in APOS_MARCADOR_FALSO:
+            with self.subTest(comando=comando):
+                self.assertEqual(self.bash(comando), 2)
+
+    def test_heredoc_real_liberado(self):
+        for comando in HEREDOC_REAL:
+            with self.subTest(comando=comando):
+                self.assertEqual(self.bash(comando), 0)
 
     def test_liberados(self):
         for comando in LIBERADOS:
