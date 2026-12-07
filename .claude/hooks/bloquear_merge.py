@@ -69,6 +69,8 @@ def abrir_shells(cmd):
 
 
 def verificar(cmd, cwd):
+    # Linhas unidas por barra ou `${` podem esconder um comando: na dúvida, não há isenção.
+    isenta_pr = "\\\n" not in cmd and "${" not in cmd
     cmd = abrir_shells(sem_heredoc(cmd).replace("\\\n", " "))
     trocou_para_main = False
     for parte in re.split(r"&&|\|\||[;|\n&()`]", cmd):
@@ -77,7 +79,7 @@ def verificar(cmd, cwd):
         except ValueError:
             p = parte.split()
         texto = " ".join(p)
-        if not cria_pr(p) and re.search(r"\bgh\b.*\bpr\b.*\bmerge\b", texto):
+        if not (isenta_pr and cria_pr(p)) and re.search(r"\bgh\b.*\bpr\b.*\bmerge\b", texto):
             bloquear("merge de PR")
         if re.search(r"\bgh\b.*\bapi\b.*(merge|git/refs)", texto):
             bloquear("merge ou alteração de branch pela API")

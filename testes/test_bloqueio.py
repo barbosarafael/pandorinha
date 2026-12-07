@@ -112,6 +112,13 @@ MERGE_DE_VERDADE_JUNTO = (
     'gh pr create --title t --body "$(gh pr merge 7)"',
 )
 
+# Na dúvida, sem isenção: linhas unidas por barra ou `${` no comando.
+MERGE_ESCONDIDO_NA_PR = (
+    "gh pr create --title t --body b # nota \\\ngh pr merge 7",
+    "gh pr create --title t --body b # nota \\\\\ngh pr merge 7",
+    'gh pr create --title t --body "${ gh pr merge 7; }"',
+)
+
 # Dependem da branch: barrados quando se está na main.
 SEM_DESTINO = ("git push", "git push origin", "git push -u origin HEAD",
                "/usr/bin/git push", "bash -c 'git push -u origin HEAD'")
@@ -153,6 +160,11 @@ class Bloqueio(unittest.TestCase):
             with self.subTest(comando=comando):
                 self.assertEqual(self.bash(comando), 0)
         for comando in MERGE_DE_VERDADE_JUNTO:
+            with self.subTest(comando=comando):
+                self.assertEqual(self.bash(comando), 2)
+
+    def test_merge_escondido_na_pr(self):
+        for comando in MERGE_ESCONDIDO_NA_PR:
             with self.subTest(comando=comando):
                 self.assertEqual(self.bash(comando), 2)
 
