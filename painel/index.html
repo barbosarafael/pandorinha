@@ -127,8 +127,11 @@ function desenharEntrega(){
   else if(fabrica.length)d.append(el('p','alerta','ATENÇÃO: esta PR altera a própria fábrica: '+fabrica.join(', ')));
   const a=el('a','','Abrir PR #'+m[1]+' para mergear');
   a.href=pr;a.target='_blank';a.rel='noopener noreferrer';
+  // Só a PR da construção que está no painel é acompanhada.
+  const acompanhada=doPainel&&doPainel.situacao==='entregue'&&doPainel.pr===pr;
   d.append(a,el('p','','Commit revisado: '+commit+' (confira se é o último da PR)'),
-    el('p','','Esta página não detecta o merge. Depois de fazê-lo no GitHub, rode git switch main && git pull. No terminal, saia do Claude Code e abra de novo; no painel, desligue e ligue de novo.'));
+    el('p','',acompanhada?'Faça o merge no GitHub: o painel percebe sozinho, se atualiza e religa.':
+      'O painel não está acompanhando o merge desta PR. Depois de fazê-lo, atualize o projeto e religue o painel.'));
 }
 function desenharPlacar(){
   const n=Math.min(5,Math.max(0,Math.floor(Number(estado&&estado.placar&&estado.placar.seguidos)||0)));
@@ -317,6 +320,30 @@ function desenharGuardada(d,p){
     'O merge é seu, no GitHub. Nada foi construído. Se for construir mesmo assim, a PR pode ser fechada sem merge.'));
   if(p.tipo==='depois'&&!senha)d.append(el('p','alerta',SEM_SENHA));
 }
+// O que o painel sabe do merge. Enquanto a PR está aberta, tudo o que a entrega mostra continua.
+function desenharMerge(d,p){
+  const {fase,motivo}=p.merge||{fase:'esperando'};
+  const m=typeof p.pr==='string'&&p.pr.match(PR),numero=m?' #'+m[1]:'';
+  if(fase==='atualizando'){d.append(el('p','alerta','MERGE CONFIRMADO. Atualizando o painel...'));return}
+  if(fase==='falhou'){
+    d.append(el('p','alerta motivo','MERGE CONFIRMADO, mas o painel não se atualizou. Motivo: '+motivo),
+      el('p','','Nada foi descartado. Resolva o motivo e use Tentar atualizar. Encerrar libera o painel sem atualizar.'));
+    if(!senha)d.append(el('p','alerta',SEM_SENHA));
+    return;
+  }
+  if(fase==='fechada'){d.append(el('p','alerta','PR'+numero+' fechada sem merge. Nada foi contado.'));return}
+  if(p.motivo)d.append(el('p','alerta motivo',p.motivo));
+  const linha=el('p','','Esperando o seu merge');
+  if(m){
+    const a=el('a','acao','Abrir PR'+numero);
+    a.href=p.pr;a.target='_blank';a.rel='noopener noreferrer';linha.append(a);
+  }
+  d.append(linha);
+  if(fase==='sem_conferir')d.append(el('p','alerta motivo',motivo));
+  if(p.tipo)desenharGuardada(d,p);
+  else d.append(el('p','','Antes do merge, leia o parecer, o antes e depois e os avisos logo abaixo.'));
+  d.append(el('p','','Encerrar para de acompanhar este merge.'));
+}
 function ondeParou(p){
   const parou=p.situacao==='falhou'?'falhou':'parou';
   const construtor=p.passo==='revisor'||p.etapa==='revisor'||p.etapa==='pr'?'ok':p.etapa==='construtor'?parou:'não começou';
@@ -344,7 +371,9 @@ function desenharObra(d,p){
   };
   d.append(el('p','','Pedido: '+p.pedido));
   if(p.tipo==='depois')d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
-  d.append(el('strong','',tituloDaObra(p)));
+  // Com merge ou fechamento, "PR aberta" já não vale: o aviso do merge fala sozinho.
+  const decidida=p.situacao==='entregue'&&['atualizando','falhou','fechada'].includes((p.merge||{}).fase);
+  if(!decidida)d.append(el('strong','',tituloDaObra(p)));
   if(p.lista)d.append(el('p','','Entrega '+p.lista.numero+' da lista '+p.lista.lista));
   const rodando=p.situacao==='construindo'||p.situacao==='cancelando';
   if(rodando){
@@ -359,9 +388,7 @@ function desenharObra(d,p){
     }
     if(p.silencio)d.append(el('p','alerta','! '+p.silencio.quem+' sem dar sinal há '+p.silencio.minutos+' min.'));
   }else if(p.situacao==='entregue'){
-    if(p.motivo)d.append(el('p','alerta motivo',p.motivo));
-    if(p.tipo)desenharGuardada(d,p);
-    else d.append(el('p','','Parecer, resumo, imagens e o botão da PR estão logo abaixo. O merge é seu, no GitHub.'));
+    desenharMerge(d,p);
   }else{
     if(p.id!=='ilegivel')d.append(el('p','',ondeParou(p)));
     d.append(el('p','alerta motivo','! Motivo: '+p.motivo),el('p','','O que foi feito continua guardado. '+
@@ -372,8 +399,12 @@ function desenharObra(d,p){
   if(recusa)d.append(el('p','alerta',recusa));
   if(p.situacao==='construindo'&&p.etapa!=='pr')botao(botoes,'Cancelar','cancelar',{id:p.id});
   if(p.situacao==='entregue'){
-    botao(botoes,'Encerrar','encerrar',{id:p.id});
-    if(senha&&p.tipo==='depois')botao(botoes,'Construir mesmo assim','mesmo-assim',{id:p.id});
+    const fase=(p.merge||{}).fase;
+    if(fase!=='atualizando'){
+      botao(botoes,'Encerrar','encerrar',{id:p.id});
+      if(senha&&fase==='falhou')botao(botoes,'Tentar atualizar','atualizar',{id:p.id});
+      else if(senha&&p.tipo==='depois'&&fase!=='falhou')botao(botoes,'Construir mesmo assim','mesmo-assim',{id:p.id});
+    }
   }else if(!rodando){
     botao(botoes,'Cancelar','encerrar',{id:p.id});
     // Reprovação ao guardar não tem nova tentativa: mostra o motivo e a branch.
@@ -395,7 +426,10 @@ function desenharNovo(){
     b.onclick=()=>{b.disabled=true;enviar('pedir',{texto:rascunho})};
     d.append(rotulo,caixa);
     if(recusa)d.append(el('p','alerta',recusa));
-    d.append(b);return;
+    d.append(b);
+    const m=typeof p.entregue==='string'&&p.entregue.match(PR);
+    if(m)d.prepend(el('p','','Versão nova no ar. PR #'+m[1]+' entregue.'));
+    return;
   }
   if(p.situacao in OBRA&&'etapa' in p){desenharObra(d,p);return}
   if(p.pedido)d.append(el('p','','Pedido: '+p.pedido));
@@ -484,13 +518,27 @@ function desenharNovo(){
   if(!(lista&&p.situacao==='pronto'))descartar(p.texto?'Cancelar':'Descartar');
   d.append(botoes);
 }
+// versao: a do painel que serviu esta tela. atualizando: desde quando ele está religando.
+let versao='',atualizando=0;
 async function lerPedido(){
   let txt=null;
   try{
     const r=await fetch('pedido.json',{cache:'no-store'});
     if(r.ok)txt=await r.text();
   }catch(e){}
-  if(txt!==ultimoDoPainel){ultimoDoPainel=txt;doPainel=txt&&JSON.parse(txt);desenharNovo()}
+  // Religando, o painel some por instantes: a tela espera até 1 minuto antes de dar como perdido.
+  if(txt===null&&atualizando&&Date.now()-atualizando<60000)return;
+  if(txt!==ultimoDoPainel){
+    const p=txt&&JSON.parse(txt);
+    // O painel religou: carrega a tela nova. A senha continua guardada nesta aba.
+    if(p&&p.versao){
+      if(versao&&p.versao!==versao){location.reload();return}
+      versao=p.versao;
+    }
+    ultimoDoPainel=txt;doPainel=p;desenharNovo();desenharEntrega();
+  }
+  if(doPainel&&doPainel.merge&&doPainel.merge.fase==='atualizando')atualizando=Date.now();
+  else if(txt!==null)atualizando=0;
 }
 const DE_UMA_VEZ='Fazer de uma vez: não divida em entregas, entregue o plano normal.';
 // Devolve o motivo da recusa; vazio se o painel aceitou.

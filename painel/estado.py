@@ -282,6 +282,14 @@ def novo(e, args):
             "planejando": True}
 
 
+def conferir_merges(e):
+    """O painel percebeu um merge ou fechamento: atualiza placar e avanço sem esperar o pedido seguinte."""
+    e["placar"] = conferir_placar(e.get("placar") or placar_vazio())
+    if "avanco" in e:
+        e["avanco"] = buscar_datas(conferir_avanco(e["avanco"]))
+    return e
+
+
 def correcao(e, args):
     """Registra o que a pessoa confirmou ao aprovar o plano. Vale quando a PR tiver merge."""
     if args not in (["sim"], ["nao"]):
@@ -358,6 +366,8 @@ def descartar_plano(e):
 def aplicar(e, cmd, args):
     if cmd == "novo":
         return novo(e, args)
+    if cmd == "conferir-merges":
+        return conferir_merges(e)
     if cmd == "correcao":
         return correcao(e, args)
     if cmd == "entrega":

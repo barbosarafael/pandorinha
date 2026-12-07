@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Abre o painel em http://localhost:8765 (acessível só nesta máquina)."""
-import json, secrets, signal, subprocess
+import json, os, secrets, signal, subprocess, sys, threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import estado, ideias, obra, pedido
+import ciclo, estado, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
+# Muda a cada vez que o painel liga: a aba aberta percebe e carrega a tela nova.
+VERSAO = secrets.token_hex(8)
 # Tudo o que aciona quem altera o projeto (ou responde por ele) exige esta senha: ela só aparece no terminal que ligou o painel,
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
 COM_SENHA = ("/construir", "/tentar", "/permissao", "/guardar-lista", "/guardar-depois", "/mesmo-assim",
-             "/comecar")
+             "/comecar", "/atualizar")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -70,7 +72,11 @@ class Quieto(SimpleHTTPRequestHandler):
             s = obra.situacao() or pedido.situacao()
             if s["situacao"] == "aprovado":
                 s["entregas"] = obra.candidatas()
-            return self.responder({**s, "chave": CHAVE})
+            if s["situacao"] == "entregue":
+                s["merge"] = ciclo.visao(s)
+            if s["situacao"] == "livre":
+                s["entregue"] = ciclo.no_ar()
+            return self.responder({**s, "chave": CHAVE, "versao": VERSAO})
         if caminho in ("/", "/index.html"):
             return self.enviar_bytes(TELA, "text/html; charset=utf-8")
         # Nenhum outro arquivo do projeto é servido.
@@ -105,6 +111,7 @@ class Quieto(SimpleHTTPRequestHandler):
             dados = json.loads(self.rfile.read(tamanho))
             if self.path == "/pedir":
                 pedido.pedir(dados.get("texto"), com_senha)
+                ciclo.esquecer()
             elif self.path == "/ajustar":
                 pedido.ajustar(dados.get("id"), dados.get("texto"), com_senha)
             elif self.path == "/aprovar":
@@ -119,6 +126,9 @@ class Quieto(SimpleHTTPRequestHandler):
                 obra.mesmo_assim(dados.get("id"))
             elif self.path == "/comecar":
                 obra.comecar(dados.get("lista"), com_senha)
+                ciclo.esquecer()
+            elif self.path == "/atualizar":
+                ciclo.tentar(dados.get("id"))
             elif self.path == "/tentar":
                 obra.tentar(dados.get("id"))
             elif self.path == "/permissao":
@@ -142,21 +152,58 @@ def desligar(*_):
     raise KeyboardInterrupt
 
 
+HERDAR = "--senha-fd="
+
+
+def herdar_senha(args):
+    """Quando o painel religa sozinho, a senha passa por um canal só entre os dois: assim a aba
+    continua autorizada sem a senha ir para disco, ambiente ou linha de comando."""
+    for arg in args:
+        if arg.startswith(HERDAR):
+            with os.fdopen(int(arg.removeprefix(HERDAR))) as canal:
+                return canal.read()
+    return ""
+
+
+def religar():
+    """Troca este processo pelo da versão nova, no mesmo terminal."""
+    leitura, escrita = os.pipe()
+    os.write(escrita, SENHA.encode())
+    os.close(escrita)
+    os.set_inheritable(leitura, True)
+    print("Merge confirmado: religando o painel com a versão nova.", flush=True)
+    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), f"{HERDAR}{leitura}"])
+
+
 def main():
+    global SENHA
+    SENHA = herdar_senha(sys.argv[1:]) or SENHA
     pasta = str(Path(__file__).resolve().parent)
     # Fechar o terminal também encerra o planejamento e a construção em andamento.
     signal.signal(signal.SIGTERM, desligar)
     signal.signal(signal.SIGHUP, desligar)
+    atualizado = threading.Event()
     try:
         servidor = ThreadingHTTPServer(("127.0.0.1", 8765), partial(Quieto, directory=pasta))
+
+        def sair_para_religar():
+            atualizado.set()
+            servidor.shutdown()
+
+        ciclo.ao_religar = sair_para_religar
+        ciclo.ao_ligar()
         print(f"Painel em http://localhost:8765/#{SENHA}  (Ctrl+C para parar)\n"
               "Abra por este endereço: ele leva a senha para construir, guardar e responder permissões.", flush=True)
+        threading.Thread(target=ciclo.vigiar, daemon=True).start()
         servidor.serve_forever()
     except KeyboardInterrupt:
-        pass
+        atualizado.clear()  # a pessoa mandou parar: não religa
     finally:
         pedido.encerrar()
         obra.desligar()
+    if atualizado.is_set():
+        servidor.server_close()
+        religar()
 
 
 if __name__ == "__main__":
