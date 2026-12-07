@@ -37,7 +37,9 @@ Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, el
 - `cancelar`: nada é guardado.
 - `fazer de uma vez`: sem dividir; você recebe um plano normal para aprovar.
 
-Por enquanto a fábrica não constrói as entregas, não marca avanço, não mostra a lista no painel e não edita uma lista já guardada. Listas anteriores não são apagadas. Guardar a lista ainda pode pedir permissão. Se a ideia também estiver fora do marco, vale primeiro o caminho acima.
+Por enquanto a fábrica não constrói as entregas, não marca avanço e não edita uma lista já guardada. Listas anteriores não são apagadas. Guardar a lista ainda pode pedir permissão. Se a ideia também estiver fora do marco, vale primeiro o caminho acima.
+
+No fim do painel, a área **Ideias grandes** mostra cada lista que já teve o seu merge, com as entregas em ordem. Uma lista recém-mergeada aparece depois que você atualizar o projeto (`git switch main && git pull`). Sem nenhuma, a área diz "Nenhuma ideia grande aprovada ainda.". Se o painel já estava ligado antes desta novidade, desligue (Ctrl+C) e ligue de novo.
 
 ## 2. Aprovar
 
