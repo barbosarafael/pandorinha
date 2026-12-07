@@ -59,11 +59,14 @@ def relogio(e, entrada):
     evento = entrada.get("hook_event_name")
     if evento == "Interrupt":
         interromper_rodando(e)
+        e.pop("planejando", None)
         return e
     ag = e["agentes"].get(entrada.get("agent_type"))
     if ag is None:
         return e
+    # "planejando" cobre os intervalos em que o planejador não roda mas o plano ainda não chegou à pessoa.
     if evento == "SubagentStart":
+        e.pop("planejando", None)
         # A fábrica aciona um de cada vez: quem ainda parecia rodar tinha parado.
         interromper_rodando(e, menos=ag)
         if ag.get("desde"):
@@ -74,6 +77,8 @@ def relogio(e, entrada):
     elif evento == "SubagentStop" and ag.get("desde"):
         ag["tempo"] = ag.get("tempo", 0) + time.time() - ag["desde"]
         ag["desde"] = None
+        if entrada.get("agent_type") == "planejador":
+            e["planejando"] = True
     elif evento in ("PreToolUse", "PostToolUse") and entrada.get("agent_id"):
         congelado = ag.get("congelado")
         # Só um novo uso de ferramenta pelo mesmo agente prova que ele não parou.
@@ -193,6 +198,8 @@ def buscar_datas(avanco):
 def proxima(e, args):
     """proxima [lista]: escolhe a entrega deste pedido. Não marca nada: isso só com o ok."""
     e.pop("alvo", None)
+    # Quando não começa, também não há planejamento; "Qual lista?" ainda está em curso.
+    planejando = e.pop("planejando", None)
     try:
         listas = ideias.marcar(ideias.listas(), e.get("avanco", {}))
     except (OSError, subprocess.SubprocessError):
@@ -210,10 +217,12 @@ def proxima(e, args):
     if not abertas:
         print("Não comecei: não há entrega pendente" + (" nessa lista." if nome else "."))
     elif len(abertas) > 1:
+        e["planejando"] = planejando
         print("Qual lista? " + ", ".join(x["id"] for x in abertas))
     else:
         lista = abertas[0]
         item = next(x for x in lista["entregas"] if x["situacao"] == "proxima")
+        e["planejando"] = planejando
         e["alvo"] = {"lista": lista["id"], "numero": item["numero"]}
         e["pedido"] = f"{lista['nome']}, entrega {item['numero']}: {item['nome']}"
         print(f"{e['pedido']}\nVocê ganha: {item['ganha']}\nPronta quando: {item['pronta']}")
@@ -256,7 +265,8 @@ def novo(e, args):
     print(f"Placar M1: {placar['seguidos']} de {META} pedidos seguidos sem retrabalho")
     limpar_fotos()
     # "conta" marca o pedido que começou já com o placar.
-    return {**vazio(" ".join(args)), **avanco, "placar": placar, "conta": True}
+    return {**vazio(" ".join(args)), **avanco, "placar": placar, "conta": True,
+            "planejando": True}
 
 
 def correcao(e, args):
@@ -264,6 +274,7 @@ def correcao(e, args):
     if args not in (["sim"], ["nao"]):
         sys.exit("uso: estado.py correcao sim|nao")
     e["correcao"] = args == ["sim"]
+    e.pop("planejando", None)
     return e
 
 
@@ -322,6 +333,15 @@ def entrega(e, args):
     return e
 
 
+def descartar_plano(e):
+    """O Descartar do painel para um pedido do terminal: libera o painel, sem mexer no projeto."""
+    e.pop("planejando", None)
+    e["aguardando"] = ""
+    if e["agentes"]["planejador"].get("desde"):
+        interromper(e["agentes"]["planejador"])
+    return e
+
+
 def aplicar(e, cmd, args):
     if cmd == "novo":
         return novo(e, args)
@@ -341,6 +361,10 @@ def aplicar(e, cmd, args):
         return parecer(e, args)
     if cmd == "relogio":
         return relogio(e, json.load(sys.stdin))
+    if cmd == "descartar-plano":
+        return descartar_plano(e)
+    if cmd in ("aguardar", "liberar"):
+        e.pop("planejando", None)
     if cmd == "aguardar":
         e["aguardando"] = " ".join(args)
         # Na vez da pessoa nenhum agente roda: relógio aberto é de chamada interrompida.
@@ -365,6 +389,8 @@ def aplicar(e, cmd, args):
         # O coordenador soube da parada; repetir não muda nada.
         if not ag.get("interrompido"):
             interromper(ag)
+        if args[0] == "planejador":
+            e.pop("planejando", None)
     elif cmd == "resultado":
         ag["resultado"] = (" ".join(args[1:]) or sys.stdin.read()).strip()
     else:

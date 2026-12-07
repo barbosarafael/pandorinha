@@ -220,7 +220,7 @@ class Estados(Base):
         self.aplicar("resultado", "construtor", "feito")
         self.aplicar("aguardar", "aprovar")
         self.aplicar("novo", "outro", "pedido")
-        self.assertEqual(self.e, {**estado.vazio("outro pedido"), "conta": True})
+        self.assertEqual(self.e, {**estado.vazio("outro pedido"), "conta": True, "planejando": True})
         self.assertEqual(set(self.e["agentes"]), {"planejador", "construtor", "revisor"})
 
     def test_tarefas_acumulam_e_devolvem_numero(self):
