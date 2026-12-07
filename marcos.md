@@ -19,7 +19,7 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 
 - [x] Testes automáticos em toda PR: relógios, estados do painel e bloqueio de merge
 - [x] O revisor abre o painel e confere o que a pessoa veria
-- [ ] Ensaios do que nunca rodou de verdade: agente interrompido, duas reprovações e cancelamento
+- [x] Ensaios do que nunca rodou de verdade: agente interrompido, duas reprovações e cancelamento
 - [x] Placar dos pedidos seguidos sem retrabalho
 - [ ] 5 pedidos seguidos com merge e sem precisar voltar para corrigir
 
@@ -28,6 +28,8 @@ Se um pedido precisar de correção depois do merge, a contagem zera e a falha v
 ## Depois
 
 Ideias fora do marco atual ficam guardadas aqui.
+
+- O aviso automático ao apertar Esc não foi comprovado.
 
 ## Como escolher o próximo pedido
 
