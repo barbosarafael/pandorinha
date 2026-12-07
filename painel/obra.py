@@ -32,7 +32,7 @@ BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr
 # abertura da PR já foi tentada alguma vez.
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
          "pr_tentada": False, "tipo": "", "fabrica": [],
-         "resposta": None}  # o que o Revisor respondeu, quando o painel parou por não confirmar
+         "resposta": None}  # o que o Revisor respondeu, quando o painel parou na revisão
 CAMPOS = (*BASICOS, *NOVOS)
 SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
 FOLGA = 5       # segundos para ler o que sobrou depois que o agente saiu
@@ -523,24 +523,12 @@ def primeira_linha(texto):
     return next((x for x in texto.splitlines() if x.strip()), "").strip(" #*`_>")
 
 
-# Falha fechada: só estas primeiras linhas deixam abrir a PR (sem diferenciar maiúsculas e acentos).
-CONFIRMA = "aprovado"
-ACEITAS = ("", CONFIRMA, "pode aprovar", "parecer registrado", "parecer registrado: pode aprovar",
-           "parecer registrado: aprovado")
-
-
 def sem_acentos(texto):
     return "".join(c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c))
 
 
-def forma(texto):
-    """A primeira linha sem enfeites de formatação nem ponto final, para comparar com as ACEITAS."""
-    linha = re.sub(r"[*_`]", "", primeira_linha(texto)).strip(" #>")
-    return sem_acentos(linha).casefold().rstrip(" .!")
-
-
 def reprova(texto):
-    """Segunda barreira: sinal de reprovação em qualquer linha, mesmo depois de uma forma aceita."""
+    """Veto: sinal de reprovação em qualquer linha para a PR, mesmo com o parecer positivo."""
     texto = sem_acentos(texto)
     return bool(re.search(r"MUDANCAS", texto) or re.search(
         r"\b(reprov|rejeit)\w*|\baprovacao[\s*_`]+negada"
@@ -551,7 +539,8 @@ def reprova(texto):
 
 
 def revisar(o, entrada):
-    """(aprovado, commit revisado, resposta do revisor)."""
+    """(aprovado, commit revisado, resposta do revisor).
+    Quem decide é o parecer registrado para este commit; o texto livre não precisa confirmar, só pode vetar."""
     commit = conferir_branch(o)
     estado.gravar("limpar-parecer", [])  # também apaga o resultado: o de antes não confirma nada
     texto = rodar_agente(o, "revisor", entrada)
@@ -561,22 +550,17 @@ def revisar(o, entrada):
     p = e.get("parecer") or {}
     resultado = e["agentes"]["revisor"]["resultado"]
     reprovou = reprova(texto) or reprova(resultado)
-    formas = (forma(texto), forma(resultado))
-    confirmou = CONFIRMA in formas and all(x in ACEITAS for x in formas)
     if p.get("commit") == commit:
-        if p.get("pode") is True and confirmou and not reprovou:
+        if p.get("pode") is True and not reprovou:
             return True, commit, texto
         if p.get("pode") is False:
             return False, commit, texto
     resposta = texto
-    # A divergência está no resultado: mostra também.
-    if forma(resultado) not in ACEITAS or reprova(resultado) and not reprova(texto):
+    if reprova(resultado) and not reprova(texto):  # a divergência está no resultado: mostra também
         resposta = f"{texto}\n\nResultado registrado:\n{resultado}".strip()
     anotar(o, resposta=visivel(resposta))
     if p.get("commit") != commit:
         raise Falhou("O Revisor terminou sem registrar o parecer deste commit.")
-    if p.get("pode") is True and not reprovou:
-        raise Falhou("O Revisor não confirmou a aprovação: não é seguro abrir a PR.")
     raise Falhou("O parecer do Revisor está contraditório: não é seguro abrir a PR.")
 
 
