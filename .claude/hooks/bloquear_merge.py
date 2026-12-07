@@ -37,10 +37,21 @@ def branch_atual(cwd):
     return r.stdout.strip()
 
 
+def cria_pr(p):
+    """Diz se o comando é um `gh pr create`: nele, merge é só texto do título ou da descrição."""
+    if not p or p[0].rsplit("/", 1)[-1] != "gh":
+        return False
+    resto = p[3:] if p[1:2] in (["-R"], ["--repo"]) else p[1:]
+    return resto[:2] == ["pr", "create"]
+
+
 def abrir_shells(cmd):
     """Troca cada `bash -c "..."` (ou sh, zsh) pelo comando de dentro, para valerem as mesmas regras."""
     pos = 0
     while m := SHELL_C.search(cmd, pos):
+        if cmd.startswith((";", "&", "|", "(", ")"), m.end()):  # separador não é o comando do -c
+            pos = m.end()
+            continue
         leitor = shlex.shlex(cmd[m.end():], posix=True, punctuation_chars=True)
         leitor.whitespace_split = True
         leitor.commenters = ""
@@ -66,7 +77,7 @@ def verificar(cmd, cwd):
         except ValueError:
             p = parte.split()
         texto = " ".join(p)
-        if re.search(r"\bgh\b.*\bpr\b.*\bmerge\b", texto):
+        if not cria_pr(p) and re.search(r"\bgh\b.*\bpr\b.*\bmerge\b", texto):
             bloquear("merge de PR")
         if re.search(r"\bgh\b.*\bapi\b.*(merge|git/refs)", texto):
             bloquear("merge ou alteração de branch pela API")
