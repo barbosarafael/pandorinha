@@ -28,6 +28,17 @@ Faça um pedido por vez. Se houver mudanças não salvas no projeto, a fábrica 
 
 Se o pedido não aproxima o marco atual (`marcos.md`), a fábrica avisa e abre uma PR que guarda a ideia na lista **Depois**, depois de o revisor conferir que só o `marcos.md` mudou. Faça o merge dela para guardar. Para construir agora, responda `construir mesmo assim` e feche essa PR sem merge. Guardar a ideia ainda pode pedir permissão.
 
+### Ideia grande
+
+Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, ela avisa e propõe de 2 a 7 entregas pequenas, numeradas na ordem de construção, cada uma com o que você ganha e como saber que ficou pronta. Responda no Claude Code:
+
+- `ok`: a fábrica confere a lista e abre uma PR que só traz a lista (pasta `entregas/`). Ela **só vale depois do seu merge**, e a fábrica para aí.
+- `ajustar ...`: juntar, dividir, tirar ou reordenar. A lista inteira aparece de novo.
+- `cancelar`: nada é guardado.
+- `fazer de uma vez`: sem dividir; você recebe um plano normal para aprovar.
+
+Por enquanto a fábrica não constrói as entregas, não marca avanço, não mostra a lista no painel e não edita uma lista já guardada. Listas anteriores não são apagadas. Guardar a lista ainda pode pedir permissão. Se a ideia também estiver fora do marco, vale primeiro o caminho acima.
+
 ## 2. Aprovar
 
 O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na tela") e até 3 dúvidas de produto. As decisões técnicas são dos agentes.
@@ -95,7 +106,7 @@ O topo do painel mostra quantos pedidos seguidos saíram sem retrabalho, de 0 a 
 
 - **Soma 1:** o pedido entregue teve merge. A fábrica confere no GitHub no começo do pedido seguinte, então o número não muda na hora do merge. Cada PR conta uma vez só.
 - **Zera:** o pedido corrige algo já entregue. O plano avisa, você confirma ao aprovar, e ele não conta. O placar zera quando a correção tem merge, e a falha corrigida vira um teste.
-- **Não soma nem zera:** PR sem merge, pedido cancelado, ideia guardada em "Depois" e correções feitas antes do merge.
+- **Não soma nem zera:** PR sem merge, pedido cancelado, ideia guardada em "Depois", lista de entregas e correções feitas antes do merge.
 - Se não der para confirmar o merge (sem internet, por exemplo), nada se perde: conta em um próximo pedido.
 - Correção feita por fora da fábrica não é percebida.
 
