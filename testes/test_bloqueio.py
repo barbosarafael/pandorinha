@@ -161,6 +161,16 @@ APOS_MARCADOR_FALSO += tuple(
     for acao in ("gh pr merge 7", "git push origin main")
 )
 
+# Linha unida antes da linha igual ao marcador, dentro de $( ), <( ) ou >( ).
+APOS_MARCADOR_FALSO += tuple(
+    f"{abre}{marcador} \\\nE\n{acao}\nE\n{fecha}"
+    for abre, fecha in (("<(", ")"), (">(", ")"), ("<(true; ", ")"), (">(true; ", ")"), ("<( (", ") )"),
+                        ("echo $(", ")"), ('echo "$(', ')"'), ("x=$(true; ", ")"), ("echo $( (", ") )"),
+                        ("cat <( echo $(", ") )"), ("echo $( cat <(", ") )"))
+    for marcador in ("<<'E'", "<<-'E'", 'cat <<"E"')
+    for acao in ("gh pr merge 7", "git push origin main")
+)
+
 # Heredoc de verdade: o texto continua sendo só texto.
 TEXTO = "gh pr merge 7\ngit push origin main\n"
 HEREDOC_REAL = (
