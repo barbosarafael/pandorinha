@@ -19,6 +19,7 @@ def exemplo():
         ag.update(tarefas=[{"nome": "Tarefa de exemplo", "inicio": 1000, "fim": 1060}],
                   resultado=f"Resultado de exemplo do {nome}", tempo=60)
     commit = "a" * 40
+    e["placar"]["seguidos"] = 2
     e["aguardando"] = "revisar e fazer o merge da PR"
     e["visual"] = {"situacao": "nada", "motivo": "", "commit": commit}
     e["parecer"] = {"pode": True, "motivo": "", "mudou": "Texto de exemplo sobre o que mudou.", "commit": commit}
