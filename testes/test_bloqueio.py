@@ -92,6 +92,33 @@ LIBERADOS += (
     'git commit -m "explica o bash -c"',
 )
 
+# Separador logo após o -c: o que vem depois é verificado por inteiro.
+SEPARADOR_APOS_C = tuple(
+    f"{shell} {separador}git push origin main"
+    for shell in ("bash -c", "bash -lc")
+    for separador in (";", "&&", "||", "|", "&", "(")
+)
+
+# A palavra merge no título ou na descrição de uma PR nova é só texto.
+MERGE_NO_TEXTO_DA_PR = (
+    'gh pr create --base main --title "Ajusta o merge" --body b',
+    'gh pr create --base main --title t --body "O merge fica com a pessoa"',
+    'git push -u origin HEAD && gh pr create --base main --title "merge" --body "sem merge"',
+    'gh -R dono/repo pr create --title "merge" --body b',
+)
+MERGE_DE_VERDADE_JUNTO = (
+    'gh pr merge 7 && gh pr create --title "merge" --body b',
+    'gh pr create --title "merge" --body b; gh pr merge 7',
+    'gh pr create --title t --body "$(gh pr merge 7)"',
+)
+
+# Na dúvida, sem isenção: linhas unidas por barra ou `${` no comando.
+MERGE_ESCONDIDO_NA_PR = (
+    "gh pr create --title t --body b # nota \\\ngh pr merge 7",
+    "gh pr create --title t --body b # nota \\\\\ngh pr merge 7",
+    'gh pr create --title t --body "${ gh pr merge 7; }"',
+)
+
 # Dependem da branch: barrados quando se está na main.
 SEM_DESTINO = ("git push", "git push origin", "git push -u origin HEAD",
                "/usr/bin/git push", "bash -c 'git push -u origin HEAD'")
@@ -120,6 +147,24 @@ class Bloqueio(unittest.TestCase):
 
     def test_brechas_barradas(self):
         for comando in CAMINHO_COMPLETO + DENTRO_DE_SHELL + OPCOES_JUNTAS:
+            with self.subTest(comando=comando):
+                self.assertEqual(self.bash(comando), 2)
+
+    def test_separador_apos_c_do_shell(self):
+        for comando in SEPARADOR_APOS_C:
+            with self.subTest(comando=comando):
+                self.assertEqual(self.bash(comando), 2)
+
+    def test_merge_no_texto_da_pr(self):
+        for comando in MERGE_NO_TEXTO_DA_PR:
+            with self.subTest(comando=comando):
+                self.assertEqual(self.bash(comando), 0)
+        for comando in MERGE_DE_VERDADE_JUNTO:
+            with self.subTest(comando=comando):
+                self.assertEqual(self.bash(comando), 2)
+
+    def test_merge_escondido_na_pr(self):
+        for comando in MERGE_ESCONDIDO_NA_PR:
             with self.subTest(comando=comando):
                 self.assertEqual(self.bash(comando), 2)
 
