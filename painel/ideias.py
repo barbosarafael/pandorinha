@@ -1,0 +1,41 @@
+"""Ideias grandes: as listas de entregas que já tiveram o merge da pessoa. Só lê o Git."""
+import re, subprocess
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+# A cópia local da main do GitHub: o que está em branch ou sem merge não está nela.
+MERGEADO = "refs/remotes/origin/main"
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=RAIZ, capture_output=True, check=True,
+                          timeout=10).stdout.decode("utf-8", "replace")
+
+
+def entregas(texto):
+    """As entregas numeradas, na ordem e com o texto da lista. As suposições ficam de fora."""
+    blocos, aberto = [], False
+    for linha in texto.splitlines():
+        inicio = re.match(r"\s*(\d+)\.\s+(.*)", linha)
+        if inicio:
+            blocos.append([inicio[1], inicio[2]])
+            aberto = True
+        elif not linha.strip() or re.match(r"\W*(Suposições|Dúvidas)\b", linha):
+            aberto = False
+        elif aberto:
+            blocos[-1][1] += " " + linha.strip()
+    saida = []
+    for numero, corpo in blocos:
+        # Fora do formato, a entrega aparece inteira no nome: nada some.
+        partes = re.fullmatch(r"(.*?)\s*\*\*Você ganha:\*\*\s*(.*?)\s*\*\*Pronta quando:\*\*\s*(.*)", corpo.strip())
+        nome, ganha, pronta = partes.groups() if partes else (corpo.strip(), "", "")
+        saida.append({"numero": int(numero), "nome": nome.removesuffix("."), "ganha": ganha, "pronta": pronta})
+    return saida
+
+
+def listas():
+    """Uma por arquivo .md de entregas/; o nome vem do nome curto do arquivo."""
+    arquivos = git("ls-tree", "-z", "--name-only", MERGEADO, "entregas/").split("\0")
+    return [{"nome": Path(a).stem.replace("-", " ").capitalize(),
+             "entregas": entregas(git("show", f"{MERGEADO}:{a}"))}
+            for a in sorted(arquivos) if a.endswith(".md")]

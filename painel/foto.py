@@ -27,6 +27,12 @@ def exemplo():
     return e
 
 
+def exemplo_ideias():
+    return [{"nome": "Ideia de exemplo", "entregas": [
+        {"numero": n, "nome": f"Entrega de exemplo {n}", "ganha": "texto de exemplo.", "pronta": "texto de exemplo."}
+        for n in (1, 2)]}]
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=estado.RAIZ, capture_output=True, check=True, timeout=30).stdout
 
@@ -42,6 +48,7 @@ def fotografar(html, destino):
         (site / "dados").mkdir(parents=True)
         (site / "index.html").write_bytes(html)
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
+        (site / "ideias.json").write_text(json.dumps(exemplo_ideias()))
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), partial(Mudo, directory=str(site)))
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
         try:

@@ -33,6 +33,9 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 .ic.stop{border:2px solid var(--sub);border-radius:2px;background:var(--sub)}
 .ic.ok{border:0;color:var(--ok);font-weight:700;line-height:14px}
 @keyframes g{to{transform:rotate(360deg)}}
+#ideias{margin-top:24px;overflow-wrap:anywhere}
+#ideias h2{font-size:18px}#ideias h3{font-size:16px;margin:0}#ideias h4{font-size:14px;margin:12px 0 0}#ideias p{margin:4px 0}
+.ideia{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;margin-bottom:12px}
 .rodape{margin-top:auto;border-top:1px solid var(--bd);padding-top:10px;color:var(--sub)}
 button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:inherit}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
@@ -45,6 +48,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 <div id="aviso" hidden></div>
 <div id="entrega" hidden></div>
 <div id="cards"></div>
+<section id="ideias" hidden><h2>Ideias grandes</h2><div id="listas"></div></section>
 <div id="ampliada" hidden><img alt="Imagem ampliada"></div>
 <script>
 const NOMES={planejador:'Planejador',construtor:'Construtor',revisor:'Revisor'};
@@ -142,6 +146,33 @@ function desenhar(){
     c.append(r);cards.append(c);
   }
 }
+function desenharIdeias(listas){
+  const d=document.getElementById('listas');d.replaceChildren();
+  document.getElementById('ideias').hidden=false;
+  if(!listas){d.append(el('p','','Não foi possível ler as ideias grandes agora.'));return}
+  if(!listas.length){d.append(el('p','','Nenhuma ideia grande aprovada ainda.'));return}
+  for(const lista of listas){
+    const c=el('div','ideia');c.append(el('h3','',lista.nome));
+    for(const e of lista.entregas){
+      c.append(el('h4','',e.numero+'. '+e.nome));
+      for(const [titulo,texto] of [['Você ganha: ',e.ganha],['Pronta quando: ',e.pronta]]){
+        if(!texto)continue;
+        const p=el('p');p.append(el('strong','',titulo),texto);c.append(p);
+      }
+    }
+    d.append(c);
+  }
+}
+let ultimasIdeias;
+async function atualizarIdeias(){
+  let txt=null;
+  try{
+    const r=await fetch('ideias.json',{cache:'no-store'});
+    if(r.ok)txt=await r.text();
+  }catch(e){}
+  if(txt!==ultimasIdeias){ultimasIdeias=txt;desenharIdeias(txt&&JSON.parse(txt))}
+  setTimeout(atualizarIdeias,10000);
+}
 async function atualizar(){
   try{
     const r=await fetch('dados/estado.json',{cache:'no-store'});
@@ -155,6 +186,7 @@ async function atualizar(){
 }
 desenharPlacar();
 atualizar();
+atualizarIdeias();
 </script>
 </body>
 </html>
