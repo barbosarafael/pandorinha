@@ -318,7 +318,7 @@ function desenharObra(d,p){
   }else{
     if(p.id!=='ilegivel')d.append(el('p','',ondeParou(p)));
     d.append(el('p','alerta motivo','! Motivo: '+p.motivo),el('p','','O que foi feito continua guardado. '+
-      (p.pr?'PR: '+p.pr:p.etapa==='pr'?'Confira no GitHub se a PR chegou a ser aberta; tentar de novo não abre outra.':'Nenhuma PR foi aberta.')));
+      (p.pr?'PR: '+p.pr:p.etapa==='pr'||p.pr_tentada?'Confira no GitHub se a PR chegou a ser aberta; tentar de novo não abre outra.':'Nenhuma PR foi aberta.')));
     if(p.branch)d.append(el('p','','Branch: '+p.branch));
     if(!senha&&p.id!=='ilegivel')d.append(el('p','alerta',SEM_SENHA));
   }

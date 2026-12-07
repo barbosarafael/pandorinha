@@ -10,6 +10,8 @@ import estado, ideias, pedido
 GH = "gh"
 HOOK = ".claude/hooks/bloquear_merge.py"
 NEGA_MERGE = "Bash(gh pr merge *)"
+# O que a sessão do agente carrega de .claude: ajustes, scripts dos hooks e instruções.
+CARREGADOS = (".claude/settings.json", ".claude/hooks", ".claude/rules", ".claude/CLAUDE.md")
 # O painel pergunta antes de cada alteração de arquivo, mesmo que algum ajuste a liberasse.
 PERGUNTAR = ["Edit", "Write", "NotebookEdit", "Bash(git diff *--output*)"]
 # Enviar e abrir a PR é do painel, só depois da revisão aprovada.
@@ -21,8 +23,10 @@ RODANDO = ("construindo", "cancelando")
 PARADAS = ("falhou", "cancelada", "interrompida", "reprovado")
 BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr", "lista")
 # O que o Tentar de novo precisa saber: próximo passo, commit antes dele, última reprovação,
-# correções automáticas que restam, se a entrega da lista está marcada por esta construção.
-NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": False, "tentativas": 0}
+# correções automáticas que restam, o sinal da entrega que esta construção marcou na lista e se a
+# abertura da PR já foi tentada alguma vez.
+NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
+         "pr_tentada": False}
 CAMPOS = (*BASICOS, *NOVOS)
 SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
 FOLGA = 5       # segundos para ler o que sobrou depois que o agente saiu
@@ -77,7 +81,7 @@ def antigos(d):
     reprovada = d["situacao"] == "reprovado"
     return {**NOVOS, "passo": "revisor" if d["etapa"] in ("revisor", "pr") and not reprovada else "construtor",
             "parecer": d["motivo"] if reprovada else "", "correcoes": 0 if reprovada else 1,
-            "marcada": bool(d["lista"]) and d["situacao"] in RODANDO}
+            "pr_tentada": d["etapa"] == "pr"}
 
 
 def situacao():
@@ -155,6 +159,35 @@ def conferir_travas():
         raise Recusado("Não comecei: não consegui conferir as travas de merge e de envio à main.")
     if not (negado and ligado):
         raise Recusado("Não comecei: as travas de merge e de envio à main não estão ativas.")
+
+
+def conferir_ajustes():
+    """O que a sessão carrega de .claude, salvo em commit ou não, tem de ser igual ao da main."""
+    da_main = {}
+    for item in git("ls-tree", "-r", "-z", "main", "--", *CARREGADOS).split("\0"):
+        if item:
+            dados, caminho = item.split("\t", 1)
+            da_main[caminho] = dados.split()[2]
+    aqui = []
+    for nome in CARREGADOS:
+        alvo = estado.RAIZ / nome
+        if alvo.is_symlink() or alvo.is_file():
+            aqui.append(alvo)
+        for pasta, subpastas, arquivos in os.walk(alvo) if not alvo.is_symlink() else ():
+            subpastas[:] = [x for x in subpastas if x != "__pycache__" or Path(pasta, x).is_symlink()]
+            aqui += [Path(pasta, x) for x in arquivos]
+            aqui += [Path(pasta, x) for x in subpastas if Path(pasta, x).is_symlink()]
+    agora = {}
+    for alvo in aqui:
+        caminho = alvo.relative_to(estado.RAIZ).as_posix()
+        # Atalho (link) nunca é igual: o conteúdo pode mudar por fora.
+        agora[caminho] = "atalho" if alvo.is_symlink() else git("hash-object", "--", caminho)
+    diferentes = sorted(x for x in {*da_main, *agora} if da_main.get(x) != agora.get(x))
+    if (estado.RAIZ / ".claude").is_symlink():
+        diferentes = [".claude"]
+    if diferentes:
+        raise Recusado("os ajustes do projeto em .claude diferem da main (" + visivel(", ".join(diferentes)) +
+                       "), então não seriam as mesmas travas e permissões")
 
 
 def copiar_travas(texto=None):
@@ -534,6 +567,7 @@ def abrir_pr(o, commit):
         mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
         titulo = o["pedido"].strip().splitlines()[0][:70]
         corpo = f"## O que mudou\n{mudou}\n\n## Plano aprovado no painel\n{o['texto']}"
+        anotar(o, pr_tentada=True)  # antes: a resposta pode se perder com a PR já criada
         r = subprocess.run([GH, "pr", "create", "--base=main", f"--title={titulo}", f"--body={corpo}"],
                            cwd=estado.RAIZ, capture_output=True, text=True, timeout=120)
         achado = re.search(estado.PR, r.stdout)
@@ -576,7 +610,9 @@ def trabalhar(o):
         fim, motivo = o["parar"], "Construção interrompida a seu pedido. Nada do que foi feito foi apagado."
     except Reprovada as erro:
         vezes = "de novo" if o["tentativas"] else "duas vezes"
-        fim, motivo = "reprovado", f"O Revisor reprovou {vezes}. Nenhuma PR foi aberta.\n{erro}"
+        sobre_a_pr = ("A abertura da PR já foi tentada antes: confira no GitHub se ela existe."
+                      if o["pr_tentada"] else "Nenhuma PR foi aberta.")
+        fim, motivo = "reprovado", f"O Revisor reprovou {vezes}. {sobre_a_pr}\n{erro}"
     except (Exception, SystemExit) as erro:  # nenhuma falha pode deixar o painel "construindo" para sempre
         motivo = str(erro) or type(erro).__name__
         if o["parar"]:
@@ -585,15 +621,20 @@ def trabalhar(o):
         finalizar(o, fim, motivo)
 
 
+def soltar_entrega(o):
+    """Desfaz só a marca feita por esta construção: não a de uma entrega iniciada depois no terminal."""
+    if o["marcada"]:
+        estado.gravar("soltar-entrega", [str(o["marcada"])])
+        o["marcada"] = ""
+
+
 def finalizar(o, fim, motivo):
     avisos = []
     try:
         if fim != "entregue":
             if o["inacabado"]:
                 estado.gravar("interrompido", [o["inacabado"]])
-            if o["marcada"]:
-                estado.gravar("cancelar-entrega", [])
-                o["marcada"] = False
+            soltar_entrega(o)
         if fim == "entregue":
             estado.gravar("aguardar", [VEZ_DO_MERGE])
         elif fim == "reprovado":
@@ -656,8 +697,9 @@ def registrar(o):
         alvo = json.loads(estado.ARQUIVO.read_text()).get("alvo")
         if alvo != o["lista"]:
             raise Falhou("Não consegui registrar a entrega da lista.")
-        estado.gravar("comecar-entrega", [])
-        anotar(o, marcada=True)
+        sinal = secrets.token_hex(8)
+        anotar(o, marcada=sinal)  # antes de marcar: desligar no meio não deixa marca sem dono
+        estado.gravar("comecar-entrega", [sinal])
     estado.gravar("resultado", ["planejador", o["texto"]])
 
 
@@ -731,13 +773,14 @@ def preparar_branch(g):
             raise Recusado("há mudanças não salvas no projeto, fora da branch desta construção")
         if git("branch", "--list", g["branch"]):
             git("switch", g["branch"])
-        elif not g["etapa"]:  # parou antes de criar a branch
+        elif not g["etapa"] and not g["tentativas"]:  # parou antes de criar a branch
             git("switch", "-c", g["branch"], "main")
         else:
             raise Recusado(f"a branch {g['branch']} não existe mais neste computador")
     try:
+        conferir_ajustes()  # antes das travas, que rodam o bloqueio da branch
         conferir_travas()  # de novo, já com os arquivos da branch
-    except Recusado:
+    except (Recusado, Falhou):
         if onde != g["branch"]:
             git("switch", onde or "main")
         raise
@@ -762,14 +805,15 @@ def tentar(ident):
                 fechar_relogio(g)
             conferir_terminal()
             pedido.conferir_assinatura()
+            if git("branch", "--show-current") == g["branch"]:
+                conferir_ajustes()
             conferir_travas()
             # Bloqueio e instruções vêm da main: o que a construção alterou não vale para ela mesma.
             agentes = {nome: instrucoes(nome, git("show", f"main:.claude/agents/{nome}.md")) for nome in NOMES}
             copia, modulo = copiar_travas(git("show", f"main:{HOOK}") + "\n")
             if g["lista"]:
                 if g["marcada"]:  # sobrou de um painel desligado à força
-                    estado.gravar("cancelar-entrega", [])
-                    g["marcada"] = False
+                    soltar_entrega(g)
                     guardar(g)
                 conferir_entrega(g["lista"])
             if preparar_branch(g):
@@ -778,7 +822,9 @@ def tentar(ident):
             if copia:
                 shutil.rmtree(copia.parent, ignore_errors=True)
             raise Recusado(f"Não dá para tentar de novo: {str(erro).removeprefix('Não comecei: ').rstrip('.')}.")
-        o = nova({**g, "tentativas": g["tentativas"] + 1}, agentes, copia, modulo)
+        # A etapa "pr" é da tentativa anterior: se ficasse, a nova não poderia ser cancelada nem parada.
+        etapa = "" if g["etapa"] == "pr" else g["etapa"]
+        o = nova({**g, "etapa": etapa, "tentativas": g["tentativas"] + 1}, agentes, copia, modulo)
         with trava:
             guardar(o)
             atual = o
@@ -811,9 +857,7 @@ def encerrar(ident):
                 for nome in NOMES:  # painel desligado à força pode ter deixado relógio aberto
                     if e["agentes"][nome].get("desde"):
                         estado.gravar("interrompido", [nome])
-                # Só o que esta construção ainda marca: não desfaz entrega iniciada depois no terminal.
-                if guardada()["marcada"]:
-                    estado.gravar("cancelar-entrega", [])
+                soltar_entrega(guardada())
             if e.get("aguardando") in (VEZ_DO_MERGE, VEZ_DA_REVISAO):
                 estado.gravar("liberar", [])
         arquivo().unlink()

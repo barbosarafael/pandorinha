@@ -385,16 +385,97 @@ class Obra(unittest.TestCase):
             obra.tentar(s["id"])
         self.assertEqual((obra.situacao()["id"], len(self.chamadas())), (s["id"], 1))
 
-    def test_bloqueio_vem_da_main_ao_tentar(self):
+    def recusa_por_ajustes(self, s, arquivo):
+        with self.assertRaisesRegex(pedido.Recusado, "Não dá para tentar de novo: .*diferem da main.*" + arquivo):
+            obra.tentar(s["id"])
+        self.assertEqual((obra.situacao()["id"], len(self.chamadas())), (s["id"], 1))
+
+    def test_tentar_recusa_ajustes_diferentes_da_main(self):
         s = self.parar_em("falha")
         self.git("switch", s["branch"])
+        ajustes = json.loads((self.repo / ".claude" / "settings.json").read_text())
+        ajustes["permissions"]["allow"] = ["Bash"]
+        ajustes["hooks"]["SessionStart"] = [{"hooks": [{"type": "command", "command": "true"}]}]
+        (self.repo / ".claude" / "settings.json").write_text(json.dumps(ajustes))
+        self.git("commit", "-qam", "libera tudo")
+        self.git("switch", "main")
+        self.recusa_por_ajustes(s, "settings.json")
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.git("switch", s["branch"])  # já na branch da construção
+        self.recusa_por_ajustes(s, "settings.json")
+
+    def test_tentar_recusa_outros_arquivos_carregados(self):
+        s = self.parar_em("falha")
+        self.git("switch", s["branch"])
+        marca = self.pasta / "rodou"
         hook = self.repo / obra.HOOK
-        hook.write_text(hook.read_text() + "\n# alterado na branch\n")
-        self.git("commit", "-qam", "mexe no bloqueio")
+        original = hook.read_text()
+        hook.write_text(f"open({str(marca)!r}, 'w')\n" + original)
+        self.recusa_por_ajustes(s, "bloquear_merge.py")  # sem commit
+        self.assertFalse(marca.exists())  # o bloqueio alterado nem chega a rodar
+        hook.write_text(original)
+        for nome in (".claude/hooks/json.py", ".claude/rules/x.md", ".claude/CLAUDE.md"):
+            with self.subTest(nome=nome):
+                novo = self.repo / nome
+                novo.parent.mkdir(exist_ok=True)
+                novo.write_text("x")
+                self.recusa_por_ajustes(s, Path(nome).name)
+                novo.unlink()
+
+    def pr_perdida_e_nova_tentativa(self):
+        (self.pasta / "gh-falha").write_text("x")
+        self.assertTrue(self.parar_em("ok")["pr_tentada"])
+
+    def test_pr_ja_tentada_e_lembrada(self):
+        self.pr_perdida_e_nova_tentativa()
+        s = self.tentar("reprova")
+        self.assertEqual((s["situacao"], s["pr_tentada"]), ("reprovado", True))
+        self.assertIn("confira no GitHub", s["motivo"])
+        self.assertNotIn("Nenhuma PR", s["motivo"])
+        self.assertIn("p.etapa==='pr'||p.pr_tentada?", (RAIZ / "painel" / "index.html").read_text())
+
+    def test_etapa_pr_antiga_nao_vale_na_nova_tentativa(self):
+        self.pr_perdida_e_nova_tentativa()
+        self.modo("demora")
+        self.falso(obra, "registrar", side_effect=obra.Falhou("antes do Revisor"))
+        obra.tentar(obra.situacao()["id"])
+        obra.atual["thread"].join(10)
+        s = obra.situacao()
+        self.assertEqual((s["etapa"], s["pr_tentada"]), ("", True))
+        self.git("branch", "-D", s["branch"])  # sem etapa, ainda não recria uma branch apagada
+        with self.assertRaisesRegex(pedido.Recusado, "não existe mais"):
+            obra.tentar(s["id"])
+
+    def test_nova_tentativa_apos_pr_pode_ser_cancelada_e_desligada(self):
+        for acao, fim in (("cancelar", "cancelada"), ("desligar", "interrompida")):
+            with self.subTest(acao=acao):
+                (self.pasta / "gh-aberta").unlink(missing_ok=True)
+                self.pr_perdida_e_nova_tentativa()
+                parada = threading.Event()
+                registrar = obra.registrar
+
+                def segurar(o):
+                    parada.wait(5)
+                    registrar(o)
+
+                with mock.patch.object(obra, "registrar", segurar):
+                    obra.tentar(obra.situacao()["id"])
+                    if acao == "cancelar":
+                        obra.cancelar(obra.situacao()["id"])
+                    else:
+                        threading.Timer(0.3, parada.set).start()
+                        obra.desligar()
+                    parada.set()
+                    obra.atual["thread"].join(10)
+                self.assertEqual(obra.situacao()["situacao"], fim)
+                obra.encerrar(obra.situacao()["id"])
+
+    def test_bloqueio_vem_da_main_ao_tentar(self):
+        s = self.parar_em("falha")
         self.modo("demora")
         obra.tentar(s["id"])
         self.pendente()
-        self.assertNotIn("alterado na branch", obra.atual["copia"].read_text())
+        self.assertEqual(obra.atual["copia"].read_text().strip(), self.git("show", f"main:{obra.HOOK}"))
 
     def test_quem_terminou_nao_aparece_interrompido(self):
         for modo in ("reprova", "sem-parecer", "nada-a-fazer"):
@@ -434,7 +515,7 @@ class Obra(unittest.TestCase):
         obra.encerrar(s["id"])
         self.assertEqual(self.estado()["avanco"]["coisas"], {"1": {"situacao": "andamento", "pr": ""}})
 
-    def test_painel_desligado_a_forca_libera_a_entrega(self):
+    def desligado_a_forca(self):
         self.aprovado()
         obra.construir("p1", {"lista": "coisas", "numero": 1})
         self.pendente()
@@ -444,8 +525,24 @@ class Obra(unittest.TestCase):
         obra.atual = None
         obra.arquivo().write_text(guardado)  # como se nada tivesse sido finalizado
         estado.ARQUIVO.write_text(marcado)
+
+    def test_painel_desligado_a_forca_libera_a_entrega(self):
+        self.desligado_a_forca()
+        estado.gravar("novo", ["outro pedido"])  # um pedido novo não perde o dono da marca
         obra.encerrar(obra.situacao()["id"])
         self.assertEqual(self.estado()["avanco"]["coisas"], {})
+
+    def test_forcado_nao_desmarca_entrega_refeita_no_terminal(self):
+        self.desligado_a_forca()
+        for comando, args in (("cancelar-entrega", []), ("proxima", ["coisas"]), ("comecar-entrega", [])):
+            estado.gravar(comando, args)
+        marcada = {"1": {"situacao": "andamento", "pr": ""}}
+        s = obra.situacao()
+        with self.assertRaisesRegex(pedido.Recusado, "Uma entrega por vez"):
+            obra.tentar(s["id"])
+        self.assertEqual(self.estado()["avanco"]["coisas"], marcada)
+        obra.encerrar(s["id"])
+        self.assertEqual(self.estado()["avanco"]["coisas"], marcada)
 
     def test_sem_sinal_so_avisa(self):
         self.falso(obra, "SILENCIO", new=0.5)
