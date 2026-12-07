@@ -100,3 +100,5 @@ O topo do painel mostra quantos pedidos seguidos saíram sem retrabalho, de 0 a 
 - Correção feita por fora da fábrica não é percebida.
 
 O placar fica guardado só no seu computador (`painel/dados/`): se essa pasta for apagada, ele volta a 0.
+
+O M1 também pede ensaios do que nunca rodou de verdade: agente interrompido, duas reprovações e cancelamento.
