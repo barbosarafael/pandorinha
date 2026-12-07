@@ -22,6 +22,12 @@ aqui = Path({pasta!r})
 if sys.argv[1:3] == ["auth", "status"]:
     print((aqui / "conta.json").read_text())
     sys.exit()
+if "--output-format=json" in sys.argv:  # o planejador
+    with open(aqui / "planejamentos", "a") as f:
+        f.write(json.dumps(sys.stdin.read()) + "\n")
+    print(json.dumps({{"type": "result", "subtype": "success", "is_error": False,
+                      "result": (aqui / "plano").read_text()}}))
+    sys.exit()
 sys.path.insert(0, {painel!r})
 import estado
 estado.RAIZ = Path.cwd(); estado.DADOS = aqui / "dados"; estado.ARQUIVO = estado.DADOS / "estado.json"
@@ -43,7 +49,23 @@ def permissao(ferramenta, dados):
     return r["behavior"] == "allow"
 
 texto = "feito"
-if papel == "construtor":
+guarda = any(x in entrada for x in ("Guarde esta", "Confira a lista", "Confira a ideia"))
+if guarda and papel == "construtor" and modo != "falha":
+    if "lista de entregas" in entrada:
+        alvo, conteudo = Path("entregas/nova.md"), entrada.split("Lista aprovada:\n", 1)[1] + "\n"
+        if modo == "altera":
+            conteudo += "3. Intrusa.\n"
+    else:
+        alvo = Path("marcos.md")
+        conteudo = alvo.read_text() + "- ideia guardada\n"
+    if permissao("Write", {{"file_path": str(alvo), "content": conteudo}}):
+        alvo.write_text(conteudo)
+        if modo == "extra":
+            Path("extra.txt").write_text("x")
+        git("add", "-A"); git("commit", "-qm", "guardado")
+elif guarda and papel == "revisor":
+    texto = "MUDANCAS\nnao confere" if modo == "reprova" else "APROVADO"
+elif papel == "construtor":
     if modo == "falha":
         sys.exit("limite de uso atingido")
     if modo == "mudo":
@@ -99,7 +121,8 @@ else:
 """
 
 
-class Obra(unittest.TestCase):
+class Projeto(unittest.TestCase):
+    """Cópia temporária do projeto com Claude e gh falsos; os testes ficam nas classes filhas."""
     falso, esperar = Base.falso, Base.esperar
 
     def setUp(self):
@@ -128,6 +151,7 @@ class Obra(unittest.TestCase):
                         ignore=shutil.ignore_patterns("__pycache__", "settings.local.json"))
         (self.repo / "entregas").mkdir()
         (self.repo / "entregas" / "coisas.md").write_text("1. Primeira.\n2. Segunda.\n")
+        (self.repo / "marcos.md").write_text("## Depois\n\n- antiga\n")
         (self.repo / ".gitignore").write_text("__pycache__/\n")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.pasta / "origem")], check=True)
         for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "base"],
@@ -180,6 +204,8 @@ class Obra(unittest.TestCase):
         return subprocess.run(["git", "branch", "--list", "pandorinha/*"], cwd=self.pasta / "origem",
                               capture_output=True, text=True).stdout.strip()
 
+
+class Obra(Projeto):
     def test_so_o_construir_leva_ate_a_pr(self):
         self.aprovado()
         self.assertEqual((obra.situacao(), self.chamadas()), (None, []))

@@ -47,6 +47,8 @@ button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:i
 .seta{display:inline-block;width:18px;font-family:ui-monospace,monospace}
 .copiar{border:1px solid var(--run);border-radius:8px;padding:6px 12px;margin-top:6px;font-weight:600}
 .comando{display:block;user-select:all}
+.comecar{margin-right:8px}
+#ideias .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
 #novo{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;overflow-wrap:anywhere}
 #novo label{display:block;font-weight:600;margin-bottom:6px}
 #novo textarea{box-sizing:border-box;width:100%;min-height:64px;resize:vertical;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit}
@@ -58,6 +60,7 @@ button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:i
 #novo .permissao pre{max-height:320px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px;font-family:ui-monospace,monospace}
 #novo .marcar{font-weight:400;margin-top:8px}
 #novo .motivo{white-space:pre-wrap}
+#novo a.acao{display:inline-block;margin:0 0 0 8px;color:var(--run);text-decoration:none}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
 </style>
 </head>
@@ -182,13 +185,28 @@ function desenharCopiar(bloco,chave,comando){
   b.onclick=async()=>{
     try{await navigator.clipboard.writeText(comando);copias.set(chave,true)}
     catch(e){copias.set(chave,false)}
-    desenharIdeias(ultimasIdeias&&JSON.parse(ultimasIdeias));
+    redesenharIdeias();
   };
   bloco.append(b);
   if(copiou===false){
     const p=el('p','','Não consegui copiar. Copie à mão:');
     p.append(el('code','comando',comando));bloco.append(p);
   }
+}
+// Começar pede o plano da próxima entrega; a recusa aparece junto do botão.
+let semComecar=null;
+const redesenharIdeias=()=>desenharIdeias(ultimasIdeias&&JSON.parse(ultimasIdeias));
+function desenharComecar(bloco,lista){
+  if(!senha)return;
+  const b=el('button','copiar comecar','Começar');
+  b.onclick=async()=>{
+    b.disabled=true;semComecar=null;
+    const motivo=await postar('comecar',{lista});
+    if(motivo)semComecar={lista,motivo};else scrollTo(0,0);
+    redesenharIdeias();
+  };
+  bloco.append(b);
+  if(semComecar&&semComecar.lista===lista)bloco.append(el('p','alerta',semComecar.motivo));
 }
 // Listas concluídas que a pessoa abriu; recarregar a página volta a recolher.
 const listasAbertas=new Set();
@@ -231,6 +249,7 @@ function desenharIdeias(listas){
         if(!texto)continue;
         const p=el('p');p.append(el('strong','',rotulo),texto);bloco.append(p);
       }
+      if(e.situacao==='proxima')desenharComecar(bloco,lista.id);
       desenharCopiar(bloco,lista.id+'/'+e.numero,e.comando);
       corpo.append(bloco);
     }
@@ -266,12 +285,38 @@ function lerSenha(){
   else try{senha=sessionStorage.getItem('senha')||''}catch(e){}
 }
 lerSenha();
-addEventListener('hashchange',()=>{lerSenha();desenharNovo()});
-const SEM_SENHA='Para construir, tentar de novo ou responder permissões, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
+addEventListener('hashchange',()=>{lerSenha();desenharNovo();redesenharIdeias()});
+const SEM_SENHA='Para construir, guardar, começar uma entrega, tentar de novo ou responder permissões, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
 let marcada='';
 const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Construção terminada: PR aberta',
   reprovado:'CONSTRUÇÃO PARADA: reprovada duas vezes',falhou:'CONSTRUÇÃO PARADA: falhou',
   cancelada:'CONSTRUÇÃO PARADA: interrompida',interrompida:'CONSTRUÇÃO PARADA: interrompida'};
+// O que só guarda texto tem outros títulos.
+const GUARDA={lista:{nome:'LISTA',construindo:'Guardando a lista',entregue:'LISTA GUARDADA: PR aberta'},
+  depois:{nome:'IDEIA',construindo:'Guardando em "Depois"',entregue:'IDEIA GUARDADA: PR aberta'}};
+function tituloDaObra(p){
+  const g=GUARDA[p.tipo];
+  if(g){
+    if(g[p.situacao])return g[p.situacao];
+    if(p.situacao==='reprovado')return g.nome+' NÃO GUARDADA: reprovada na revisão';
+  }
+  if(p.situacao==='reprovado'&&p.tentativas)return 'CONSTRUÇÃO PARADA: reprovada de novo';
+  return OBRA[p.situacao]||p.situacao;
+}
+// A PR do que só guarda texto: o link, o aviso de fábrica alterada e de quem é o merge.
+function desenharGuardada(d,p){
+  const linha=el('p','',p.tipo==='lista'?'Lista guardada:':'Guardada em "Depois":');
+  const m=typeof p.pr==='string'&&p.pr.match(PR);
+  if(m){
+    const a=el('a','acao','Abrir PR #'+m[1]);
+    a.href=p.pr;a.target='_blank';a.rel='noopener noreferrer';linha.append(a);
+  }else linha.append(' link indisponível');
+  if(!Array.isArray(p.fabrica))d.append(el('p','alerta','ATENÇÃO: não foi possível conferir se esta PR altera a própria fábrica. Confira os arquivos no GitHub.'));
+  else if(p.fabrica.length)d.append(el('p','alerta','ATENÇÃO: esta PR altera a própria fábrica: '+p.fabrica.join(', ')));
+  d.append(linha,el('p','',p.tipo==='lista'?'A lista só vale depois do seu merge, no GitHub. Nada foi construído.':
+    'O merge é seu, no GitHub. Nada foi construído. Se for construir mesmo assim, a PR pode ser fechada sem merge.'));
+  if(p.tipo==='depois'&&!senha)d.append(el('p','alerta',SEM_SENHA));
+}
 function ondeParou(p){
   const parou=p.situacao==='falhou'?'falhou':'parou';
   const construtor=p.passo==='revisor'||p.etapa==='revisor'||p.etapa==='pr'?'ok':p.etapa==='construtor'?parou:'não começou';
@@ -297,8 +342,9 @@ function desenharObra(d,p){
     b.onclick=()=>{for(const x of onde.children)x.disabled=true;enviar(acao,dados)};
     onde.append(b);
   };
-  const titulo=p.situacao==='reprovado'&&p.tentativas?'CONSTRUÇÃO PARADA: reprovada de novo':OBRA[p.situacao]||p.situacao;
-  d.append(el('p','','Pedido: '+p.pedido),el('strong','',titulo));
+  d.append(el('p','','Pedido: '+p.pedido));
+  if(p.tipo==='depois')d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
+  d.append(el('strong','',tituloDaObra(p)));
   if(p.lista)d.append(el('p','','Entrega '+p.lista.numero+' da lista '+p.lista.lista));
   const rodando=p.situacao==='construindo'||p.situacao==='cancelando';
   if(rodando){
@@ -314,7 +360,8 @@ function desenharObra(d,p){
     if(p.silencio)d.append(el('p','alerta','! '+p.silencio.quem+' sem dar sinal há '+p.silencio.minutos+' min.'));
   }else if(p.situacao==='entregue'){
     if(p.motivo)d.append(el('p','alerta motivo',p.motivo));
-    d.append(el('p','','Parecer, resumo, imagens e o botão da PR estão logo abaixo. O merge é seu, no GitHub.'));
+    if(p.tipo)desenharGuardada(d,p);
+    else d.append(el('p','','Parecer, resumo, imagens e o botão da PR estão logo abaixo. O merge é seu, no GitHub.'));
   }else{
     if(p.id!=='ilegivel')d.append(el('p','',ondeParou(p)));
     d.append(el('p','alerta motivo','! Motivo: '+p.motivo),el('p','','O que foi feito continua guardado. '+
@@ -324,10 +371,13 @@ function desenharObra(d,p){
   }
   if(recusa)d.append(el('p','alerta',recusa));
   if(p.situacao==='construindo'&&p.etapa!=='pr')botao(botoes,'Cancelar','cancelar',{id:p.id});
-  if(p.situacao==='entregue')botao(botoes,'Encerrar','encerrar',{id:p.id});
-  else if(!rodando){
+  if(p.situacao==='entregue'){
+    botao(botoes,'Encerrar','encerrar',{id:p.id});
+    if(senha&&p.tipo==='depois')botao(botoes,'Construir mesmo assim','mesmo-assim',{id:p.id});
+  }else if(!rodando){
     botao(botoes,'Cancelar','encerrar',{id:p.id});
-    if(senha&&p.id!=='ilegivel')botao(botoes,'Tentar de novo','tentar',{id:p.id});
+    // Reprovação ao guardar não tem nova tentativa: mostra o motivo e a branch.
+    if(senha&&p.id!=='ilegivel'&&!(p.tipo&&p.situacao==='reprovado'))botao(botoes,'Tentar de novo','tentar',{id:p.id});
   }
   d.append(botoes);
   desenharEtapas();
@@ -356,11 +406,13 @@ function desenharNovo(){
     botoes.append(b);
   };
   const descartar=nome=>botao(nome,()=>enviar('descartar',{id:p.id}));
+  if(p.entrega)d.append(el('p','','Entrega '+p.entrega.numero+' da lista '+p.entrega.lista));
+  if(p.aviso)d.append(el('p','motivo',p.aviso));
   if(p.situacao==='aprovado'){
     d.append(el('strong','','PLANO APROVADO, nada começou'),el('pre','',p.texto));
     // A marca vem desmarcada e vale uma só.
     const caixas=[];
-    for(const x of p.entregas||[]){
+    for(const x of p.entrega?[]:p.entregas||[]){
       const r=el('label','marcar'),c=el('input'),chave=p.id+'/'+x.lista+'/'+x.numero;
       c.type='checkbox';c.checked=marcada===chave;
       c.onchange=()=>{marcada=c.checked?chave:'';for(const o of caixas)if(o!==c)o.checked=false};
@@ -384,11 +436,27 @@ function desenharNovo(){
     d.append(botoes);return;
   }
   copiado=undefined;
+  // Fora do marco: o plano só aparece para decisão depois do Construir mesmo assim.
+  if(p.situacao==='pronto'&&p.tipo==='fora'){
+    d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
+    if(p.preparando)d.append(el('p','','Começando a guardar em "Depois"...'));
+    else{
+      d.append(el('p','','A ideia ainda não foi guardada em "Depois". Nada foi construído.'));
+      if(p.motivo)d.append(el('p','alerta',p.motivo));
+      if(!senha)d.append(el('p','alerta',SEM_SENHA));
+    }
+    if(recusa)d.append(el('p','alerta',recusa));
+    descartar('Cancelar');
+    if(senha&&!p.preparando)botao('Guardar em "Depois"',()=>enviar('guardar-depois',{id:p.id}));
+    d.append(botoes);return;
+  }
+  const lista=p.tipo==='lista';
   // Com texto, há um plano na tela: pronto ou sendo ajustado.
   if(p.texto){
-    d.append(el('strong','','PLANO'),el('pre','',p.texto));
+    d.append(el('strong','',lista?'LISTA (ideia grande)':'PLANO'),el('pre','',p.texto));
     if(p.correcao)d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera. Se não for correção, use Ajustar.'));
-    if(p.bloqueio)d.append(el('p','alerta',p.bloqueio+' Use Ajustar ou Cancelar.'));
+    if(lista&&p.entrega)d.append(el('p','alerta','Uma entrega de lista pede o plano normal: use Fazer de uma vez.'));
+    else if(lista&&p.situacao==='pronto')d.append(el('p','','Aprovar a lista só a guarda, revisa e abre a PR. Nenhuma entrega é construída.'));
     if(p.motivo)d.append(el('p','alerta',p.motivo));
   }
   if(p.situacao==='planejando')d.append(el('p','',p.texto?'Ajustando...':'Planejando...'));
@@ -401,11 +469,19 @@ function desenharNovo(){
     caixa.id=rotulo.htmlFor='ajuste';caixa.maxLength=4000;caixa.value=ajuste;
     caixa.oninput=()=>{ajuste=caixa.value};
     d.append(rotulo,caixa);
-    if(!p.bloqueio)botao(p.correcao?'Ok, é correção: o placar zera':'Ok',()=>enviar('aprovar',{id:p.id}));
-    botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
+    if(lista){
+      if(!senha&&!p.entrega)d.append(el('p','alerta',SEM_SENHA));
+      descartar('Cancelar');
+      botao('Fazer de uma vez',()=>enviar('ajustar',{id:p.id,texto:DE_UMA_VEZ}));
+      botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
+      if(senha&&!p.entrega)botao('Aprovar lista',()=>enviar('guardar-lista',{id:p.id}));
+    }else{
+      botao(p.correcao?'Ok, é correção: o placar zera':'Ok',()=>enviar('aprovar',{id:p.id}));
+      botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
+    }
   }
   if(recusa)d.append(el('p','alerta',recusa));
-  descartar(p.texto?'Cancelar':'Descartar');
+  if(!(lista&&p.situacao==='pronto'))descartar(p.texto?'Cancelar':'Descartar');
   d.append(botoes);
 }
 async function lerPedido(){
@@ -416,15 +492,23 @@ async function lerPedido(){
   }catch(e){}
   if(txt!==ultimoDoPainel){ultimoDoPainel=txt;doPainel=txt&&JSON.parse(txt);desenharNovo()}
 }
-async function enviar(acao,dados){
-  recusa='';
+const DE_UMA_VEZ='Fazer de uma vez: não divida em entregas, entregue o plano normal.';
+// Devolve o motivo da recusa; vazio se o painel aceitou.
+async function postar(acao,dados){
+  let motivo='';
   try{
     const r=await fetch(acao,{method:'POST',headers:{'Content-Type':'application/json','X-Chave':doPainel.chave,'X-Senha':encodeURIComponent(senha)},body:JSON.stringify(dados)});
-    if(!r.ok)recusa=(await r.json()).motivo;
-    else if(acao==='pedir')rascunho='';
-  }catch(e){recusa='Não consegui falar com o painel.'}
+    if(!r.ok)motivo=(await r.json()).motivo;
+  }catch(e){motivo='Não consegui falar com o painel.'}
   ultimoDoPainel=undefined;
   await lerPedido();
+  return motivo;
+}
+async function enviar(acao,dados){
+  recusa='';
+  const motivo=await postar(acao,dados);
+  if(!motivo&&acao==='pedir')rascunho='';
+  if(motivo){recusa=motivo;desenharNovo()}
 }
 async function atualizarPedido(){
   await lerPedido();

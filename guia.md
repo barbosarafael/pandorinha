@@ -34,7 +34,7 @@ Abra o painel **pelo endereço com senha** que aparece no terminal ao ligá-lo (
   - **Ajustar**: escreva em **Ajuste** o que mudar e receba um novo plano. Se o ajuste falhar, o plano anterior continua.
   - **Cancelar**: apaga o pedido; nada é criado.
 - Correção de algo já entregue aparece em destaque e o botão vira **Ok, é correção: o placar zera**. Se não for correção, use **Ajustar**.
-- Lista de ideia grande e ideia fora do marco não podem ser aprovadas pelo painel: só **Ajustar** ou **Cancelar**.
+- Lista de ideia grande e ideia fora do marco têm decisões próprias (veja abaixo).
 - **Plano aprovado:** nada começou. Você pode copiar, **Cancelar** ou **Construir**. O `/build` não reconhece esse plano.
 - **Descartar** um pedido do terminal só libera o painel: a sessão no terminal continua.
 - O painel só aciona o Claude se confirmar que a conexão é a sua assinatura; senão, explica o motivo. Uso extra pago ligado na conta não é percebido: confira o consumo na sua conta.
@@ -48,7 +48,7 @@ Abra o painel **pelo endereço com senha** que aparece no terminal ao ligá-lo (
 - **Construir** só começa com a sua assinatura, as travas de merge e de envio à main ativas, o projeto sem mudanças não salvas e nenhum plano ou agente em curso no terminal. Ele atualiza a main e cria uma branch.
 - O painel mostra as etapas e os tempos. Há 1 correção automática.
 - **Permissão pendente:** mostra quem pede, a ação exata e o motivo (quando o agente informa). Espera, sem prazo, você clicar **Permitir** ou **Negar**. Toda alteração de arquivo pergunta. O que o projeto já libera na rotina (testar, imagem, salvar) segue sem perguntar; liberações pessoais deste computador não valem aqui. **Leia antes de permitir:** um comando permitido faz o que está escrito nele.
-- Construir, Tentar de novo, Permitir e Negar só funcionam na tela aberta pelo endereço com senha. A senha muda cada vez que o painel é ligado; não a compartilhe.
+- Construir, Aprovar lista, Guardar em "Depois", Construir mesmo assim, Começar, Tentar de novo, Permitir e Negar só funcionam na tela aberta pelo endereço com senha. A senha muda cada vez que o painel é ligado; não a compartilhe.
 - Merge e envio à main continuam bloqueados mesmo que você permita. É uma barreira contra enganos: mantenha a main protegida no GitHub também.
 - Enviar a branch e abrir a PR são feitos pelo painel, só com a revisão aprovada.
 - **No fim:** parecer, o que mudou, antes e depois, aviso de fábrica alterada e o link da PR. **O merge é seu, no GitHub.** Use **Encerrar** para liberar o painel.
@@ -71,6 +71,8 @@ Para mudar o plano depois de uma reprovação, use **Cancelar** e faça um novo 
 
 Se o pedido não aproxima o marco atual (`marcos.md`), a fábrica avisa e abre uma PR que guarda a ideia na lista **Depois**, depois de o revisor conferir que só o `marcos.md` mudou. Faça o merge dela para guardar. Para construir agora, responda `construir mesmo assim` e feche essa PR sem merge. Guardar a ideia ainda pode pedir permissão.
 
+**Pelo painel:** a tela mostra **FORA DO MARCO** e o motivo, e começa sozinha a guardar a ideia, pedindo as permissões. No fim aparecem **Abrir PR**, **Encerrar** e **Construir mesmo assim**. Só esse último libera o plano (ou a lista) para a sua decisão; nada é construído sem ele. Se não der para começar (por exemplo, há mudanças não salvas), a tela diz por quê e oferece **Guardar em "Depois"** ou **Cancelar**. Se o pedido foi feito em uma tela sem a senha, nada começa sozinho.
+
 ### Ideia grande
 
 Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, ela avisa e propõe de 2 a 7 entregas pequenas, numeradas na ordem de construção, cada uma com o que você ganha e como saber que ficou pronta. Responda no Claude Code:
@@ -79,6 +81,10 @@ Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, el
 - `ajustar ...`: juntar, dividir, tirar ou reordenar. A lista inteira aparece de novo.
 - `cancelar`: nada é guardado.
 - `fazer de uma vez`: sem dividir; você recebe um plano normal para aprovar.
+
+**Pelo painel:** a lista aparece com **Cancelar**, **Fazer de uma vez** (vira um plano normal), **Ajustar** (escreva em **Ajuste** o que juntar, dividir, tirar ou reordenar) e **Aprovar lista**. Aprovar só guarda a lista, revisa e abre a PR: nenhuma entrega é construída e o placar não muda. Cancelar não cria nada.
+
+Ao guardar uma lista ou uma ideia pelo painel valem o acompanhamento, as permissões e o aviso de fábrica alterada. Se a revisão reprovar, a tela mostra o motivo e a branch, sem PR. Se falhar ou for interrompido, use **Tentar de novo** ou **Cancelar**.
 
 Guardar a lista não constrói nada, e a fábrica não edita uma lista já guardada. Listas anteriores não são apagadas. Guardar a lista ainda pode pedir permissão. Se a ideia também estiver fora do marco, vale primeiro o caminho acima.
 
@@ -89,6 +95,8 @@ Para construir, peça no `/build` a **próxima entrega** da lista (se houver mai
 - Só vira **Feita** quando o pedido seguinte confirma o seu merge. Sem confirmação, nada muda. A lista com todas feitas aparece como **Concluída**.
 - Cancelar, ou fechar a PR sem merge (conferido no pedido seguinte), faz a entrega voltar ao que era.
 - Com uma entrega aguardando merge, a fábrica só avisa e não começa outra.
+
+**Pelo painel:** a entrega **Próxima** tem o botão **Começar** (ao lado de **Copiar comando**). Ele atualiza a main, confere os merges, mostra o placar e traz o plano normal da entrega para o seu ok. A entrega só fica **Em andamento** ao **Construir**, e volta a pendente se você cancelar. É uma por vez: quando não pode começar, o motivo aparece junto do botão. O painel não percebe o merge sozinho: a entrega já mergeada é confirmada quando você clica em **Começar** na seguinte.
 
 O avanço fica só no seu computador (`painel/dados/`), como o placar.
 
