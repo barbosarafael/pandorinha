@@ -42,6 +42,8 @@ Na 1ª reprovação, a fábrica faz 1 correção automática e revisa de novo. N
 - `ajustar o plano`: diga o que mudar. Você recebe um novo plano e precisa aprová-lo. O trabalho segue na mesma branch e a contagem de reprovações volta a zero.
 - `cancelar`: nenhuma PR é aberta, a branch fica guardada e o projeto volta para a main.
 
+Se ao cancelar houver mudanças não salvas ou a troca para a main falhar, a fábrica avisa e não descarta nada: a branch fica guardada. Antes de rodar `git switch main`, confira a situação com `git status` e peça ajuda no Claude Code.
+
 A PR só é aberta depois que o revisor aprova.
 
 ## 3. Fazer o merge
