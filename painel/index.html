@@ -40,6 +40,7 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 #ideias .titulo h4{margin:0}div.titulo+p{margin-top:4px}.entrega{margin-top:12px}
 .marca{font-weight:600;color:var(--sub);white-space:nowrap}
 .marca.feita{color:var(--ok)}.marca.andamento,.marca.proxima{color:var(--run)}
+.marca a{color:var(--run);text-decoration:underline}
 .rodape{margin-top:auto;border-top:1px solid var(--bd);padding-top:10px;color:var(--sub)}
 button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:inherit}
 .recolhivel{cursor:pointer}.recolhivel button{color:inherit;font-weight:inherit;text-align:left}
@@ -205,7 +206,13 @@ function desenharIdeias(listas){
     for(const e of lista.entregas){
       const pr=e.situacao==='feita'&&typeof e.pr==='string'&&e.pr.match(PR);
       const bloco=el('div','entrega');
-      bloco.append(titulo('h4',e.numero+'. '+e.nome,(MARCAS[e.situacao]||'')+(pr?' PR '+pr[1]:''),e.situacao));
+      const cab=titulo('h4',e.numero+'. '+e.nome,MARCAS[e.situacao]||'',e.situacao);
+      if(pr){
+        const a=el('a','','PR '+pr[1]);
+        a.href=e.pr;a.target='_blank';a.rel='noopener noreferrer';
+        cab.lastElementChild.append(' ',a);
+      }
+      bloco.append(cab);
       for(const [rotulo,texto] of [['Você ganha: ',e.ganha],['Pronta quando: ',e.pronta]]){
         if(!texto)continue;
         const p=el('p');p.append(el('strong','',rotulo),texto);bloco.append(p);
