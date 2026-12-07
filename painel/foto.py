@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Gera as imagens ANTES (main) e DEPOIS (HEAD) do painel, com dados de exemplo.
+As imagens ficam em painel/dados/fotos/, fora do Git. Uso: foto.py  |  foto.py falhou <motivo>"""
+import json, subprocess, sys, tempfile, threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import estado
+
+CHROME = "/usr/bin/google-chrome"
+TELA = "painel/index.html"
+
+
+def exemplo():
+    """Dados inventados: nada do pedido real aparece na imagem."""
+    e = estado.vazio("exemplo: mostrar o total de pedidos na tela")
+    for nome, ag in e["agentes"].items():
+        ag.update(tarefas=[{"nome": "Tarefa de exemplo", "inicio": 1000, "fim": 1060}],
+                  resultado=f"Resultado de exemplo do {nome}", tempo=60)
+    commit = "a" * 40
+    e["aguardando"] = "revisar e fazer o merge da PR"
+    e["visual"] = {"situacao": "nada", "motivo": "", "commit": commit}
+    e["parecer"] = {"pode": True, "motivo": "", "mudou": "Texto de exemplo sobre o que mudou.", "commit": commit}
+    e["entrega"] = {"pr": "https://github.com/barbosarafael/pandorinha/pull/1", "commit": commit, "fabrica": []}
+    return e
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=estado.RAIZ, capture_output=True, check=True, timeout=30).stdout
+
+
+class Mudo(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def fotografar(html, destino):
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp) / "site"
+        (site / "dados").mkdir(parents=True)
+        (site / "index.html").write_bytes(html)
+        (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
+        servidor = ThreadingHTTPServer(("127.0.0.1", 0), partial(Mudo, directory=str(site)))
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        try:
+            subprocess.run(
+                [CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,1200", "--virtual-time-budget=3000",
+                 # A página não alcança nada fora deste computador.
+                 "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+                 f"--screenshot={destino}", f"http://127.0.0.1:{servidor.server_port}/index.html"],
+                capture_output=True, check=True, timeout=60)
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+    if not destino.is_file() or not destino.stat().st_size:
+        raise RuntimeError("o Chrome não gerou a imagem")
+
+
+def gerar(alvo):
+    """Fotografa o commit alvo. Devolve (situação, motivo): ok, nada (a tela não mudou) ou falhou."""
+    estado.limpar_fotos()
+    try:
+        base = git("merge-base", "main", alvo).decode().strip()
+        if not git("diff", "--name-only", base, alvo, "--", TELA):
+            return "nada", ""
+        fotos = estado.DADOS / "fotos"
+        fotos.mkdir(parents=True)
+        for nome, commit in (("antes", base), ("depois", alvo)):
+            fotografar(git("show", f"{commit}:{TELA}"), fotos / f"{nome}.png")
+        return "ok", ""
+    except FileNotFoundError:
+        motivo = "Chrome ou Git não encontrado neste computador"
+    except subprocess.TimeoutExpired:
+        motivo = "a geração da imagem demorou demais"
+    except subprocess.CalledProcessError:
+        motivo = "o Chrome ou o Git terminou com erro"
+    except Exception as erro:
+        motivo = str(erro)
+    estado.limpar_fotos()
+    return "falhou", motivo
+
+
+def main():
+    args = sys.argv[1:]
+    # Resolvido uma vez só: a imagem e o registro são do mesmo commit.
+    commit = estado.commit_atual()
+    if not commit:
+        sys.exit("não foi possível identificar o último commit")
+    if args[:1] == ["falhou"] and args[1:]:
+        estado.limpar_fotos()
+        situacao, motivo = "falhou", " ".join(args[1:])
+    elif not args:
+        situacao, motivo = gerar(commit)
+    else:
+        sys.exit("uso: foto.py  |  foto.py falhou <motivo>")
+    estado.gravar("visual", [situacao, commit, motivo])
+    if situacao == "ok":
+        print(f"Abra e confira as duas imagens:\n{estado.DADOS / 'fotos/antes.png'}\n{estado.DADOS / 'fotos/depois.png'}")
+    elif situacao == "nada":
+        print("Nada muda na tela.")
+    else:
+        print(f"Sem imagem: {motivo}. O visual não foi conferido.")
+
+
+if __name__ == "__main__":
+    main()

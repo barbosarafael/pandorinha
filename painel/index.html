@@ -12,6 +12,15 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 #entrega{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;margin-bottom:12px;overflow-wrap:anywhere}
 #entrega a{display:inline-block;background:var(--run);color:var(--card);padding:8px 14px;border-radius:8px;font-weight:600;text-decoration:none}
 #entrega .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
+#entrega .parecer{font-size:20px;font-weight:700;margin:4px 0;color:var(--ok)}
+#entrega .parecer.nao{color:var(--wtx);background:var(--wbg);padding:8px 12px;border-radius:8px}
+#entrega .mudou{white-space:pre-wrap}
+.fotos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.fotos figure{margin:0}.fotos figcaption{font-weight:600;margin-bottom:4px}
+.fotos img{width:100%;border:1px solid var(--bd);border-radius:8px;cursor:zoom-in}
+#ampliada{position:fixed;inset:0;background:rgba(0,0,0,.85);overflow:auto;padding:24px;cursor:zoom-out;z-index:1}
+#ampliada[hidden]{display:none}
+#ampliada img{display:block;max-width:100%;margin:0 auto}
 #cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .card{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px;display:flex;flex-direction:column}
 .card.ativo{border-color:var(--run)}
@@ -34,6 +43,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 <div id="aviso" hidden></div>
 <div id="entrega" hidden></div>
 <div id="cards"></div>
+<div id="ampliada" hidden><img alt="Imagem ampliada"></div>
 <script>
 const NOMES={planejador:'Planejador',construtor:'Construtor',revisor:'Revisor'};
 const abertos=new Set();let estado=null,ultimo='';
@@ -43,16 +53,45 @@ const dur=t=>t.inicio?Math.max(0,(t.fim||t.parada||Date.now()/1000)-t.inicio):nu
 const rodandoT=t=>t.inicio&&!t.fim&&!t.parada;
 const medido=a=>a.desde||a.tempo?(a.tempo||0)+(a.desde?Math.max(0,Date.now()/1000-a.desde):0):null;
 const VEZ_DO_MERGE='revisar e fazer o merge da PR';
+const VEZ_DA_REVISAO='decidir sobre a revisão';
 const PR=/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/([1-9][0-9]*)$/;
+const ampliada=document.getElementById('ampliada');
+ampliada.onclick=()=>{ampliada.hidden=true};
+function desenharVisual(d){
+  const v=estado.visual||{};
+  if(!v.commit||v.commit!==estado.parecer.commit){
+    d.append(el('p','alerta','Sem imagem deste commit. O visual não foi conferido.'));return;
+  }
+  if(v.situacao==='nada'){d.append(el('p','','Nada muda na tela.'));return}
+  if(v.situacao!=='ok'){
+    d.append(el('p','alerta','Sem imagem: '+(v.motivo||'não foi gerada')+'. O visual não foi conferido.'));return;
+  }
+  const fotos=el('div','fotos');
+  for(const [arq,titulo] of [['antes','ANTES'],['depois','DEPOIS']]){
+    const f=el('figure'),i=el('img');
+    i.src='dados/fotos/'+arq+'.png?c='+encodeURIComponent(v.commit||'');i.alt=titulo;
+    i.onclick=()=>{ampliada.firstElementChild.src=i.src;ampliada.hidden=false};
+    f.append(el('figcaption','',titulo),i);fotos.append(f);
+  }
+  d.append(fotos);
+}
 function desenharEntrega(){
   const d=document.getElementById('entrega');
-  d.hidden=!estado||!estado.pedido||estado.aguardando!==VEZ_DO_MERGE;
+  const vez=estado&&estado.pedido?estado.aguardando:'';
+  d.hidden=vez!==VEZ_DO_MERGE&&vez!==VEZ_DA_REVISAO;
   d.replaceChildren();
-  if(d.hidden)return;
+  if(d.hidden){ampliada.hidden=true;return}
+  const p=estado.parecer;
+  if(p){
+    d.append(el('p','parecer'+(p.pode?'':' nao'),p.pode?'PODE APROVAR':'NÃO APROVE, porque '+p.motivo),
+      el('strong','','O que mudou'),el('p','mudou',p.mudou));
+    desenharVisual(d);
+  }else d.append(el('p','alerta','Parecer indisponível: veja o terminal. O visual não foi conferido.'));
+  if(vez!==VEZ_DO_MERGE||!p||p.pode!==true)return;
   const {pr,commit,fabrica}=estado.entrega||{};
   const m=typeof pr==='string'&&pr.match(PR);
-  if(!m||typeof commit!=='string'||!/^[0-9a-f]{40}$/.test(commit)){
-    d.textContent='link indisponível, use o do terminal';return;
+  if(!m||typeof commit!=='string'||!/^[0-9a-f]{40}$/.test(commit)||commit!==p.commit){
+    d.append(el('p','','link indisponível, use o do terminal'));return;
   }
   if(!Array.isArray(fabrica))d.append(el('p','alerta','ATENÇÃO: não foi possível conferir se esta PR altera a própria fábrica. Confira os arquivos no GitHub.'));
   else if(fabrica.length)d.append(el('p','alerta','ATENÇÃO: esta PR altera a própria fábrica: '+fabrica.join(', ')));

@@ -15,6 +15,10 @@ class Base(unittest.TestCase):
         self.agora = 1000.0
         self.falso(estado.time, "time", side_effect=lambda: self.agora)
         self.e = estado.vazio("pedido")
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.dados = Path(pasta.name)
+        self.falso(estado, "DADOS", new=self.dados)
 
     def falso(self, alvo, nome, **opcoes):
         p = mock.patch.object(alvo, nome, **opcoes)
@@ -164,6 +168,13 @@ class Entrega(Base):
         super().setUp()
         self.git = self.falso(estado.subprocess, "run")
         self.git.return_value = mock.Mock(returncode=0, stdout="README.md\0painel/estado.py\0")
+        self.e["parecer"] = {"pode": True, "commit": COMMIT}
+        self.e["visual"] = {"commit": COMMIT}
+
+    def test_visual_de_outro_commit_nao_entrega(self):
+        self.e["visual"] = {"commit": "b" * 40}
+        self.assertIn("entrega recusada", self.aplicar("entrega", PR, COMMIT))
+        self.assertNotIn("entrega", self.e)
 
     def test_aceita(self):
         self.aplicar("entrega", PR, COMMIT)
@@ -174,6 +185,13 @@ class Entrega(Base):
         self.aplicar("entrega", PR, COMMIT)
         self.assertIsNone(self.e["entrega"]["fabrica"])
 
+    def test_sem_parecer_favoravel_para_o_commit_nao_entrega(self):
+        for parecer in (None, {"pode": False, "commit": COMMIT}, {"pode": True, "commit": "b" * 40}):
+            with self.subTest(parecer=parecer):
+                self.e["parecer"] = parecer
+                self.assertIn("entrega recusada", self.aplicar("entrega", PR, COMMIT))
+                self.assertNotIn("entrega", self.e)
+
     def test_recusada_apaga_a_anterior(self):
         casos = ((), (PR,), (PR, COMMIT, "x"), (PR, "abc123"), (PR, "A" * 40),
                  (PR + "/files", COMMIT), (PR.replace("barbosarafael", "outro"), COMMIT),
@@ -183,6 +201,53 @@ class Entrega(Base):
                 self.aplicar("entrega", PR, COMMIT)
                 self.assertIn("entrega recusada", self.aplicar("entrega", *args))
                 self.assertNotIn("entrega", self.e)
+
+
+class Parecer(Base):
+    def setUp(self):
+        super().setUp()
+        git = self.falso(estado.subprocess, "run")
+        git.return_value = mock.Mock(returncode=0, stdout=COMMIT + "\n")
+        self.e["visual"] = {"situacao": "nada", "motivo": "", "commit": COMMIT}
+
+    def test_visual_de_outro_commit_ou_ausente_nao_vale(self):
+        for visual in (None, {"situacao": "ok", "commit": "b" * 40}):
+            for args in (("pode",), ("nao", "motivo")):
+                with self.subTest(visual=visual, args=args):
+                    self.e.update(visual=visual, parecer={"pode": True}, entrega={})
+                    self.assertIn("parecer recusado", self.parecer(*args))
+                    self.assertNotIn("parecer", self.e)
+                    self.assertNotIn("entrega", self.e)
+
+    def parecer(self, *args, mudou="Mudou a tela."):
+        with mock.patch.object(estado.sys, "stdin", io.StringIO(mudou)):
+            return self.aplicar("parecer", *args)
+
+    def test_pode_aprovar(self):
+        self.assertEqual(self.parecer("pode"), "PODE APROVAR\n")
+        self.assertEqual(self.e["parecer"], {"pode": True, "motivo": "", "mudou": "Mudou a tela.", "commit": COMMIT})
+
+    def test_nao_aprove_exige_motivo(self):
+        self.assertEqual(self.parecer("nao", "falta o botão"), "NÃO APROVE, porque falta o botão\n")
+        self.assertFalse(self.e["parecer"]["pode"])
+        for args, mudou in ((("nao",), "x"), (("talvez",), "x"), (("pode",), " ")):
+            with self.subTest(args=args), self.assertRaises(SystemExit):
+                self.parecer(*args, mudou=mudou)
+            self.assertNotIn("parecer", self.e)
+
+    def test_nova_imagem_invalida_o_parecer(self):
+        self.parecer("pode")
+        self.aplicar("visual", "falhou", COMMIT, "sem Chrome")
+        self.assertNotIn("parecer", self.e)
+        self.assertEqual(self.e["visual"], {"situacao": "falhou", "motivo": "sem Chrome", "commit": COMMIT})
+
+    def test_novo_pedido_apaga_imagens_e_parecer(self):
+        (self.dados / "fotos").mkdir()
+        (self.dados / "fotos" / "antes.png").write_bytes(b"x")
+        self.parecer("pode")
+        self.aplicar("novo", "outro")
+        self.assertFalse((self.dados / "fotos").exists())
+        self.assertNotIn("parecer", self.e)
 
 
 class Gravacao(Base):
