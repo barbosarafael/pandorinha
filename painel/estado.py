@@ -22,16 +22,66 @@ def vazio(pedido=""):
             "agentes": {a: {"tarefas": [], "resultado": "", "tempo": 0, "desde": None} for a in AGENTES}}
 
 
+def interromper(ag):
+    """Congela o agente no último sinal de atividade dele: a espera depois disso não conta."""
+    desde = ag.get("desde")
+    ate = max(ag.get("sinal") or 0, desde) if desde else time.time()
+    if desde:
+        ag["tempo"] = ag.get("tempo", 0) + ate - desde
+        ag["desde"] = None
+    paradas = []
+    for n, t in enumerate(ag["tarefas"]):
+        if t["inicio"] and not t["fim"] and not t.get("parada"):
+            t["parada"] = max(ate, t["inicio"])
+            paradas.append(n)
+    ag["interrompido"] = True
+    # Guardado para desfazer se o agente der sinal de que continua rodando.
+    ag["congelado"] = {"em": ate, "tarefas": paradas} if desde else None
+
+
+def interromper_rodando(e, menos=None):
+    for ag in e["agentes"].values():
+        if ag is not menos and ag.get("desde"):
+            interromper(ag)
+
+
+def retomar(ag):
+    ag.pop("interrompido", None)
+    ag.pop("congelado", None)
+
+
 def relogio(e, entrada):
-    """Chamado pelos hooks SubagentStart e SubagentStop: soma só o tempo em que o agente roda."""
+    """Chamado pelos hooks: soma só o tempo em que o agente roda.
+    SubagentStart e SubagentStop abrem e fecham; PreToolUse e PostToolUse são sinais de atividade;
+    Interrupt é o Esc, que não diz qual agente parou."""
+    evento = entrada.get("hook_event_name")
+    if evento == "Interrupt":
+        interromper_rodando(e)
+        return e
     ag = e["agentes"].get(entrada.get("agent_type"))
     if ag is None:
         return e
-    if entrada.get("hook_event_name") == "SubagentStart":
-        ag["desde"] = time.time()
-    elif entrada.get("hook_event_name") == "SubagentStop" and ag.get("desde"):
+    if evento == "SubagentStart":
+        # A fábrica aciona um de cada vez: quem ainda parecia rodar tinha parado.
+        interromper_rodando(e, menos=ag)
+        if ag.get("desde"):
+            interromper(ag)
+        retomar(ag)
+        ag["id"] = entrada.get("agent_id")
+        ag["desde"] = ag["sinal"] = time.time()
+    elif evento == "SubagentStop" and ag.get("desde"):
         ag["tempo"] = ag.get("tempo", 0) + time.time() - ag["desde"]
         ag["desde"] = None
+    elif evento in ("PreToolUse", "PostToolUse") and entrada.get("agent_id"):
+        congelado = ag.get("congelado")
+        # Só um novo uso de ferramenta pelo mesmo agente prova que ele não parou.
+        if evento == "PreToolUse" and congelado and entrada["agent_id"] == ag.get("id"):
+            ag["desde"] = congelado["em"]
+            for n in congelado["tarefas"]:
+                ag["tarefas"][n].pop("parada", None)
+            retomar(ag)
+        if ag.get("desde"):
+            ag["sinal"] = time.time()
     return e
 
 
@@ -168,8 +218,8 @@ def aplicar(e, cmd, args):
     if cmd == "aguardar":
         e["aguardando"] = " ".join(args)
         # Na vez da pessoa nenhum agente roda: relógio aberto é de chamada interrompida.
+        interromper_rodando(e)
         for ag in e["agentes"].values():
-            ag["desde"] = None
             # Tarefa aberta para de contar e continua parada depois de liberar.
             for t in ag["tarefas"]:
                 if t["inicio"] and not t["fim"] and not t.get("parada"):
@@ -178,13 +228,17 @@ def aplicar(e, cmd, args):
     if cmd == "liberar":
         e["aguardando"] = ""
         return e
-    if cmd not in ("tarefas", "iniciar", "concluir", "resultado") or not args or args[0] not in AGENTES:
-        sys.exit("uso: estado.py novo|correcao|aguardar|liberar|visual|parecer|entrega|tarefas|iniciar|concluir|resultado ...")
+    if cmd not in ("tarefas", "iniciar", "concluir", "resultado", "interrompido") or not args or args[0] not in AGENTES:
+        sys.exit("uso: estado.py novo|correcao|aguardar|liberar|visual|parecer|entrega|tarefas|iniciar|concluir|resultado|interrompido ...")
     ag = e["agentes"][args[0]]
     if cmd == "tarefas":
         for nome in args[1:]:
             ag["tarefas"].append({"nome": nome, "inicio": None, "fim": None})
             print(f"{len(ag['tarefas'])}: {nome}")
+    elif cmd == "interrompido":
+        # O coordenador soube da parada; repetir não muda nada.
+        if not ag.get("interrompido"):
+            interromper(ag)
     elif cmd == "resultado":
         ag["resultado"] = (" ".join(args[1:]) or sys.stdin.read()).strip()
     else:
@@ -193,8 +247,10 @@ def aplicar(e, cmd, args):
             sys.exit("tarefa inexistente")
         t = ag["tarefas"][n - 1]
         if cmd == "iniciar":
-            t["inicio"], t["fim"] = time.time(), None
-            t.pop("parada", None)
+            parada = t.pop("parada", None)
+            # Tarefa que estava parada soma por cima do que já tinha.
+            feito = parada - t["inicio"] if parada and not t["fim"] else 0
+            t["inicio"], t["fim"] = time.time() - feito, None
         else:
             t["inicio"] = t["inicio"] or time.time()
             t["fim"] = t.get("parada") or time.time()

@@ -30,8 +30,8 @@ class Base(unittest.TestCase):
             self.e = estado.aplicar(self.e, cmd, list(args))
         return saida.getvalue()
 
-    def relogio(self, evento, agente="construtor"):
-        entrada = {"hook_event_name": evento, "agent_type": agente}
+    def relogio(self, evento, agente="construtor", **extra):
+        entrada = {"hook_event_name": evento, "agent_type": agente, **extra}
         with mock.patch.object(estado.sys, "stdin", io.StringIO(json.dumps(entrada))):
             self.aplicar("relogio")
 
@@ -63,21 +63,106 @@ class RelogioDoAgente(Base):
         self.relogio("SubagentStart", "outro")
         self.assertEqual(json.dumps(self.e), antes)
 
-    def test_pausa_na_vez_da_pessoa_e_retoma(self):
+    def test_vez_da_pessoa_guarda_o_tempo_e_retoma(self):
         self.relogio("SubagentStart")
         self.agora += 10
-        self.relogio("SubagentStop")
-        self.relogio("SubagentStart")  # chamada interrompida: fica aberta
+        self.relogio("PreToolUse", agent_id="a1")
+        self.agora += 100
         self.aplicar("aguardar", "aprovar")
         self.assertIsNone(self.agente()["desde"])
-        self.agora += 100
-        self.aplicar("liberar")
-        self.relogio("SubagentStop")
+        self.assertTrue(self.agente()["interrompido"])
         self.assertEqual(self.agente()["tempo"], 10)
+        self.aplicar("liberar")
+        self.relogio("SubagentStop")  # aviso atrasado não soma nem tira a marca
+        self.assertTrue(self.agente()["interrompido"])
         self.relogio("SubagentStart")
+        self.assertNotIn("interrompido", self.agente())
         self.agora += 7
         self.relogio("SubagentStop")
         self.assertEqual(self.agente()["tempo"], 17)
+
+
+class Interrupcao(Base):
+    """Agente parado sem o aviso de fim."""
+
+    def setUp(self):
+        super().setUp()
+        self.aplicar("tarefas", "construtor", "A")
+        self.relogio("SubagentStart", agent_id="a1")
+        self.aplicar("iniciar", "construtor", "1")
+        self.agora += 10
+        self.relogio("PostToolUse", agent_id="a1")
+        self.agora += 500  # parado, esperando
+
+    def conferir_parado(self):
+        ag = self.agente()
+        self.assertEqual((ag["tempo"], ag["desde"], ag.get("interrompido")), (10, None, True))
+        self.assertEqual(self.tarefa()["parada"] - self.tarefa()["inicio"], 10)
+
+    def test_ensaio_b_roda_de_novo_e_soma_sem_a_espera(self):
+        self.relogio("SubagentStart", agent_id="a2")
+        self.assertNotIn("interrompido", self.agente())
+        self.aplicar("iniciar", "construtor", "1")
+        self.agora += 5
+        self.aplicar("concluir", "construtor", "1")
+        self.relogio("SubagentStop", agent_id="a2")
+        self.assertEqual(self.agente()["tempo"], 15)
+        self.assertEqual(self.tarefa()["fim"] - self.tarefa()["inicio"], 15)
+
+    def test_aviso_do_coordenador(self):
+        self.aplicar("interrompido", "construtor")
+        self.conferir_parado()
+        self.agora += 100
+        self.aplicar("interrompido", "construtor")  # repetido não muda nada
+        self.conferir_parado()
+
+    def test_coordenador_marca_mesmo_com_o_relogio_ja_fechado(self):
+        self.relogio("SubagentStop", agent_id="a1")
+        self.aplicar("interrompido", "construtor")
+        self.assertTrue(self.agente()["interrompido"])
+        self.assertIn("parada", self.tarefa())
+
+    def test_esc(self):
+        self.relogio("Interrupt", None, source="user", reason="stop")
+        self.conferir_parado()
+
+    def test_outro_agente_comeca(self):
+        self.relogio("SubagentStart", "revisor", agent_id="r1")
+        self.conferir_parado()
+        self.assertEqual(self.agente("revisor")["desde"], self.agora)
+
+    def test_vez_da_pessoa(self):
+        self.aplicar("aguardar", "aprovar")
+        self.conferir_parado()
+
+    def test_agente_de_fora_da_fabrica_nao_para_ninguem(self):
+        antes = json.dumps(self.e)
+        self.relogio("SubagentStart", "Explore", agent_id="x")
+        self.relogio("PreToolUse", "Explore", agent_id="x")
+        self.relogio("PreToolUse", None)  # o próprio coordenador
+        self.assertEqual(json.dumps(self.e), antes)
+
+    def test_quem_segue_rodando_volta_a_contar_sem_perder_nada(self):
+        self.relogio("Interrupt", None)
+        self.relogio("PreToolUse", agent_id="a1")
+        self.assertNotIn("interrompido", self.agente())
+        self.assertNotIn("parada", self.tarefa())
+        self.relogio("SubagentStop", agent_id="a1")
+        self.assertEqual(self.agente()["tempo"], 510)
+
+    def test_sinal_de_outra_chamada_nao_retoma(self):
+        self.aplicar("interrompido", "construtor")
+        self.relogio("PreToolUse", agent_id="velho")
+        self.relogio("PostToolUse", agent_id="a1")  # fim de comando cortado
+        self.conferir_parado()
+
+    def test_fim_normal_nao_vira_interrompido(self):
+        self.relogio("SubagentStop", agent_id="a1")
+        self.relogio("Interrupt", None)
+        self.relogio("SubagentStart", "revisor")
+        self.aplicar("aguardar", "aprovar")
+        self.assertNotIn("interrompido", self.agente())
+        self.assertEqual(self.agente()["tempo"], 510)
 
 
 class RelogioDaTarefa(Base):

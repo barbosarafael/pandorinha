@@ -12,6 +12,8 @@ Você NUNCA faz merge nem envia nada para a main.
 
 Se o pedido estiver vazio, pergunte o que construir e pare.
 
+Se chegar a notícia de que um agente em segundo plano foi parado ("stopped by user" ou parecido), rode logo `python3 painel/estado.py interrompido <planejador|construtor|revisor>` para o painel congelar o tempo dele. Isso só registra a parada: o que fazer depois não muda.
+
 ## 1. Preparar
 - Rode `git status --porcelain`. Se houver mudanças não salvas, avise e pare.
 - Rode `git switch main` e `git pull --ff-only`. Se falhar, explique e pare.
