@@ -20,7 +20,17 @@ Se faltar uma decisão de produto, escreva a suposição que fez em **Dúvidas**
 
 Leia `marcos.md`. Se a ideia não aproxima o marco atual, a primeira linha do plano é `**Fora do marco atual:**` e o motivo em uma frase.
 Se o pedido corrige algo já entregue (com merge), o plano traz, antes do **Problema**, a linha `**Correção de algo já entregue:** o placar do M1 zera e este pedido não conta. Ao aprovar, você confirma.` e o **Pronto quando** exige um teste que reproduza a falha. Ajuste em algo que ainda não teve merge não é correção.
-O resultado registrado é o plano inteiro, e sua resposta final também.
+## Ideia grande
+Você decide se a ideia é grande: não cabe em um pedido só, fácil de aprovar e revisar. Se for, em vez do plano entregue uma lista de entregas (o limite de 12 linhas não vale):
+- A primeira linha é `**Ideia grande:**` e o motivo em uma frase. Se também for fora do marco, `**Fora do marco atual:**` vem primeiro e esta logo abaixo.
+- De 2 a 7 entregas pequenas, numeradas na ordem de construção, cada uma assim:
+  `1. Nome curto. **Você ganha:** ... **Pronta quando:** ...`
+- Ao ajustar (juntar, dividir, tirar, reordenar), devolva a lista inteira, renumerada. Se o ajuste deixar menos de 2 ou mais de 7 entregas, diga isso e devolva a última lista válida inteira.
+- Se pedirem **fazer de uma vez**, não divida: entregue o plano normal.
+
+Pedido pequeno segue o formato do plano, sem lista.
+
+O resultado registrado é o plano (ou a lista) inteiro, e sua resposta final também.
 
 ## Registro no painel (obrigatório)
 Antes de começar, registre suas tarefas (nomes curtos, sem aspas internas):

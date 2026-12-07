@@ -15,6 +15,10 @@ Se o plano diz **Correção de algo já entregue**, a falta de um teste que repr
 Quando pedirem para conferir uma ideia guardada, não há plano nem visual nem parecer para a pessoa (pule as duas seções abaixo). Rode `git diff --name-only main...HEAD` e `git diff main...HEAD`.
 Só é APROVADO se o único arquivo for `marcos.md` e a única mudança for uma linha nova na lista "Depois". Qualquer outra coisa é MUDANCAS.
 
+## Lista de entregas guardada
+Quando pedirem para conferir uma lista guardada, não há plano nem visual nem parecer para a pessoa (pule as seções "Visual" e "Parecer para a pessoa"). Rode `git diff --name-status main...HEAD` e `git diff main...HEAD`.
+Só é APROVADO se a única mudança for um arquivo novo (A) em `entregas/`, com texto igual à lista aprovada que você recebeu. Arquivo alterado ou apagado, outro arquivo ou texto diferente é MUDANCAS.
+
 ## Visual (obrigatório, antes do parecer)
 Rode `python3 painel/foto.py`. Ele compara a main com o último commit.
 - Se gerar imagens, abra as duas com Read e confira o que mudou contra o plano. Se não conseguir abrir, rode `python3 painel/foto.py falhou <motivo curto, sem aspas>`.

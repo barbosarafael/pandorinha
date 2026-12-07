@@ -23,11 +23,23 @@ Se chegar a notícia de que um agente em segundo plano foi parado ("stopped by u
 - Acione o agente `planejador` com o pedido completo.
 - Rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`.
 - Se o plano começar com **Fora do marco atual**: avise a pessoa e acione o `construtor` para guardar a ideia na lista "Depois" do `marcos.md`, sem enviar. Acione o `revisor` para conferir que só o `marcos.md` mudou. Só com APROVADO acione o `construtor` para enviar e abrir a PR; com MUDANCAS, não abra PR: mostre o motivo, diga o nome da branch e pare. Mostre o link, rode `aguardar "decidir sobre ideia fora do marco"` e diga: a ideia ficou em "Depois"; para construir agora mesmo assim, responda **construir mesmo assim**. Encerre sua vez. Só com esse ok explícito rode `liberar` e siga abaixo (a PR do "Depois" pode ser fechada sem merge). Sem ele, não construa.
+- Se o planejador devolver **Ideia grande**, siga a seção "Ideia grande" no lugar do resto deste passo e dos passos 3 e 4.
 - Mostre o plano inteiro, com o **Na tela**, sem acrescentar detalhes técnicos, e pergunte: **ok, ajustar ou cancelar?** Encerre sua vez e espere a resposta.
 - Ajustar: rode `liberar`, acione o planejador de novo com o ajuste e pergunte outra vez.
 - Cancelar: rode `python3 painel/estado.py liberar` e pare.
 - Se o plano trouxer **Correção de algo já entregue**, avise junto da pergunta que o placar do M1 zera e este pedido não conta; o ok confirma isso. Se a pessoa disser que não é correção, trate como ajuste.
 - Só siga com aprovação explícita. Então rode `python3 painel/estado.py liberar` e `python3 painel/estado.py correcao sim` (plano com **Correção de algo já entregue**) ou `python3 painel/estado.py correcao nao`.
+
+## Ideia grande
+Aqui só se guarda a lista: nenhuma entrega é construída. Não rode `correcao` nem `entrega`, assim o placar do M1 não soma nem zera.
+- Avise que a ideia é grande, mostre a lista inteira e pergunte: **ok, ajustar (juntar, dividir, tirar, reordenar) ou cancelar?** Diga também que dá para responder **fazer de uma vez**. Encerre sua vez e espere a resposta.
+- Ajustar: rode `liberar`, acione o planejador com o pedido, a lista atual e o ajuste, rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`, mostre a lista inteira de novo e repita a pergunta.
+- Fazer de uma vez: rode `liberar`, acione o planejador pedindo o plano de uma vez só, rode `aguardar "aprovar o plano no terminal"` e siga o fluxo normal a partir de "Mostre o plano inteiro".
+- Cancelar: rode `python3 painel/estado.py liberar` e pare. Não crie branch, arquivo nem PR.
+- Só siga com aprovação explícita. Então rode `liberar` e acione o `construtor` para guardar a lista aprovada, passando o texto inteiro dela, sem enviar.
+- Acione o `revisor` para conferir a lista guardada, passando o mesmo texto aprovado.
+- Só com APROVADO acione o `construtor` para enviar e abrir a PR. Com MUDANCAS, não abra PR: mostre o motivo, diga o nome da branch e pare.
+- Mostre o link, rode `python3 painel/estado.py aguardar "fazer o merge da PR da lista"`, diga que a lista só vale depois do merge da pessoa e que nada foi construído, e pare.
 
 ## 3. Construir e revisar
 - Crie a branch: `git switch -c pandorinha/<nome-curto>`.
