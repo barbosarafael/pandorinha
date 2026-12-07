@@ -37,6 +37,36 @@ BARRADOS = (
     "cat <<'FIM'\ntexto\nFIM\ngit push origin main",
 )
 
+# Brechas: git por caminho completo, dentro de um shell e opções juntas.
+CAMINHO_COMPLETO = (
+    "/usr/bin/git push origin main",
+    "/usr/bin/git push --force origin trabalho",
+    "/usr/bin/git switch main && git push",
+)
+DENTRO_DE_SHELL = (
+    'bash -c "git push origin main"',
+    "sh -c 'git push origin main'",
+    "zsh -c 'git push origin main'",
+    "bash -lc 'git push origin main'",
+    "/bin/bash -c 'git push origin main'",
+    "bash -e -c 'git push origin main'",
+    "bash -o pipefail -c 'git push origin main'",
+    "cd /x && bash -c 'git push origin main'",
+    'bash -c "cd /x && git push origin main"',
+    'bash -c "echo ok; git push -f origin trabalho"',
+    'bash -c "git switch main && git push"',
+    "git switch main && bash -c 'git push'",
+    "bash -c 'git switch main'; git push",
+    """bash -c "sh -c 'git push origin main'" """,
+    "bash -c '/usr/bin/git push origin main'",
+)
+OPCOES_JUNTAS = (
+    "git push -uf origin trabalho",
+    "git push -fu origin trabalho",
+    "/usr/bin/git push -uf origin trabalho",
+    "bash -c 'git push -fu origin trabalho'",
+)
+
 # Liberados numa branch de trabalho.
 LIBERADOS = (
     "git push",
@@ -51,8 +81,20 @@ LIBERADOS = (
     "python3 painel/estado.py resultado construtor <<'FIM'\ngh pr merge fica com a pessoa\nFIM",
 )
 
+LIBERADOS += (
+    "/usr/bin/git push",
+    "/usr/bin/git push -u origin HEAD",
+    "/usr/bin/git push origin pandorinha/exemplo",
+    "bash -c 'git push'",
+    "bash -lc 'git push -u origin HEAD'",
+    '/bin/sh -c "cd /x && git push -u origin pandorinha/exemplo"',
+    "git push -u origin pandorinha/exemplo",
+    'git commit -m "explica o bash -c"',
+)
+
 # Dependem da branch: barrados quando se está na main.
-SEM_DESTINO = ("git push", "git push origin", "git push -u origin HEAD")
+SEM_DESTINO = ("git push", "git push origin", "git push -u origin HEAD",
+               "/usr/bin/git push", "bash -c 'git push -u origin HEAD'")
 
 
 class Bloqueio(unittest.TestCase):
@@ -73,6 +115,11 @@ class Bloqueio(unittest.TestCase):
 
     def test_barrados(self):
         for comando in BARRADOS:
+            with self.subTest(comando=comando):
+                self.assertEqual(self.bash(comando), 2)
+
+    def test_brechas_barradas(self):
+        for comando in CAMINHO_COMPLETO + DENTRO_DE_SHELL + OPCOES_JUNTAS:
             with self.subTest(comando=comando):
                 self.assertEqual(self.bash(comando), 2)
 

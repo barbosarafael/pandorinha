@@ -4,6 +4,12 @@
 import json, re, shlex, subprocess, sys
 
 PROTEGIDAS = {"main", "master"}
+# Um shell (com ou sem caminho), suas opções e o -c (sozinho ou junto, como -lc).
+SHELL_C = re.compile(
+    r"(?<![\w./-])(?:[\w./-]*/)?(?:bash|sh|zsh)"
+    r"(?:[ \t]+(?:[-+][oO][ \t]+\w+|--[\w-]+|-[a-bd-zA-Z]+))*"
+    r"[ \t]+-[a-zA-Z]*c[a-zA-Z]*(?:[ \t]+-[-a-zA-Z]*)*[ \t]+"
+)
 
 
 def bloquear(motivo):
@@ -31,8 +37,28 @@ def branch_atual(cwd):
     return r.stdout.strip()
 
 
+def abrir_shells(cmd):
+    """Troca cada `bash -c "..."` (ou sh, zsh) pelo comando de dentro, para valerem as mesmas regras."""
+    pos = 0
+    while m := SHELL_C.search(cmd, pos):
+        leitor = shlex.shlex(cmd[m.end():], posix=True, punctuation_chars=True)
+        leitor.whitespace_split = True
+        leitor.commenters = ""
+        try:
+            dentro = leitor.get_token()
+        except ValueError:  # aspas sem fechar: não há comando para abrir
+            dentro = None
+        if not dentro:
+            pos = m.end()
+            continue
+        depois = cmd[m.end() + leitor.instream.tell():]
+        cmd = f"{cmd[:m.start()]}\n{sem_heredoc(dentro)}\n{depois}"
+        pos = m.start()  # o que foi aberto pode ter outro shell dentro
+    return cmd
+
+
 def verificar(cmd, cwd):
-    cmd = sem_heredoc(cmd).replace("\\\n", " ")
+    cmd = abrir_shells(sem_heredoc(cmd).replace("\\\n", " "))
     trocou_para_main = False
     for parte in re.split(r"&&|\|\||[;|\n&()`]", cmd):
         try:
@@ -44,9 +70,10 @@ def verificar(cmd, cwd):
             bloquear("merge de PR")
         if re.search(r"\bgh\b.*\bapi\b.*(merge|git/refs)", texto):
             bloquear("merge ou alteração de branch pela API")
-        if "git" not in p:
+        git = next((i for i, a in enumerate(p) if a.rsplit("/", 1)[-1] == "git"), None)
+        if git is None:
             continue
-        resto = p[p.index("git") + 1:]
+        resto = p[git + 1:]
         if ("switch" in resto or "checkout" in resto) and PROTEGIDAS & set(resto):
             trocou_para_main = True
         if "push" not in resto:
@@ -54,7 +81,8 @@ def verificar(cmd, cwd):
         args = resto[resto.index("push") + 1:]
         opcoes = [a for a in args if a.startswith("-")]
         alvos = [a for a in args if not a.startswith("-")][1:]
-        if any(o.startswith("--force") or o in ("-f", "--all", "--mirror") for o in opcoes):
+        # -f pode vir junto de outras (-uf); depois de um -o o resto é valor, não opção.
+        if any(o.startswith("--force") or o in ("--all", "--mirror") or re.match(r"-[^-o]*f", o) for o in opcoes):
             bloquear("force push ou push de todas as branches")
         destinos = [a.lstrip("+").split(":")[-1].removeprefix("refs/heads/") for a in alvos]
         if PROTEGIDAS & set(destinos) or any(a.startswith("+") for a in alvos):
