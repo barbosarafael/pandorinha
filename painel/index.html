@@ -27,6 +27,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 </head>
 <body>
 <p id="pedido">Nenhum pedido ainda. No Claude Code, use /build.</p>
+<p id="total" hidden></p>
 <div id="aviso" hidden></div>
 <div id="cards"></div>
 <script>
@@ -36,8 +37,13 @@ const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=
 const fmt=s=>s===null?'--:--':String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
 const dur=t=>t.inicio?Math.max(0,(t.fim||t.parada||Date.now()/1000)-t.inicio):null;
 const rodandoT=t=>t.inicio&&!t.fim&&!t.parada;
+const medido=a=>a.desde||a.tempo?(a.tempo||0)+(a.desde?Math.max(0,Date.now()/1000-a.desde):0):null;
 function desenhar(){
-  if(!estado||!estado.pedido)return;
+  const tg=document.getElementById('total');
+  tg.hidden=!estado||!estado.pedido;
+  if(tg.hidden)return;
+  const tempos=Object.keys(NOMES).map(id=>medido(estado.agentes[id])).filter(s=>s!==null);
+  tg.textContent='Tempo dos agentes: '+fmt(tempos.length?tempos.reduce((x,y)=>x+y):null);
   document.getElementById('pedido').textContent='Pedido: '+estado.pedido;
   const av=document.getElementById('aviso');
   av.hidden=!estado.aguardando;av.textContent='Sua vez: '+estado.aguardando;
@@ -45,7 +51,7 @@ function desenhar(){
   for(const [id,nome] of Object.entries(NOMES)){
     const a=estado.agentes[id],ts=a.tarefas;
     const ativo=ts.some(rodandoT);
-    const total=a.desde||a.tempo?(a.tempo||0)+(a.desde?Math.max(0,Date.now()/1000-a.desde):0):null;
+    const total=medido(a);
     const c=el('div','card'+(ativo?' ativo':''));
     const topo=el('div','topo');topo.append(el('span','',nome),el('span','tempo',fmt(total)));c.append(topo);
     for(const t of ts){
