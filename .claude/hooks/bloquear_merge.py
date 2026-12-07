@@ -22,7 +22,7 @@ def sem_heredoc(cmd):
     Lê o comando como o shell: `<<` entre aspas ou em comentário é só texto.
     Na dúvida, para de esconder e todas as linhas restantes são examinadas."""
     saida, pendentes = [], []  # pendentes: (fim, é <<-, esconde, nível)
-    pilha = []  # o que está aberto: aspas duplas, "$(" ou "("
+    pilha = []  # o que está aberto: aspas duplas, "$(" (parte de uma palavra) ou "("
     inicio = i = 0  # início do trecho ainda não copiado e posição de leitura
     palavra_nova = True
     while i < len(cmd):
@@ -58,7 +58,7 @@ def sem_heredoc(cmd):
             palavra_nova = True
             i += 3
         elif resto.startswith("<<"):
-            m = re.compile(r"""<<(-?)[ \t]*(['"])(\w+)\2(?=[\s;&|<>()]|$)""").match(cmd, i)
+            m = re.compile(r"""<<(-?)[ \t]*(['"])(\w+)\2(?=[ \t\n;&|<>()]|$)""").match(cmd, i)
             if not m:  # sem aspas ou formato incomum
                 break
             linha = cmd[cmd.rfind("\n", 0, i) + 1:].split("\n", 1)[0]
@@ -69,14 +69,18 @@ def sem_heredoc(cmd):
         elif resto.startswith(("$'", "((")) or (comeco and re.match(r"case\s|\w+\[", cmd[i:])):
             break
         elif c == "(":
-            pilha.append("(")
+            antes = cmd[max(i - 2, 0):i]
+            # `a=(`, `@(` e afins, ou linha unida antes do `(`: não dá para saber onde a palavra acaba.
+            if antes == "\\\n" or antes.endswith(tuple("=@!?*+")):
+                break
+            pilha.append("$(" if antes.endswith(("<", ">")) else "(")  # <( e >(
             palavra_nova = True
             i += 1
         elif c == ")":
             if not pilha or any(nivel >= len(pilha) for *_, nivel in pendentes):
                 break
-            pilha.pop()
-            palavra_nova = True
+            # Depois de $( ), <( ) ou >( ) a palavra continua: um `#` colado é texto.
+            palavra_nova = pilha.pop() == "("
             i += 1
         elif c == "\n" and pendentes:
             i += 1

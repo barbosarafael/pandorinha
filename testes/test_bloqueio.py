@@ -146,6 +146,21 @@ APOS_MARCADOR_FALSO += tuple(
     f"bash -c {shlex.quote(comando)}" for comando in APOS_MARCADOR_FALSO
 )
 
+# `#` colado no `)` de $( ), <( ) ou >( ) é texto: as aspas seguintes abrem um argumento.
+APOS_MARCADOR_FALSO += tuple(
+    f"echo {abre}true)#\"\n<<'EOF'\n{meio}\"\n{acao}\nEOF"
+    for abre in ("$(", "<(", ">(", "$\\\n(", "<\\\n(", "a=(", "@(")
+    for meio in ("  EOF\n", "")
+    for acao in ("gh pr merge 7", "git push origin main")
+)
+
+# \r e \xa0 fazem parte do marcador para o shell.
+APOS_MARCADOR_FALSO += tuple(
+    f"cat <<'EOF'{extra}\nx\nEOF{extra}\n{acao}\nEOF"
+    for extra in ("\r", "\xa0", "\v", "\f")
+    for acao in ("gh pr merge 7", "git push origin main")
+)
+
 # Heredoc de verdade: o texto continua sendo só texto.
 TEXTO = "gh pr merge 7\ngit push origin main\n"
 HEREDOC_REAL = (
@@ -157,6 +172,11 @@ HEREDOC_REAL = (
     f"""gh pr create --title t --body "$(cat <<'FIM'\n{TEXTO}FIM\n)\"""",
     f"""# it's\necho "(" && cat <<'FIM'\n{TEXTO}FIM""",
     f"bash -c {shlex.quote(chr(10).join(['cat <<' + chr(39) + 'FIM' + chr(39), TEXTO + 'FIM']))}",
+)
+
+HEREDOC_REAL += tuple(
+    f"{antes}\ncat <<'FIM'\n{TEXTO}FIM"
+    for antes in ("echo $(true)#nota", "cat <(true) >(cat)", "(true)# it's", 'echo "$(true)#"')
 )
 
 # Dependem da branch: barrados quando se está na main.
