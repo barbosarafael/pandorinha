@@ -20,7 +20,8 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 ## 2. Planejar
 - Acione o agente `planejador` com o pedido completo.
 - Rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`.
-- Mostre o plano e pergunte: **ok, ajustar ou cancelar?** Encerre sua vez e espere a resposta.
+- Se o plano começar com **Fora do marco atual**: avise a pessoa e acione o `construtor` para guardar a ideia na lista "Depois" do `marcos.md` (é a única PR sem revisor). Mostre o link, rode `aguardar "decidir sobre ideia fora do marco"` e diga: a ideia ficou em "Depois"; para construir agora mesmo assim, responda **construir mesmo assim**. Encerre sua vez. Só com esse ok explícito rode `liberar` e siga abaixo (a PR do "Depois" pode ser fechada sem merge). Sem ele, não construa.
+- Mostre o plano inteiro, com o **Na tela**, sem acrescentar detalhes técnicos, e pergunte: **ok, ajustar ou cancelar?** Encerre sua vez e espere a resposta.
 - Ajustar: rode `liberar`, acione o planejador de novo com o ajuste e pergunte outra vez.
 - Cancelar: rode `python3 painel/estado.py liberar` e pare.
 - Só siga com aprovação explícita. Então rode `python3 painel/estado.py liberar`.
@@ -30,7 +31,7 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 - Acione o `construtor` com o plano aprovado.
 - Acione o `revisor` com o plano aprovado.
 - Na 1ª reprovação (parecer MUDANCAS), acione o construtor com os apontamentos e revise de novo. Só há 1 correção automática.
-- Na 2ª reprovação, rode `python3 painel/estado.py aguardar "decidir sobre a revisão"`, mostre os motivos e pergunte: **tentar de novo, ajustar o plano ou cancelar?** Encerre sua vez e espere a resposta. Sem uma escolha clara, pergunte outra vez.
+- Na 2ª reprovação, rode `python3 painel/estado.py aguardar "decidir sobre a revisão"`, mostre **não aprove, porque...** em linguagem de produto, a situação do visual e pergunte: **tentar de novo, ajustar o plano ou cancelar?** Encerre sua vez e espere a resposta. Sem uma escolha clara, pergunte outra vez.
   - Tentar de novo: rode `liberar`, acione o construtor com os apontamentos para mais uma correção e revise de novo. Se reprovar, repita esta pergunta.
   - Ajustar o plano: rode `liberar`, acione o planejador com o pedido, o plano atual, os motivos e o ajuste. Rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`, mostre o novo plano e pergunte **ok, ajustar ou cancelar?** Só siga com aprovação explícita. Então rode `liberar`, continue na mesma branch (não crie outra), acione o construtor e o revisor com o novo plano e zere a contagem de reprovações. Cancelar aqui tem o mesmo efeito da opção Cancelar abaixo.
   - Cancelar: rode `python3 painel/estado.py liberar` e `git switch main`. Não abra PR nem apague a branch; diga o nome dela. Se a troca falhar ou houver mudanças não salvas, avise e não descarte nada.
@@ -40,5 +41,6 @@ Se o pedido estiver vazio, pergunte o que construir e pare.
 - Com parecer APROVADO, anote o commit revisado (`git rev-parse HEAD`) e acione o `construtor` para enviar a branch e abrir a PR.
 - Rode `python3 painel/estado.py entrega <link da PR> <commit revisado>`.
 - Rode `python3 painel/estado.py aguardar "revisar e fazer o merge da PR"`.
-- Mostre o link da PR, o que mudou e o parecer.
+- Mostre, sem jargão: o parecer (**pode aprovar** ou **não aprove, porque...**), o que mudou em 2 ou 3 frases, o visual e o link da PR. Visual: "veja antes e depois no painel", "nada muda na tela" ou "sem imagem: <motivo>. O visual não foi conferido."
+- Nunca coloque imagens no Git nem na PR.
 - Se `git diff --name-only main...HEAD` incluir `.claude/`, `painel/` ou `CLAUDE.md`, escreva em destaque: **ATENÇÃO: esta PR altera a própria fábrica**, e liste os arquivos.

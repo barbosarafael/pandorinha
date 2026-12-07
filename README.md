@@ -4,7 +4,7 @@ Você pede, os agentes planejam, constroem e revisam. Você aprova o plano e faz
 
 ## Instalar (uma vez, no Linux)
 
-Precisa de: Claude Code logado na conta Pro, `git`, `gh` e `python3`.
+Precisa de: Claude Code logado na conta Pro, `git`, `gh`, `python3` e Google Chrome (para as imagens antes e depois).
 
 ```bash
 gh auth login
@@ -40,8 +40,10 @@ Aceite confiar na pasta e digite:
 ```
 
 1. Leia o plano e responda `ok`, `ajustar ...` ou `cancelar`.
-2. O Claude Code pode pedir permissão para editar, fazer commit e enviar a branch. Leia antes de aceitar.
-3. Abra a PR, revise e faça o merge no GitHub.
+2. A rotina (testar, salvar, enviar, abrir a PR) não pede permissão; mudar as regras da fábrica pede.
+3. No painel, veja o parecer e o antes e depois. Abra a PR e faça o merge no GitHub.
+
+Mais detalhes no `guia.md`.
 
 Depois do merge: `git switch main && git pull` e reinicie o Claude Code.
 
@@ -54,7 +56,7 @@ python3 -m unittest discover -s testes
 ```
 
 Não precisa instalar nada. Eles conferem os relógios, os estados do painel e o bloqueio de merge,
-sem mexer no painel real e sem fazer merge ou push. O visual do painel não é testado.
+sem mexer no painel real e sem fazer merge ou push. O visual do painel não é testado automaticamente.
 Um teste falhando não impede o merge no GitHub: olhe o resultado na PR antes.
 
 ## Teste de sucesso

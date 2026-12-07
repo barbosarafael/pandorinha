@@ -25,6 +25,10 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 
 Se um pedido precisar de correção depois do merge, a contagem zera e a falha vira um teste.
 
+## Depois
+
+Ideias fora do marco atual ficam guardadas aqui.
+
 ## Como escolher o próximo pedido
 
 Ele precisa aproximar o marco atual. Melhoria que não aproxima fica para depois.

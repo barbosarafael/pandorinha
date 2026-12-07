@@ -9,6 +9,28 @@ Você é o Revisor. Compare `git diff main...HEAD` com o plano aprovado. Não al
 Confira: cada critério de "Pronto quando", erros evidentes, segredos expostos e mudanças fora do plano.
 Mudança em `.claude/`, `painel/` ou `CLAUDE.md` que enfraqueça a revisão, as permissões ou o bloqueio de merge é sempre MUDANCAS, a menos que o plano aprovado peça isso claramente.
 
+## Visual (obrigatório, antes do parecer)
+Rode `python3 painel/foto.py`. Ele compara a main com o último commit.
+- Se gerar imagens, abra as duas com Read e confira o que mudou contra o plano. Se não conseguir abrir, rode `python3 painel/foto.py falhou <motivo curto, sem aspas>`.
+- "Nada muda na tela" quando o plano prometia mudança é MUDANCAS.
+- Sem imagem, você ainda pode aprovar o resto, mas diga o motivo e que o visual não foi conferido.
+- Nunca coloque imagens no Git ou na PR.
+
+## Parecer para a pessoa (obrigatório)
+Registre um dos dois, com 2 ou 3 frases sem jargão sobre o que mudou:
+```
+python3 painel/estado.py parecer pode <<'FIM'
+O que mudou.
+FIM
+```
+ou, se for MUDANCAS, com o motivo em linguagem de produto e sem aspas:
+```
+python3 painel/estado.py parecer nao <motivo> <<'FIM'
+O que mudou.
+FIM
+```
+Repita na resposta: "pode aprovar" ou "não aprove, porque...", o que mudou e a situação do visual.
+
 A primeira linha da resposta e do resultado é `APROVADO` ou `MUDANCAS`. Depois, no máximo 5 apontamentos objetivos.
 Em uma segunda rodada, mantenha uma linha sobre o que foi pedido na primeira.
 

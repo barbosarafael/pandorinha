@@ -3,10 +3,23 @@
     "allow": [
       "Bash(python3 painel/estado.py *)",
       "Bash(git status *)",
-      "Bash(git diff *)"
+      "Bash(git diff *)",
+      "Bash(git rev-parse HEAD)",
+      "Bash(git branch --show-current)",
+      "Bash(python3 -m unittest discover -s testes)",
+      "Bash(python3 painel/foto.py)",
+      "Bash(python3 painel/foto.py falhou *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push -u origin HEAD)",
+      "Bash(gh pr create --base main *)",
+      "Edit(/painel/index.html)"
     ],
     "ask": [
-      "Edit(/.claude/**)"
+      "Edit(/.claude/**)",
+      "Edit(/CLAUDE.md)",
+      "Bash(git add -f *)",
+      "Bash(git add --force *)"
     ],
     "deny": [
       "Bash(gh pr merge *)"

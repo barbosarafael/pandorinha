@@ -24,7 +24,13 @@ Digite `/build` seguido do que você quer. Exemplo:
 
 Faça um pedido por vez. Se houver mudanças não salvas no projeto, a fábrica avisa e para.
 
+### Ideia fora do marco
+
+Se o pedido não aproxima o marco atual (`marcos.md`), a fábrica avisa e abre uma PR que guarda a ideia na lista **Depois**. Faça o merge dela para guardar. Para construir agora, responda `construir mesmo assim` e feche essa PR sem merge. Guardar a ideia ainda pode pedir permissão.
+
 ## 2. Aprovar
+
+O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na tela") e até 3 dúvidas de produto. As decisões técnicas são dos agentes.
 
 Leia o plano e responda:
 
@@ -32,7 +38,7 @@ Leia o plano e responda:
 - `ajustar ...`: diga o que mudar. Você recebe um novo plano para avaliar.
 - `cancelar`: o pedido para aqui.
 
-Durante o trabalho, o Claude Code pode pedir permissão para editar arquivos, fazer commit ou enviar a branch. **Leia cada pedido antes de aceitar.**
+Ler, testar, gerar imagem, salvar (commit), enviar a branch e abrir a PR não pedem permissão. Mudar o visual do painel também não. Mudar as regras da fábrica (instruções, agentes, permissões, bloqueio) pede seu ok. Outras ações, como trocar de branch ou editar outros arquivos, ainda podem perguntar. **Leia cada pedido antes de aceitar.**
 
 ### Se a revisão não passar
 
@@ -48,13 +54,21 @@ A PR só é aberta depois que o revisor aprova.
 
 ## 3. Fazer o merge
 
+Na sua vez, o painel mostra:
+
+- **Parecer:** **PODE APROVAR** ou **NÃO APROVE, porque...**
+- **O que mudou:** 2 ou 3 frases sem jargão.
+- **ANTES e DEPOIS** da tela, com dados de exemplo; clique para ampliar. Se nada muda, aparece "Nada muda na tela". Se a imagem falhar, aparece o motivo e que **o visual não foi conferido**.
+
+As imagens ficam só no seu computador (nunca no Git ou na PR) e são apagadas no próximo pedido. Hoje a imagem é a do painel. Reprovado não tem botão de PR.
+
 Com a revisão aprovada, você recebe o link da PR. Abra e confira:
 
 - **Mudanças:** é o que você pediu e aprovou?
 - **Parecer:** o que o revisor concluiu e apontou?
 - **Alerta da fábrica:** se aparecer **ATENÇÃO: esta PR altera a própria fábrica**, olhe com cuidado os arquivos listados.
 
-O parecer e o alerta aparecem no Claude Code, junto com o link da PR.
+O parecer aparece no painel e no Claude Code. O alerta aparece nos dois, junto com o link da PR.
 
 ### Botão no painel
 
