@@ -132,12 +132,13 @@ function desenhar(){
       const l=el('div','linha');l.append(ic,el('span','',t.nome),el('span','tempo',fmt(dur(t))));c.append(l);
     }
     const r=el('div','rodape');
+    if(a.interrompido)r.append(el('div','','Interrompido'));
     if(a.resultado){
       const b=el('button','',abertos.has(id)?'Ocultar resultado':'Ver resultado');
       b.onclick=()=>{abertos.has(id)?abertos.delete(id):abertos.add(id);desenhar()};
       r.append(b);
       if(abertos.has(id))r.append(el('pre','',a.resultado));
-    }else r.textContent=ativo?'Trabalhando':ts.some(t=>t.parada&&!t.fim)?'Interrompido':ts.some(t=>t.inicio)?'Em andamento':'Na fila';
+    }else if(!a.interrompido)r.textContent=ativo?'Trabalhando':ts.some(t=>t.inicio)?'Em andamento':'Na fila';
     c.append(r);cards.append(c);
   }
 }

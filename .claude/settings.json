@@ -40,7 +40,28 @@
         ]
       }
     ],
+    "Interrupt": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/painel/estado.py\" relogio || true" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/painel/estado.py\" relogio || true" }
+        ]
+      }
+    ],
     "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/painel/estado.py\" relogio || true" }
+        ]
+      },
       {
         "matcher": "Bash|mcp__.*",
         "hooks": [
