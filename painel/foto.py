@@ -38,6 +38,13 @@ def exemplo_ideias():
                                 "2": {"situacao": "andamento", "pr": ""}}, "b": {"1": feita}})
 
 
+def exemplo_pedido():
+    """Um plano inventado esperando decisão, para a formatação aparecer na imagem."""
+    return {"situacao": "pronto", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
+            "texto": "- **Problema:** texto de exemplo.\n- **Mudanças:**\n  1. Texto de exemplo.\n"
+                     "- **Pronto quando:** um ** sem par continua como texto."}
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=estado.RAIZ, capture_output=True, check=True, timeout=30).stdout
 
@@ -53,14 +60,14 @@ def fotografar(html, destino):
         (site / "dados").mkdir(parents=True)
         (site / "index.html").write_bytes(html)
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
-        (site / "pedido.json").write_text(json.dumps({"situacao": "livre"}))
+        (site / "pedido.json").write_text(json.dumps(exemplo_pedido()))
         (site / "ideias.json").write_text(json.dumps(exemplo_ideias()))
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), partial(Mudo, directory=str(site)))
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
         try:
             subprocess.run(
                 [CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,1600", "--virtual-time-budget=3000",
+                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,2000", "--virtual-time-budget=3000",
                  # A página não alcança nada fora deste computador.
                  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
                  f"--screenshot={destino}", f"http://127.0.0.1:{servidor.server_port}/index.html"],

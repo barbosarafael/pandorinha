@@ -314,6 +314,12 @@ function desenharObra(d,p){
   d.append(botoes);
   desenharEtapas();
 }
+// Só o negrito é formatado, com par na mesma linha; o resto entra como texto, nunca como HTML.
+function textoDoPlano(texto){
+  const pre=el('pre');
+  texto.split(/\*\*(?=\S)(.*?\S)\*\*/).forEach((parte,i)=>pre.append(i%2?el('strong','',parte):parte));
+  return pre;
+}
 // Caixa de pedido: só é redesenhada quando algo muda, para não apagar o que se digita.
 let doPainel=null,ultimoDoPainel,rascunho='',recusa='',ajuste='',ajusteDe='',copiado;
 function desenharNovo(){
@@ -339,7 +345,7 @@ function desenharNovo(){
   };
   const descartar=nome=>botao(nome,()=>enviar('descartar',{id:p.id}));
   if(p.situacao==='aprovado'){
-    d.append(el('strong','','PLANO APROVADO, nada começou'),el('pre','',p.texto));
+    d.append(el('strong','','PLANO APROVADO, nada começou'),textoDoPlano(p.texto));
     // A marca vem desmarcada e vale uma só.
     const caixas=[];
     for(const x of p.entregas||[]){
@@ -368,7 +374,7 @@ function desenharNovo(){
   copiado=undefined;
   // Com texto, há um plano na tela: pronto ou sendo ajustado.
   if(p.texto){
-    d.append(el('strong','','PLANO'),el('pre','',p.texto));
+    d.append(el('strong','','PLANO'),textoDoPlano(p.texto));
     if(p.correcao)d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera. Se não for correção, use Ajustar.'));
     if(p.bloqueio)d.append(el('p','alerta',p.bloqueio+' Use Ajustar ou Cancelar.'));
     if(p.motivo)d.append(el('p','alerta',p.motivo));
