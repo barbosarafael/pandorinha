@@ -6,7 +6,7 @@ import test_placar
 
 LISTAS = [{"id": "exemplo", "nome": "Exemplo", "entregas": [
     {"numero": n, "nome": f"Parte {n}", "ganha": "g", "pronta": "p"} for n in (1, 2, 3)]}]
-OUTRA_LISTA = {"id": "outra", "nome": "Outra", "entregas": LISTAS[0]["entregas"]}
+OUTRA_LISTA = {"id": "outra", "nome": "Outra", "entregas": copy.deepcopy(LISTAS[0]["entregas"])}
 
 
 class Avanco(Base):
@@ -84,6 +84,23 @@ class Avanco(Base):
         self.e["avanco"] = {"exemplo": {str(n): {"situacao": "feita", "pr": PR} for n in (1, 2, 3)}}
         self.assertEqual(self.marcas(), (["feita"] * 3, True))
         self.assertIn("não há entrega pendente", self.aplicar("proxima"))
+
+    def comandos(self):
+        listas = estado.ideias.marcar(estado.ideias.listas(), self.e["avanco"])
+        return [e["comando"] for lista in listas for e in lista["entregas"] if "comando" in e]
+
+    def test_comando_so_na_proxima_de_cada_lista_liberada(self):
+        self.listas = LISTAS + [OUTRA_LISTA]
+        pedido = "/build próxima entrega da lista "
+        self.assertEqual(self.comandos(), [pedido + "exemplo", pedido + "outra"])
+        self.e["avanco"] = {"exemplo": {str(n): {"situacao": "feita", "pr": PR} for n in (1, 2, 3)}}
+        self.assertEqual(self.comandos(), [pedido + "outra"])
+
+    def test_entrega_em_andamento_tira_todos_os_comandos(self):
+        self.listas = LISTAS + [OUTRA_LISTA]
+        self.aplicar("proxima", "outra")
+        self.aplicar("comecar-entrega")
+        self.assertEqual(self.comandos(), [])
 
     def test_duas_listas_pergunta_qual(self):
         self.listas = LISTAS + [OUTRA_LISTA]
