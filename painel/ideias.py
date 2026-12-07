@@ -36,6 +36,22 @@ def entregas(texto):
 def listas():
     """Uma por arquivo .md de entregas/; o nome vem do nome curto do arquivo."""
     arquivos = git("ls-tree", "-z", "--name-only", MERGEADO, "entregas/").split("\0")
-    return [{"nome": Path(a).stem.replace("-", " ").capitalize(),
+    return [{"id": Path(a).stem, "nome": Path(a).stem.replace("-", " ").capitalize(),
              "entregas": entregas(git("show", f"{MERGEADO}:{a}"))}
             for a in sorted(arquivos) if a.endswith(".md")]
+
+
+def marcar(listas, avanco):
+    """Junta o avanço registrado: feita, andamento, proxima (a primeira não iniciada) ou pendente."""
+    for lista in listas:
+        registro, achou_proxima = avanco.get(lista["id"], {}), False
+        for e in lista["entregas"]:
+            r = registro.get(str(e["numero"]))
+            if r:
+                e["situacao"], e["pr"] = r["situacao"], r["pr"]
+            else:
+                e["situacao"], e["pr"] = "pendente" if achou_proxima else "proxima", ""
+                achou_proxima = True
+        lista["feitas"] = sum(e["situacao"] == "feita" for e in lista["entregas"])
+        lista["concluida"] = 0 < lista["feitas"] == len(lista["entregas"])
+    return listas

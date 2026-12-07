@@ -19,6 +19,14 @@ Se chegar a notícia de que um agente em segundo plano foi parado ("stopped by u
 - Rode `git switch main` e `git pull --ff-only`. Se falhar, explique e pare.
 - Rode `python3 painel/estado.py novo "<pedido resumido em uma linha, sem aspas>"`. Ele confere os merges e atualiza o placar do M1: repita para a pessoa o que ele disser sobre o placar.
 
+## Próxima entrega de uma lista
+Só quando o pedido for a próxima entrega de uma lista de `entregas/`. Depois do passo 1:
+- Rode `python3 painel/estado.py proxima` (ou `proxima <lista>`, se a pessoa disser qual).
+- "Não comecei": repita o motivo e pare. "Qual lista?": pergunte, espere a resposta e rode `proxima <lista>`. Se a pessoa confirmar que abandonou uma entrega sem PR, rode `python3 painel/estado.py cancelar-entrega` e `proxima` de novo.
+- Siga o passo 2 passando ao planejador o texto da entrega devolvido e avisando que é uma entrega já dividida: peça o plano normal, sem lista.
+- Logo após o ok do plano, rode `python3 painel/estado.py comecar-entrega`. A PR é registrada pelo `entrega` do passo 4; ela só vira feita quando o `novo` de um pedido seguinte confirmar o merge.
+- Em qualquer cancelamento, antes ou depois do ok, rode também `python3 painel/estado.py cancelar-entrega`.
+
 ## 2. Planejar
 - Acione o agente `planejador` com o pedido completo.
 - Rode `python3 painel/estado.py aguardar "aprovar o plano no terminal"`.

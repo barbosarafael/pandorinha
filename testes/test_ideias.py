@@ -52,8 +52,9 @@ class Listas(unittest.TestCase):
         self.salvar("entregas/outra-ideia.md")
         self.salvar("entregas/acompanhar-ideias.md")
         self.mergear()
-        self.assertEqual(ideias.listas(), [{"nome": "Acompanhar ideias", "entregas": ESPERADO},
-                                           {"nome": "Outra ideia", "entregas": ESPERADO}])
+        self.assertEqual(ideias.listas(),
+                         [{"id": "acompanhar-ideias", "nome": "Acompanhar ideias", "entregas": ESPERADO},
+                          {"id": "outra-ideia", "nome": "Outra ideia", "entregas": ESPERADO}])
 
     def test_sem_merge_nao_aparece(self):
         self.salvar("entregas/so-local.md")  # commit sem merge
@@ -74,8 +75,13 @@ class Listas(unittest.TestCase):
         url = f"http://127.0.0.1:{http.server_port}/ideias.json"
         self.salvar("entregas/a.md")
         self.mergear()
+        p = mock.patch.object(servidor.estado, "ARQUIVO", self.raiz / "estado.json")  # nunca o real
+        p.start()
+        self.addCleanup(p.stop)
         with urllib.request.urlopen(url) as r:
-            self.assertEqual(json.load(r), [{"nome": "A", "entregas": ESPERADO}])
+            recebida = json.load(r)[0]
+        self.assertEqual((recebida["nome"], recebida["feitas"], recebida["concluida"]), ("A", 0, False))
+        self.assertEqual([e["situacao"] for e in recebida["entregas"]], ["proxima", "pendente"])
         self.git("update-ref", "-d", ideias.MERGEADO)
         with self.assertRaises(urllib.error.HTTPError) as erro:
             urllib.request.urlopen(url)

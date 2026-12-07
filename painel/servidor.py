@@ -5,7 +5,12 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import ideias
+import estado, ideias
+
+
+def listas_com_avanco():
+    e = json.loads(estado.ARQUIVO.read_text()) if estado.ARQUIVO.exists() else estado.vazio()
+    return ideias.marcar(ideias.listas(), estado.semear(e)["avanco"])
 
 
 class Quieto(SimpleHTTPRequestHandler):
@@ -20,8 +25,8 @@ class Quieto(SimpleHTTPRequestHandler):
         if self.path.split("?")[0] != "/ideias.json":
             return super().do_GET()
         try:
-            corpo = json.dumps(ideias.listas(), ensure_ascii=False).encode()
-        except (OSError, subprocess.SubprocessError):
+            corpo = json.dumps(listas_com_avanco(), ensure_ascii=False).encode()
+        except (OSError, ValueError, subprocess.SubprocessError):
             # Erro não pode parecer "nenhuma lista".
             return self.send_error(500)
         self.send_response(200)
