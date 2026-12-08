@@ -5,7 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import anexos, ciclo, conversa, estado, ideias, obra, pedido
+import anexos, ciclo, conversa, estado, fila, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
@@ -15,7 +15,8 @@ VERSAO = secrets.token_hex(8)
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
 COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-depois", "/mesmo-assim",
-             "/comecar", "/comecar-item", "/atualizar", "/desfazer")
+             "/comecar", "/comecar-item", "/atualizar", "/desfazer",
+             "/fila", "/fila-remover", "/fila-comecar")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -156,6 +157,8 @@ class Quieto(SimpleHTTPRequestHandler):
                 s["entregue"] = ciclo.no_ar()
                 s["na_branch"] = na_branch_do_terminal()
             s["conversa"] = mensagens(s["situacao"])
+            if self.com_senha():  # a fila só aparece para a tela com senha
+                s["fila"] = fila.ver()
             return self.responder({**s, "chave": CHAVE, "versao": VERSAO})
         if caminho in ("/", "/index.html"):
             return self.enviar_bytes(TELA, "text/html; charset=utf-8")
@@ -216,6 +219,16 @@ class Quieto(SimpleHTTPRequestHandler):
             elif self.path == "/comecar":
                 conferir_terminal_livre()
                 obra.comecar(dados.get("lista"), com_senha)
+                ciclo.esquecer()
+            elif self.path == "/fila":
+                if imagens:
+                    raise pedido.Recusado("A fila guarda só texto: nada foi guardado.")
+                fila.por(dados.get("texto"))
+            elif self.path == "/fila-remover":
+                fila.remover(dados.get("id"))
+            elif self.path == "/fila-comecar":
+                conferir_terminal_livre()
+                fila.comecar(dados.get("id"), com_senha)
                 ciclo.esquecer()
             elif self.path == "/desfazer":
                 conferir_terminal_livre()
