@@ -48,6 +48,9 @@ Nesta ordem:
 - [x] Ajustar o plano conversando
 - [x] Anexar print no pedido
 - [x] Desfazer uma entrega (o merge segue sendo da pessoa)
+- [ ] Menos regras no Chat: acabar com o "fora do marco"; ideia nova entra direto no Backlog
+- [ ] Remover a Fila (botão Pôr na fila e a lista): o painel só ataca o Backlog
+- [ ] Desfazer qualquer entrega em Construídos, não só a mais recente, tenha a PR vindo do painel ou de fora dele
 
 ## Depois
 
