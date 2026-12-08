@@ -22,7 +22,7 @@ aqui = Path({pasta!r})
 if sys.argv[1:3] == ["auth", "status"]:
     print((aqui / "conta.json").read_text())
     sys.exit()
-if "--output-format=json" in sys.argv:  # o planejador
+if "--permission-mode=dontAsk" in sys.argv:  # o planejador
     with open(aqui / "planejamentos", "a") as f:
         f.write(json.dumps(sys.stdin.read()) + "\n")
     print(json.dumps({{"type": "result", "subtype": "success", "is_error": False,
@@ -37,6 +37,8 @@ entrada = json.loads(sys.stdin.readline())["message"]["content"]
 with open(aqui / "chamadas", "a") as f:
     f.write(json.dumps({{"papel": papel, "args": sys.argv[1:], "entrada": entrada}}) + "\n")
 modo = (aqui / "modo").read_text()
+if (aqui / "gasto-falso.py").exists():  # test_gasto.py faz o agente informar o gasto
+    exec((aqui / "gasto-falso.py").read_text())
 
 def git(*a):
     return subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout.strip()

@@ -47,6 +47,14 @@ Mais detalhes no `guia.md`.
 
 Depois do merge: `git switch main && git pull` e reinicie o Claude Code.
 
+## Gasto dos pedidos do painel
+
+O painel guarda quantos tokens cada pedido gasta, por agente e por tarefa, separados por tipo e modelo,
+sem valor em dinheiro. Fica só neste computador (`painel/dados/gasto.jsonl`) e ainda não aparece na tela.
+O que não é de nenhuma tarefa vira "sem tarefa" (o planejamento inteiro, por exemplo). O que não deu para
+medir aparece como "não medido"; o que parou no meio é marcado como incompleto.
+Não conta o terminal, o `/build` nem pedidos anteriores a este registro.
+
 ## Testes automáticos
 
 Rodam sozinhos em toda PR, na abertura e a cada novo envio. No computador, na pasta do projeto:

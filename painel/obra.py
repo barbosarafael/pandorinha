@@ -6,7 +6,7 @@ A situação fica em painel/dados/obra.json (fora do Git)."""
 import contextlib, importlib.util, io, json, os, queue, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 from pathlib import Path
 
-import anexos, conferencia, conversa, estado, ideias, pedido
+import anexos, conferencia, conversa, estado, gasto, ideias, pedido
 
 GH = "gh"
 HOOK = ".claude/hooks/bloquear_merge.py"
@@ -39,7 +39,8 @@ NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marc
          "imagens": [],  # anexadas ao pedido: o Construtor e o Revisor as recebem
          "resposta": None,  # o que o Revisor respondeu, quando o painel parou na revisão
          "seguranca": None,  # o que a conferência de segurança decidiu (nunca o texto do agente)
-         "nao_desfeito": False}  # commits barrados ficaram: a branch já tinha sido enviada
+         "nao_desfeito": False,  # commits barrados ficaram: a branch já tinha sido enviada
+         "registro": ""}  # liga o gasto ao pedido, do planejamento à última tentativa
 CAMPOS = (*BASICOS, *NOVOS)
 SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
 FOLGA = 5       # segundos para ler o que sobrou depois que o agente saiu
@@ -270,7 +271,7 @@ def comando(o, nome):
             f"--permission-mode={'manual' if so_le(nome) else 'bypassPermissions'}",
             "--setting-sources=project", f"--settings={ajustes_da_sessao(o['copia'], nome)}",
             f"--model={a['modelo']}", f"--tools={a['ferramentas']}", "--strict-mcp-config",
-            "--disable-slash-commands", "--no-session-persistence",
+            "--disable-slash-commands", "--no-session-persistence", "--include-partial-messages",
             f"--append-system-prompt={a['sistema']}\n\nVocê foi acionado pelo painel. Rode tudo em primeiro plano."]
 
 
@@ -385,6 +386,11 @@ def linhas_do_agente(o, processo):
         yield linha
 
 
+def tarefa_unica(nome):
+    """A Segurança não registra tarefas: o gasto dela é da que o painel abriu para ela."""
+    return gasto.nome_da_tarefa(nome, 1) if so_le(nome) else None
+
+
 def rodar_agente(o, nome, entrada):
     """Uma sessão do agente. Devolve a resposta final; qualquer outro fim é falha."""
     conferir_parada(o)
@@ -411,6 +417,7 @@ def rodar_agente(o, nome, entrada):
                 o["processo"] = processo = subprocess.Popen(
                     comando(o, nome), cwd=estado.RAIZ, env=ambiente(), stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=erros, text=True, start_new_session=True)
+            medidor = gasto.Medidor(o["registro"], o["pedido"], nome, tarefa_unica(nome))
             try:
                 escrever(processo, o, {"type": "user", "message": {"role": "user", "content": entrada},
                                        "parent_tool_use_id": None, "session_id": ""})
@@ -420,6 +427,7 @@ def rodar_agente(o, nome, entrada):
                         tipo = m.get("type")
                     except (ValueError, AttributeError):
                         continue
+                    medidor.ler(m)
                     if tipo == "control_request":
                         controle(processo, o, nome, m)
                     elif tipo == "result":
@@ -436,6 +444,7 @@ def rodar_agente(o, nome, entrada):
             finally:
                 matar_tudo(processo)
                 processo.wait()
+                medidor.terminar()  # falha, cancelamento e desligamento também contam
                 with trava:
                     o["processo"] = None
                 with contextlib.suppress(OSError):
@@ -984,7 +993,8 @@ def construir(ident, lista=None):
         except (Falhou, anexos.Recusada, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
         o = nova({**NOVOS, "imagens": plano["imagens"], "item": plano["item"], "pedido": plano["pedido"], "texto": plano["texto"], "etapa": "", "pr": "",
-                  "lista": lista, "branch": f"pandorinha/painel-{secrets.token_hex(4)}"}, agentes, copia, modulo)
+                  "lista": lista, "branch": f"pandorinha/painel-{secrets.token_hex(4)}",
+                  "registro": plano["registro"]}, agentes, copia, modulo)
         with pedido.trava:
             if (pedido.aprovado() or {}).get("id") != ident:
                 raise Recusado("Esse plano já não é o que está no painel.")
@@ -1089,7 +1099,8 @@ def desfazer(numero):
         texto = (f"Desfazer a entrega \"{entrega['titulo']}\" (PR #{numero}): sai só o que ela mudou, "
                  "mantendo o que entrou depois. Só vale após o merge da pessoa.")
         o = nova({**NOVOS, "tipo": "desfazer", "passo": "revisor", "base": commit, "correcoes": 0, "pedido": titulo,
-                  "texto": texto, "etapa": "", "pr": "", "lista": None, "branch": branch}, agentes, copia, modulo)
+                  "texto": texto, "etapa": "", "pr": "", "lista": None, "branch": branch,
+                  "registro": secrets.token_hex(8)}, agentes, copia, modulo)
         with pedido.trava:
             pedido.conferir_livre()
             guardar(o)
@@ -1127,7 +1138,7 @@ def guardar_lista(ident):
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
         o = nova({**NOVOS, "tipo": "lista", "correcoes": 0, "pedido": item["pedido"], "texto": item["texto"],
-                  "etapa": "", "pr": "", "lista": item["entrega"], "item": item["item"],
+                  "etapa": "", "pr": "", "lista": item["entrega"], "item": item["item"], "registro": item["registro"],
                   "branch": f"pandorinha/lista-{nome_curto(item['pedido'])}-{secrets.token_hex(2)}"},
                  agentes, copia, modulo)
         with pedido.trava:
@@ -1163,7 +1174,7 @@ def guardar_ideia(texto):
             agentes, copia, modulo = equipe()
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
-        o = nova({**NOVOS, "tipo": "ideia", "correcoes": 0, "pedido": ideia, "texto": ideia, "etapa": "", "pr": "",
+        o = nova({**NOVOS, "tipo": "ideia", "registro": secrets.token_hex(8), "correcoes": 0, "pedido": ideia, "texto": ideia, "etapa": "", "pr": "",
                   "lista": None, "branch": f"pandorinha/ideia-{nome_curto(ideia)}-{secrets.token_hex(2)}"},
                  agentes, copia, modulo)
         with pedido.trava:
@@ -1193,7 +1204,7 @@ def remover_item(marco, nome):
             agentes, copia, modulo = equipe()
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
-        o = nova({**NOVOS, "tipo": "remover", "correcoes": 0, "marco": marco, "pedido": nome, "texto": nome,
+        o = nova({**NOVOS, "tipo": "remover", "registro": secrets.token_hex(8), "correcoes": 0, "marco": marco, "pedido": nome, "texto": nome,
                   "etapa": "", "pr": "", "lista": None,
                   "branch": f"pandorinha/retira-tarefa-{nome_curto(nome)}-{secrets.token_hex(2)}"},
                  agentes, copia, modulo)

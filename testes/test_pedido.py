@@ -178,14 +178,14 @@ class Decidir(Base):
         with self.assertRaisesRegex(pedido.Recusado, "o que mudar"):
             pedido.ajustar(s["id"], "  ")
 
-    def test_cancelar_nao_deixa_nada(self):
+    def test_cancelar_nao_deixa_nada_alem_do_gasto(self):
         antes = set(self.pasta.iterdir())
         s = self.pronto()
         pedido.descartar(s["id"])
         self.assertEqual(pedido.situacao()["situacao"], "livre")
         self.assertFalse(self.guardado())
         self.assertFalse(estado.ARQUIVO.exists())
-        self.assertEqual({p.name for p in set(self.pasta.iterdir()) - antes}, {"plano", "chamada.json"})
+        self.assertEqual({p.name for p in set(self.pasta.iterdir()) - antes}, {"plano", "chamada.json", "gasto.jsonl"})
 
     def test_ok_registra_uma_vez_sem_iniciar_nada_nem_mudar_o_placar(self):
         e = estado.vazio()
