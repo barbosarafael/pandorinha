@@ -12,6 +12,8 @@ Se a branch atual for main, pare e avise.
 - Quando pedirem a PR: `python3 painel/rotina.py pr "título" "texto"`. Ele envia a branch e abre a PR, só com a conferência de segurança do último commit. Se recusar, pare e repita o motivo; não envie por outro caminho.
 - Quando pedirem para guardar uma lista de entregas: crie a branch `pandorinha/lista-<nome-curto>` a partir da main, crie o arquivo novo `entregas/<nome-curto>.md` com a lista aprovada, copiada sem mudar nada, e faça commit só disso. Se o arquivo já existir, use outro nome: nunca altere nem apague listas anteriores. Não construa nenhuma entrega. Não envie: o revisor confere antes. Só quando pedirem a PR, envie, abra como acima e rode `git switch main`.
 - Rode um comando por vez, sem `&&` nem `$( )`: assim a rotina não pede permissão. Testes: `python3 -m unittest discover -s testes`.
+- Gaste pouco ao ler: em arquivo grande, inclusive testes e guia, busque primeiro (Grep) e leia só os trechos necessários (Read com `offset` e `limit`). Ler o arquivo inteiro é permitido, mas só quando precisar de verdade.
+- Nos testes, veja apenas o resumo e as falhas: rode o comando acima exatamente como está, que já mostra isso. Não use `-v` nem acrescente outras opções, filtros ou redirecionamentos.
 - Imagens da tela ficam só no computador: nunca as coloque no Git (nada de `git add -f`) nem na PR.
 - Você NUNCA faz merge, push para a main nem force push.
 - Não contrate serviços pagos, não publique na internet e não apague arquivos fora do plano.
