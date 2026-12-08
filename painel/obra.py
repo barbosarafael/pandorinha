@@ -35,7 +35,7 @@ BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
          "pr_tentada": False, "tipo": "", "fabrica": [],
          "item": "",  # o item do Backlog que o painel marca como feito dentro da PR
-         "marco": "",  # a seção do Backlog da tarefa que está sendo removida
+         "marco": "",  # a seção do Backlog de cada tarefa sendo removida, uma por linha, como o texto
          "imagens": [],  # anexadas ao pedido: o Construtor e o Revisor as recebem
          "resposta": None,  # o que o Revisor respondeu, quando o painel parou na revisão
          "seguranca": None,  # o que a conferência de segurança decidiu (nunca o texto do agente)
@@ -527,19 +527,36 @@ def anotar_ideia(o):
     anotar(o, passo="revisor")
 
 
+def removidas(o):
+    """(seção, nome) de cada tarefa que está sendo removida."""
+    return list(zip(o["marco"].split("\n"), o["texto"].split("\n")))
+
+
+def sem_removidas(texto, o):
+    """O marcos.md sem todas as tarefas escolhidas; None se alguma não estiver lá."""
+    for marco, nome in removidas(o):
+        novo = ideias.sem_item(texto, marco, nome)
+        if novo == texto:
+            return None
+        texto = novo
+    return texto
+
+
 def anotar_remocao(o):
-    """Tira do marcos.md só a tarefa escolhida: quem escreve é o painel, não um agente.
+    """Tira do marcos.md só as tarefas escolhidas: quem escreve é o painel, não um agente.
     Repetir não muda nada."""
     arquivo = estado.RAIZ / "marcos.md"
     texto = arquivo.read_bytes().decode()
     # Só tira com o arquivo ainda como na main: repetir não leva outra tarefa de mesmo nome.
     if texto.strip() == git("show", f"{git('merge-base', 'main', 'HEAD')}:marcos.md"):
-        novo = ideias.sem_item(texto, o["marco"], o["texto"])
-        if novo == texto:
-            raise Falhou(f"Não achei a tarefa \"{o['texto']}\" no marcos.md para remover.")
+        novo = sem_removidas(texto, o)
+        if novo is None:
+            raise Falhou("Não achei no marcos.md tudo o que era para remover: nada foi removido.")
         arquivo.write_bytes(novo.encode())
     if git("status", "--porcelain", "--", "marcos.md"):
-        git("commit", "-m", f"Remove do Backlog: {o['texto'][:60]}", "--", "marcos.md")
+        quantas = len(removidas(o))
+        resumo = o["texto"][:60] if quantas == 1 else f"{quantas} tarefas"
+        git("commit", "-m", f"Remove do Backlog: {resumo}", "--", "marcos.md")
     conferir_branch(o)
     anotar(o, passo="revisor")
 
@@ -601,9 +618,10 @@ def conferir_guardado(o, commit):
             return "A lista guardada não é idêntica à aprovada."
     elif o["tipo"] == "remover":
         antes = git("show", f"{git('merge-base', 'main', commit)}:marcos.md")
-        if (mudancas != [["M", "marcos.md"]]
-                or git("show", f"{commit}:marcos.md") != ideias.sem_item(antes, o["marco"], o["texto"]).strip()):
-            return "A mudança não é só a retirada da tarefa escolhida do Backlog."
+        esperado = sem_removidas(antes, o)
+        if (mudancas != [["M", "marcos.md"]] or esperado is None
+                or git("show", f"{commit}:marcos.md") != esperado.strip()):
+            return "A mudança não é só a retirada do que foi escolhido no Backlog."
     else:
         antes = git("show", f"{git('merge-base', 'main', commit)}:marcos.md")
         if (mudancas != [["M", "marcos.md"]]
@@ -681,6 +699,10 @@ def descricao_da_pr(o):
         return (f"Ideias: {len(novas)} tarefas para o Backlog",
                 "Só guarda as ideias no Backlog. Nada foi construído.\n\n" + "\n".join(f"- {x}" for x in novas))
     if o["tipo"] == "remover":
+        nomes = o["texto"].split("\n")
+        if len(nomes) > 1:
+            return (f"Remover do Backlog: {len(nomes)} tarefas",
+                    "Só tira estas tarefas do Backlog. Nada foi construído.\n\n" + "\n".join(f"- {x}" for x in nomes))
         return (f"Remover do Backlog: {resumo}",
                 f"Só tira esta tarefa do Backlog. Nada foi construído.\n\n{o['texto']}")
     mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
@@ -760,8 +782,9 @@ def pedidos_aos_agentes(o):
     if o["tipo"] == "ideia":  # quem escreve é o painel: o Construtor não é acionado
         return "", f"Confira a ideia guardada no Backlog na branch atual ({o['branch']}).\n\nIdeia (uma por linha, se forem várias):\n{o['pedido']}"
     if o["tipo"] == "remover":  # quem escreve é o painel: o Construtor não é acionado
-        return "", (f"Confira a tarefa removida do Backlog na branch atual ({o['branch']}).\n\n"
-                    f"Seção: {o['marco']}\nTarefa:\n{o['texto']}")
+        escolhidas = "\n\n".join(f"Seção: {marco}\nTarefa:\n{nome}" for marco, nome in removidas(o))
+        quais = "a tarefa removida" if len(removidas(o)) == 1 else "as tarefas removidas"
+        return "", f"Confira {quais} do Backlog na branch atual ({o['branch']}).\n\n{escolhidas}"
     plano = f"Plano aprovado:\n{o['texto']}\n\nPedido:\n{o['pedido']}"
     construir = (f"{plano}\n\nImplemente o plano na branch atual ({o['branch']}) e faça commit. "
                  "Não envie e não abra PR: o painel faz isso depois da revisão.")
@@ -825,7 +848,7 @@ def trabalhar(o):
                  passo="construtor" if r["situacao"] == "bloqueado" else "revisor")
         fim, motivo = "bloqueado", conferencia.resumo(r)
     except Reprovada as erro:
-        vezes = "a volta da entrega" if o["tipo"] == "desfazer" else "a remoção da tarefa" if o["tipo"] == "remover" else "a ideia guardada" if o["tipo"] else "de novo" if o["tentativas"] else "duas vezes"
+        vezes = "a volta da entrega" if o["tipo"] == "desfazer" else "a remoção do Backlog" if o["tipo"] == "remover" else "a ideia guardada" if o["tipo"] else "de novo" if o["tentativas"] else "duas vezes"
         sobre_a_pr = ("A abertura da PR já foi tentada antes: confira no GitHub se ela existe."
                       if o["pr_tentada"] else "Nenhuma PR foi aberta.")
         fim, motivo = "reprovado", f"O Revisor reprovou {vezes}. {sobre_a_pr}\n{erro}"
@@ -1196,9 +1219,15 @@ def guardar_ideia(texto):
         preparo.release()
 
 
-def remover_item(marco, nome):
-    """Tira uma tarefa pendente do Backlog: segue para a revisão, a Segurança e a PR.
-    Ela só some do Backlog depois do merge da pessoa."""
+def remover_itens(itens):
+    """Tira tarefas pendentes do Backlog, todas numa só PR: segue para a revisão, a Segurança e a PR.
+    Elas só somem do Backlog depois do merge da pessoa. Se faltar alguma, nada é removido."""
+    try:
+        escolhidas = list(dict.fromkeys((x["marco"], x["nome"]) for x in itens))
+    except (KeyError, TypeError):
+        escolhidas = []
+    if not escolhidas or not all(isinstance(x, str) and "\n" not in x for par in escolhidas for x in par):
+        raise Recusado("Não removi: não entendi o que remover. Recarregue o painel.")
     if not preparo.acquire(blocking=False):
         raise Recusado("Já estou preparando uma construção.")
     try:
@@ -1207,20 +1236,25 @@ def remover_item(marco, nome):
         preparar_projeto()
         try:
             marcos = (estado.RAIZ / "marcos.md").read_bytes().decode()
-            if not any((secao, x) == (marco, nome) and not feito
-                       for _, secao, feito, x in ideias.itens(marcos.split("\n"))):
+            pendentes = {(secao, x) for _, secao, feito, x in ideias.itens(marcos.split("\n")) if not feito}
+            sumidas = [nome for marco, nome in escolhidas if (marco, nome) not in pendentes]
+            if sumidas and len(escolhidas) == 1:
                 raise Recusado("Não removi: esse item já não está no Backlog. Recarregue o painel.")
+            if sumidas:
+                faltam = ", ".join(f'"{x}"' for x in sumidas)
+                raise Recusado(f"Não removi nada: já não está no Backlog: {faltam}. Recarregue o painel.")
             agentes, copia, modulo = equipe()
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
-        o = nova({**NOVOS, "tipo": "remover", "registro": secrets.token_hex(8), "correcoes": 0, "marco": marco, "pedido": nome, "texto": nome,
+        marcos_das_tarefas, nomes = ("\n".join(x) for x in zip(*escolhidas))
+        o = nova({**NOVOS, "tipo": "remover", "registro": secrets.token_hex(8), "correcoes": 0, "marco": marcos_das_tarefas, "pedido": nomes, "texto": nomes,
                   "etapa": "", "pr": "", "lista": None,
-                  "branch": f"pandorinha/retira-tarefa-{nome_curto(nome)}-{secrets.token_hex(2)}"},
+                  "branch": f"pandorinha/retira-tarefa-{nome_curto(escolhidas[0][1])}-{secrets.token_hex(2)}"},
                  agentes, copia, modulo)
         with pedido.trava:
             pedido.conferir_livre()
             guardar(o)
-        conversa.nova(nome)
+        conversa.nova(nomes)
         conversa.dizer("eu", "Remover do Backlog.")
         comecar_a_trabalhar(o)
     finally:
