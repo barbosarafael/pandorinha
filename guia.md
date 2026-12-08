@@ -18,7 +18,9 @@ Abra **o endereço com senha** que ele mostrar (`http://localhost:8765/#...`) e 
 
 ## 2. Pedir
 
-Escreva em **O que você quer?** no topo e clique em **Pedir**. Pedir só planeja.
+A tela é uma coluna só: **Chat** (onde você pede e decide), **Agora** (só com algo em andamento: as etapas Plano, Construção, Revisão, Segurança e Merge, onde está e quando é **Sua vez**; tarefas, tempos e resultados ficam recolhidos) e **Backlog / Construídos** (o que falta nos marcos e o que já teve merge).
+
+Escreva em **O que você quer?** no Chat e clique em **Pedir**. Pedir só planeja.
 
 - Um pedido por vez. Se houver um pedido no meio, o painel não aceita outro.
 - O painel só aciona o Claude se confirmar que a conexão é a sua assinatura; senão, explica o motivo. Uso extra pago ligado na conta não é percebido: confira o consumo na sua conta.
@@ -38,7 +40,7 @@ O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na te
 
 - Se o plano for a próxima entrega de uma lista, **marque a caixa antes** (vem desmarcada). Sem marcar, a lista não muda. Se a entrega anterior ainda não teve merge, o Construir recusa.
 - **Construir** só começa com a sua assinatura, as travas de merge e de envio à main ativas, o projeto sem mudanças não salvas e nenhum plano ou agente em curso no terminal. Ele atualiza a main e cria uma branch.
-- O painel mostra as etapas e os tempos. Há 1 correção automática.
+- Em **Agora** aparecem as etapas e, recolhidos, os tempos. Há 1 correção automática.
 - **Permissão total:** durante a construção ninguém pede a sua aprovação, e a tela avisa isso. O Construtor e o Revisor alteram arquivos e rodam comandos sem perguntar, **inclusive fora do projeto e nas regras da própria fábrica**. Não há opção para voltar a perguntar. Você continua aprovando o plano e fazendo o merge.
 - **Os riscos:** um agente pode apagar ou expor coisas no seu computador, ou contornar os próprios bloqueios, sem você ver antes. A Segurança confere o que mudou no projeto só depois, e não desfaz o que já aconteceu fora dele. Se não aceitar o risco em um pedido, não use **Construir**.
 - **O que continua bloqueado, sem clique:** merge e envio à main; enviar a branch e abrir a PR (só o painel faz); a Segurança e o Planejador só leem; a PR só abre com Revisor e Segurança aprovando. São barreiras contra enganos, não uma garantia: **antes de usar, confirme no GitHub que a main está protegida**.
@@ -116,7 +118,7 @@ Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, el
 
 Ao guardar uma lista ou uma ideia valem o acompanhamento, a permissão total e o aviso de fábrica alterada. Se a revisão reprovar, a tela mostra o motivo e a branch, sem PR. Se falhar ou for interrompido, use **Tentar de novo** ou **Cancelar**. A fábrica não edita nem apaga uma lista já guardada. Se a ideia também estiver fora do marco, vale primeiro o caminho acima.
 
-No fim do painel, a área **Ideias grandes** mostra cada lista que já teve o seu merge, com as entregas em ordem, marcadas como **Próxima**, **Pendente**, **Em andamento** ou **Feita**. A entrega **Próxima** tem o botão **Começar**, que atualiza o projeto, mostra o placar e traz o plano para o seu ok.
+No fim do painel, em **Backlog** (ou em **Construídos**, quando concluída) aparece cada lista que já teve o seu merge, com as entregas em ordem, marcadas como **Próxima**, **Pendente**, **Em andamento** ou **Feita**. A entrega **Próxima** tem o botão **Começar**, que atualiza o projeto e traz o plano para o seu ok.
 
 - É uma por vez, em ordem. Quando não pode começar, o motivo aparece junto do botão.
 - A entrega fica **Em andamento** ao **Construir** e vira **Feita** quando o painel percebe o seu merge. A lista com todas feitas aparece como **Concluída**.
@@ -126,7 +128,7 @@ O avanço fica só no seu computador (`painel/dados/`), como o placar.
 
 ## Placar do M1
 
-O topo do painel mostra quantos pedidos seguidos saíram sem retrabalho, de 0 a 5.
+A fábrica conta quantos pedidos seguidos saíram sem retrabalho, de 0 a 5. A contagem não aparece mais na tela do painel.
 
 - **Soma 1:** o pedido entregue teve merge. O painel atualiza ao perceber o merge. Cada PR conta uma vez só.
 - **Zera:** o pedido corrige algo já entregue. O plano avisa, você confirma ao aprovar, e ele não conta. O placar zera quando a correção tem merge, e a falha corrigida vira um teste.

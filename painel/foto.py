@@ -47,6 +47,11 @@ def exemplo_pedido():
                                               "motivo": "Motivo de exemplo."}]}
 
 
+def exemplo_marcos():
+    return {"backlog": [{"marco": "M0. Exemplo", "nome": f"Item de exemplo {n}"} for n in (1, 2, 3)],
+            "construidos": [{"numero": 1, "titulo": "Entrega de exemplo", "data": "15/01/2026"}]}
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=estado.RAIZ, capture_output=True, check=True, timeout=30).stdout
 
@@ -64,6 +69,7 @@ def fotografar(html, destino):
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
         (site / "pedido.json").write_text(json.dumps(exemplo_pedido()))
         (site / "ideias.json").write_text(json.dumps(exemplo_ideias()))
+        (site / "marcos.json").write_text(json.dumps(exemplo_marcos()))
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), partial(Mudo, directory=str(site)))
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
         try:
