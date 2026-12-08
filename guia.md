@@ -49,6 +49,16 @@ Escreva em **O que você quer?** no Chat e clique em **Pedir**. Pedir só planej
 - O painel só aciona o Claude se confirmar que a conexão é a sua assinatura; senão, explica o motivo. Uso extra pago ligado na conta não é percebido: confira o consumo na sua conta.
 - Desligar o painel apaga o pedido ainda não aprovado. O plano aprovado fica guardado só neste computador (`painel/dados/`, fora do Git) até você construir ou cancelar.
 
+### Anexar imagem
+
+No pedido ou no ajuste, clique em **Anexar imagem** ou cole na caixa do Chat. A miniatura aparece antes do envio e o **×** remove.
+
+- Até 3 imagens por pedido, somando os ajustes: PNG, JPG, GIF ou WebP, até 3,7 MB e 8000 pixels de lado.
+- Só funciona na tela aberta pelo endereço com senha.
+- Planejador, Construtor e Revisor veem as imagens. Elas ficam só no seu computador, nunca no Git nem na PR.
+- São apagadas quando o pedido termina ou é cancelado. Em listas e em "Depois", valem só para o planejamento.
+- Se um ajuste falhar, anexe as imagens dele de novo.
+
 ## 3. Aprovar o plano
 
 O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na tela") e até 3 dúvidas de produto. As decisões técnicas são dos agentes.
