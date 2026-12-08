@@ -48,16 +48,17 @@ PLANO_DE_EXEMPLO = """- **Problema:** exemplo de plano com `trecho destacado`
 ```
 Antes          Depois
 [ Botão ]      [ Botão ]  [ Outro ]
-```"""
+```
+- **Precisa de você:**
+  1. Pergunta de exemplo? **Se aprovar assim:** resposta de exemplo."""
 
 
 def exemplo_pedido():
-    """Uma construção em andamento. A fila e a permissão pendente só aparecem em telas que ainda as mostram."""
-    return {"situacao": "construindo", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
-            "etapa": "construtor", "passo": "construtor", "tipo": "", "texto": "", "motivo": "", "lista": None,
-            "silencio": None,
-            "conversa": [{"quem": "pandorinha", "titulo": "PLANO", "texto": PLANO_DE_EXEMPLO},
-                         {"quem": "eu", "texto": "Construir."}],
+    """Um plano esperando o ok. A fila e a permissão pendente só aparecem em telas que ainda as mostram."""
+    return {"situacao": "pronto", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
+            "tipo": "plano", "texto": PLANO_DE_EXEMPLO, "motivo": "", "correcao": True,
+            "conversa": [{"quem": "eu", "texto": "exemplo: mostrar o total de pedidos na tela"},
+                         {"quem": "pandorinha", "titulo": "PLANO", "texto": PLANO_DE_EXEMPLO}],
             "fila_de_tarefas": {"id": "exemplo", "passo": "exemplo/0", "posicao": 1, "total": 3, "pausa": "",
                                 "itens": [{"nome": f"Tarefa de exemplo {n}", "marca": m} for n, m in
                                           enumerate(("Em andamento", "Próxima: começa após seu merge", "Na fila"), 1)]},
