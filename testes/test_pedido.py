@@ -187,10 +187,8 @@ class Decidir(Base):
         self.assertFalse(estado.ARQUIVO.exists())
         self.assertEqual({p.name for p in set(self.pasta.iterdir()) - antes}, {"plano", "chamada.json", "gasto.jsonl"})
 
-    def test_ok_registra_uma_vez_sem_iniciar_nada_nem_mudar_o_placar(self):
-        e = estado.vazio()
-        e["placar"]["seguidos"] = 3
-        estado.ARQUIVO.write_text(json.dumps(e))
+    def test_ok_registra_uma_vez_sem_iniciar_nada(self):
+        estado.ARQUIVO.write_text(json.dumps(estado.vazio()))
         andamento = estado.ARQUIVO.read_text()
         s = self.pronto()
         self.assertFalse(self.guardado())
@@ -232,7 +230,7 @@ class Decidir(Base):
         self.assertEqual(pedido.situacao()["situacao"], "livre")
 
     def test_correcao_avisa_e_aceita_ok(self):
-        s = self.pronto("**Correção de algo já entregue:** o placar do M1 zera.\n**Problema:** x")
+        s = self.pronto("**Correção de algo já entregue:** ao aprovar, você confirma.\n**Problema:** x")
         self.assertEqual((s["correcao"], s["bloqueio"]), (True, ""))
         pedido.aprovar(s["id"])
         self.assertFalse(estado.ARQUIVO.exists())
@@ -377,7 +375,6 @@ class Terminal(Base):
             with self.assertRaisesRegex(pedido.Recusado, "terminal"):
                 pedido.pedir("um")
         self.passo("liberar")
-        self.passo("correcao", "nao")
         self.assertFalse(self.ocupado())
 
     def test_pr_esperando_merge_nao_bloqueia(self):

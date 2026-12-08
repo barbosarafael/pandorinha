@@ -460,7 +460,7 @@ function separarPontos(texto){
   return {resto:semCorrecao.join('\n').trimEnd(),pontos:pontos.map(x=>({pergunta:x[1],assim:x[2]}))};
 }
 const CONFIRMAR_CORRECAO={pergunta:'Confirme: é correção de algo já entregue? Se não for, escreva isso.',
-  assim:'o placar do M1 zera e este pedido não conta.'};
+  assim:'trato como correção, com um teste da falha.'};
 // O que depende da pessoa, junto dos botões; null quando não há o que afirmar.
 function quadroDePontos(texto,correcao,lista){
   const {pontos}=separarPontos(texto);
@@ -1103,7 +1103,7 @@ function desenharMerge(d,p){
     if(!senha)d.append(el('p','alerta',SEM_SENHA));
     return;
   }
-  if(fase==='fechada'){uma('alerta','PR'+numero+' fechada sem merge. Nada foi contado.');return}
+  if(fase==='fechada'){uma('alerta','PR'+numero+' fechada sem merge. Nada mudou.');return}
   if(p.motivo)d.append(el('p','alerta motivo',p.motivo));
   const linha=el('p','','Esperando o seu merge');
   if(m){
@@ -1220,9 +1220,7 @@ function desenharNovo(){
   };
   const descartar=nome=>botao(nome,()=>enviar('descartar',{id:p.id}));
   if(p.entrega)d.append(el('p','','Entrega '+p.entrega.numero+' da lista '+p.entrega.lista));
-  // O placar não aparece na tela; os outros avisos ficam.
-  const aviso=(p.aviso||'').split('\n').filter(x=>!x.startsWith('Placar M1:')).join('\n');
-  if(aviso)d.append(el('p','motivo',aviso));
+  if(p.aviso)d.append(el('p','motivo',p.aviso));
   if(p.situacao==='aprovado'){
     d.append(el('strong','','PLANO APROVADO, nada começou'));
     if(!dito(p.texto))d.append(formatado(p.texto));
@@ -1257,7 +1255,7 @@ function desenharNovo(){
   // Com texto, há um plano na tela: pronto ou sendo ajustado.
   if(p.texto){
     if(!dito(p.texto))d.append(el('strong','',lista?'LISTA (ideia grande)':'PLANO'),semPontos(p.texto));
-    if(p.correcao&&p.situacao!=='pronto')d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera.'));
+    if(p.correcao&&p.situacao!=='pronto')d.append(el('p','alerta','! Correção de algo já entregue.'));
     if(lista&&p.entrega)d.append(el('p','alerta','Uma entrega de lista pede o plano normal: use Fazer de uma vez.'));
     else if(lista&&p.situacao==='pronto')d.append(el('p','','Aprovar a lista só a guarda, revisa e abre a PR. Nenhuma entrega é construída.'));
     if(p.motivo&&!dito(p.motivo))d.append(el('p','alerta',p.motivo));
@@ -1273,7 +1271,7 @@ function desenharNovo(){
       botao('Fazer de uma vez',()=>enviar('ajustar',{id:p.id,texto:DE_UMA_VEZ}));
       if(senha&&!p.entrega)botao('Aprovar lista',()=>enviar('guardar-lista',{id:p.id}),true);
     }else{
-      botao(p.correcao?'Aprovar: é correção, o placar zera':'Aprovar',()=>enviar('aprovar',{id:p.id}),true);
+      botao(p.correcao?'Aprovar: é correção':'Aprovar',()=>enviar('aprovar',{id:p.id}),true);
     }
   }
   if(recusa)d.append(el('p','alerta',recusa));

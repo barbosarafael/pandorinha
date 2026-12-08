@@ -247,7 +247,7 @@ class Obra(Projeto):
         self.assertEqual((e["aguardando"], e["entrega"]["pr"], e["parecer"]["pode"]),
                          (obra.VEZ_DO_MERGE, PR, True))
         self.assertEqual(e["entrega"]["fabrica"], [])
-        self.assertEqual(e["placar"]["pendentes"], [{"pr": PR, "correcao": False}])
+        self.assertNotIn("placar", e)
         self.assertEqual(e["agentes"]["planejador"]["resultado"], "PLANO completo")
         self.assertTrue(all(e["agentes"][a]["tempo"] > 0 and not e["agentes"][a]["desde"] for a in obra.NOMES))
         self.assertEqual(self.git("branch", "--show-current"), "main")
@@ -307,7 +307,7 @@ class Obra(Projeto):
         self.assertEqual([c["papel"] for c in self.chamadas()], ["construtor", "revisor", "construtor", "revisor", "seguranca"])
         self.assertIn("falta o item", self.chamadas()[2]["entrada"])
 
-    def test_falhas_nao_abrem_pr_nem_contam(self):
+    def test_falhas_nao_abrem_pr(self):
         for modo, situacao, trecho in (("reprova", "reprovado", "duas vezes"), ("falha", "falhou", "limite de uso"),
                                        ("sem-parecer", "falhou", "parecer")):
             with self.subTest(modo=modo):
@@ -319,8 +319,7 @@ class Obra(Projeto):
                 self.assertEqual(s["situacao"], situacao, s["motivo"])
                 self.assertIn(trecho, s["motivo"])
                 e = self.estado()
-                self.assertEqual((self.prs(), self.enviadas(), e["placar"]["pendentes"], e["avanco"].get("coisas")),
-                                 ([], "", [], {}))
+                self.assertEqual((self.prs(), self.enviadas(), e["avanco"].get("coisas")), ([], "", {}))
                 self.assertTrue(self.git("branch", "--list", s["branch"]))
                 if modo == "reprova":
                     self.assertEqual(len(self.chamadas()), 4)
@@ -344,7 +343,7 @@ class Obra(Projeto):
         self.assertTrue((self.repo / "feito0.txt").exists())
         self.assertEqual(self.git("branch", "--show-current"), s["branch"])
         e = self.estado()
-        self.assertEqual((self.prs(), e["placar"]["pendentes"], e["avanco"]["coisas"]), ([], [], {}))
+        self.assertEqual((self.prs(), e["avanco"]["coisas"]), ([], {}))
         self.assertTrue(e["agentes"]["construtor"]["interrompido"])
 
     def test_desligar_interrompe_e_nao_retoma(self):
@@ -640,7 +639,6 @@ class Obra(Projeto):
         obra.construir("p1")
         self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
         self.assertNotIn("coisas", self.estado()["avanco"])
-        self.assertEqual(self.estado()["placar"]["pendentes"], [{"pr": PR, "correcao": True}])
 
     def nada_comeca(self, trecho):
         with self.assertRaisesRegex(pedido.Recusado, trecho):

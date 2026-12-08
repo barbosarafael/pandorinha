@@ -26,7 +26,7 @@ class NoPainel(test_obra.Projeto):
 
     def nada_saiu(self, s):
         self.assertEqual(s["situacao"], "bloqueado", s["motivo"])
-        self.assertEqual((self.prs(), self.enviadas(), s["pr"], self.estado()["placar"]["pendentes"]), ([], "", "", []))
+        self.assertEqual((self.prs(), self.enviadas(), s["pr"]), ([], "", ""))
         self.assertEqual(self.estado()["aguardando"], obra.VEZ_DO_BLOQUEIO)
         # O que o agente escreveu não chega à tela nem ao que fica guardado.
         for texto in (json.dumps(s), estado.ARQUIVO.read_text(), obra.arquivo().read_text()):

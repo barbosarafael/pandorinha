@@ -27,7 +27,7 @@ Marco atual: M5.
 - [x] Placar dos pedidos seguidos sem retrabalho
 - [x] 5 pedidos seguidos com merge e sem precisar voltar para corrigir (5 de 5)
 
-Se um pedido precisar de correção depois do merge, a contagem zera e a falha vira um teste.
+A contagem foi encerrada com o marco concluído. Correção depois do merge continua virando teste.
 
 ## M2. Demandas grandes (concluído)
 
@@ -75,5 +75,5 @@ Regras do marco:
 - [x] O plano precisa ser um resumo pequeno
 - [x] Caso o plano tenha alguma dúvida ou validação que precisa fazer para o humano, precisa deixar claro, pq hoje é só um monte de texto
 - [ ] O plano está carregado de avisos
-- [ ] Validar se a contagem da M1 ainda está rolando
+- [x] Validar se a contagem da M1 ainda está rolando
 - [ ] Tem muito texto solto ali no toggle de "Ver tarefas, tempos e resultados" (print)
