@@ -39,7 +39,7 @@ def exemplo_ideias():
 
 
 def exemplo_pedido():
-    """Uma construção em andamento. A permissão pendente só aparece em telas que ainda a mostram."""
+    """Uma construção em andamento. A fila e a permissão pendente só aparecem em telas que ainda as mostram."""
     return {"situacao": "construindo", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
             "etapa": "construtor", "passo": "construtor", "tipo": "", "texto": "", "motivo": "", "lista": None,
             "silencio": None,

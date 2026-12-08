@@ -59,7 +59,7 @@ No pedido ou no ajuste, clique em **Anexar imagem** ou cole na caixa do Chat. A 
 - São apagadas quando o pedido termina ou é cancelado. Em listas, valem só para o planejamento. O **Guardar no Backlog** não aceita imagem.
 - Se um ajuste falhar, anexe as imagens dele de novo.
 
-**Começar** em um item do Backlog: a PR já leva o item marcado como feito, e ele sai do Backlog depois do seu merge. Pedido escrito no Chat ou vindo da Fila não marca nada, nem a ideia que virar lista de entregas.
+**Começar** em um item do Backlog: a PR já leva o item marcado como feito, e ele sai do Backlog depois do seu merge. Pedido escrito no Chat não marca nada, nem a ideia que virar lista de entregas.
 
 ## 3. Aprovar o plano
 
