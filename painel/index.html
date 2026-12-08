@@ -61,7 +61,7 @@ summary{cursor:pointer;color:var(--sub)}
 .ic.ok{border:0;color:var(--ok);font-weight:700;line-height:14px}
 @keyframes g{to{transform:rotate(360deg)}}
 #listas{overflow-wrap:anywhere}
-#pendentes h3{font-size:14px;margin:12px 0 4px}#pendentes .item span{min-width:0;overflow-wrap:anywhere}
+#pendentes h3{font-size:14px;margin:12px 0 4px}#pendentes input{margin:0 8px 0 0}#marcadas{border-top:1px solid var(--bd);padding:10px 0}#marcadas>span{margin-right:12px}#pendentes .item span{min-width:0;overflow-wrap:anywhere}
 #listas h3,#construidos h3{font-size:16px;margin:0}#listas h4,#construidos h4{font-size:14px;margin:12px 0 0}#listas p,#construidos p{margin:4px 0}
 .ideia{border-top:1px solid var(--bd);padding:12px 0}
 .alterna{display:inline-flex;flex-wrap:wrap;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:6px}
@@ -600,10 +600,14 @@ function desenharBacklog(){
   if(marcos===undefined)return;
   if(!itens){d.append(el('p','','Não foi possível ler os marcos agora.'));return}
   if(!itens.length)d.append(el('p','','Nada pendente no Backlog.'));
+  // Marca do que já saiu do Backlog não conta.
+  const atuais=new Set(itens.map(chaveDoItem));
+  for(const chave of marcadas)if(!atuais.has(chave))marcadas.delete(chave);
   let marco='';
   for(const x of itens){
     if(x.marco!==marco){marco=x.marco;d.append(el('h3','',marco))}
-    const l=el('div','item');l.append(el('span','',x.nome));d.append(l);
+    const l=el('div','item'),nome=el('span');l.append(nome);d.append(l);
+    if(senha&&doPainel)desenharMarca(nome,x);else nome.textContent=x.nome;
     // A recusa fica logo abaixo do item.
     const acoes=el('div');desenharComecar(acoes,'item/'+x.nome,'comecar-item',{nome:x.nome});
     const [botao,motivo]=acoes.children;
@@ -611,6 +615,50 @@ function desenharBacklog(){
     if(motivo)d.append(motivo);
     if(botao)desenharRemover(d,l,x);
   }
+  if(senha&&doPainel)desenharMarcadas(d,itens);
+}
+// Marcar várias para remover de uma vez. As marcas não são guardadas ao recarregar a tela.
+// escolhidas: o que está sendo confirmado, como estava no clique; null sem confirmação aberta.
+const marcadas=new Set();let escolhidas=null,semRemoverVarias='';
+const chaveDoItem=x=>JSON.stringify([x.marco,x.nome]);
+function fecharConfirmacao(){escolhidas=null;semRemoverVarias=''}
+function desenharMarca(onde,x){
+  const r=el('label'),c=el('input'),chave=chaveDoItem(x);
+  c.type='checkbox';c.checked=marcadas.has(chave);c.dataset.chave=chave;
+  c.onchange=()=>{
+    c.checked?marcadas.add(chave):marcadas.delete(chave);
+    fecharConfirmacao();redesenharIdeias();
+    // A lista foi redesenhada: o teclado continua na mesma caixa.
+    const nova=[...document.querySelectorAll('#pendentes input')].find(i=>i.dataset.chave===chave);
+    if(nova)nova.focus();
+  };
+  r.append(c,x.nome);onde.append(r);
+}
+function desenharMarcadas(d,itens){
+  // Sem repetir: linhas iguais na mesma seção têm a mesma marca.
+  const agora=[...new Map(itens.filter(x=>marcadas.has(chaveDoItem(x))).map(x=>[chaveDoItem(x),x])).values()];
+  if(!agora.length&&!escolhidas)return;
+  const c=el('div'),impedido=!!impedimento();c.id='marcadas';d.append(c);
+  if(!escolhidas){
+    const b=el('button','copiar comecar','Remover marcadas');
+    b.disabled=impedido;
+    b.onclick=()=>{escolhidas=agora;semRemoverVarias='';removendo='';redesenharIdeias()};
+    c.append(el('span','',agora.length+(agora.length>1?' marcadas':' marcada')),b);
+    return;
+  }
+  const nomes=el('ul'),sim=el('button','copiar comecar','Confirmar'),nao=el('button','copiar comecar','Voltar');
+  for(const x of escolhidas)nomes.append(el('li','',x.nome));
+  sim.disabled=impedido;
+  sim.onclick=async()=>{
+    sim.disabled=nao.disabled=true;semRemoverVarias='';
+    const motivo=await postar('remover-item',{itens:escolhidas.map(x=>({marco:x.marco,nome:x.nome}))});
+    if(motivo)semRemoverVarias=motivo;else{marcadas.clear();fecharConfirmacao();scrollTo(0,0)}
+    redesenharIdeias();
+  };
+  nao.onclick=()=>{fecharConfirmacao();redesenharIdeias()};
+  const quantas=escolhidas.length>1?'estas '+escolhidas.length+' tarefas':'esta tarefa';
+  c.append(el('p','','Remover '+quantas+'? Só vale após o seu merge.'),nomes,sim,nao);
+  if(semRemoverVarias)c.append(el('p','alerta',semRemoverVarias));
 }
 // Remover pede confirmação: a tarefa que a pessoa está confirmando e a recusa do painel.
 let removendo='',semRemover='';
@@ -618,7 +666,7 @@ function desenharRemover(d,linha,x){
   const chave=x.marco+'/'+x.nome,impedido=impedimento();
   const b=el('button','copiar comecar','Remover');
   b.disabled=!!impedido;
-  b.onclick=()=>{removendo=chave;semRemover='';redesenharIdeias()};
+  b.onclick=()=>{removendo=chave;semRemover='';fecharConfirmacao();redesenharIdeias()};
   linha.append(b);
   if(removendo!==chave)return;
   const c=el('div'),sim=el('button','copiar comecar','Confirmar'),nao=el('button','copiar comecar','Voltar');
@@ -805,7 +853,7 @@ const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Const
 // O que só guarda texto tem outros títulos.
 const GUARDA={lista:{nome:'LISTA',construindo:'Guardando a lista',entregue:'LISTA GUARDADA: PR aberta'},
   ideia:{nome:'IDEIA',construindo:'Guardando no Backlog',entregue:'IDEIA GUARDADA: PR aberta'},
-  remover:{construindo:'Removendo do Backlog',entregue:'REMOÇÃO PRONTA: PR aberta',reprovado:'TAREFA NÃO REMOVIDA: reprovada na revisão'},
+  remover:{construindo:'Removendo do Backlog',entregue:'REMOÇÃO PRONTA: PR aberta',reprovado:'REMOÇÃO NÃO FEITA: reprovada na revisão'},
   desfazer:{construindo:'Desfazendo a entrega',entregue:'VOLTA PRONTA: PR aberta',reprovado:'ENTREGA NÃO DESFEITA: reprovada na revisão'}};
 function tituloDaObra(p){
   if(p.situacao==='bloqueado')return BLOQUEIO[(p.seguranca||{}).situacao]||BLOQUEIO.incompleta;
@@ -830,7 +878,7 @@ function desenharGuardada(d,p){
   desenharAvisos(d,p.seguranca);
   d.append(linha,el('p','',p.tipo==='desfazer'?'A entrega só é desfeita com o seu merge, no GitHub. Antes, leia o parecer, o antes e depois e os avisos desta mensagem.':
     p.tipo==='lista'?'A lista só vale depois do seu merge, no GitHub. Nada foi construído.':
-    p.tipo==='remover'?'A tarefa só some do Backlog depois do seu merge, no GitHub. Nada foi construído.':
+    p.tipo==='remover'?'O que foi removido só some do Backlog depois do seu merge, no GitHub. Nada foi construído.':
     'A ideia só aparece no Backlog depois do seu merge, no GitHub. Nada foi construído.'));
 }
 // O que o painel sabe do merge. Enquanto a PR está aberta, tudo o que a entrega mostra continua.

@@ -224,7 +224,7 @@ class Quieto(SimpleHTTPRequestHandler):
                 ciclo.esquecer()
             elif self.path == "/remover-item":
                 conferir_terminal_livre()
-                obra.remover_item(dados.get("marco"), dados.get("nome"))
+                obra.remover_itens(dados["itens"] if "itens" in dados else [dados])
                 ciclo.esquecer()
             elif self.path == "/comecar":
                 conferir_terminal_livre()
