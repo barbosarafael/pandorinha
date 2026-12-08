@@ -120,7 +120,7 @@ def fotografar(html, destino):
         try:
             subprocess.run(
                 [CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,2700", "--virtual-time-budget=3000",
+                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,3300", "--virtual-time-budget=3000",
                  # A página não alcança nada fora deste computador.
                  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
                  f"--screenshot={destino}", f"http://127.0.0.1:{servidor.server_port}/index.html#exemplo"],  # senha inventada: mostra os botões
