@@ -71,7 +71,7 @@ class NoPainel(test_obra.Projeto):
         self.assertEqual([c["papel"] for c in self.chamadas()], ["construtor", "revisor", "seguranca"])
         args = self.chamadas()[2]["args"]
         self.assertIn("--tools=Read,Glob,Grep", args)
-        self.assertEqual(self.linhas("respostas"), ["allow", "deny"])  # o pedido dela nem é perguntado
+        self.assertEqual(self.linhas("respostas"), ["allow", "deny"])  # o pedido dela é negado
         self.assertIn("feito0.txt", (self.pasta / "material").read_text())
         self.assertEqual(self.estado()["seguranca"]["situacao"], "liberado")
 

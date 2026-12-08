@@ -56,8 +56,6 @@ button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:i
 #novo .acao{display:block;margin:8px 0 0 auto;border:1px solid var(--run);border-radius:8px;padding:6px 14px;font-weight:600}
 #novo .botoes .acao{margin:8px 0 0}
 #novo .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
-#novo .permissao{border:2px solid var(--run);border-radius:10px;padding:8px 12px;margin-top:12px}
-#novo .permissao pre{max-height:320px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px;font-family:ui-monospace,monospace}
 #novo .marcar{font-weight:400;margin-top:8px}
 #novo .motivo{white-space:pre-wrap}
 #novo a.acao{display:inline-block;margin:0 0 0 8px;color:var(--run);text-decoration:none}
@@ -312,7 +310,7 @@ function lerSenha(){
 }
 lerSenha();
 addEventListener('hashchange',()=>{lerSenha();desenharNovo();redesenharIdeias()});
-const SEM_SENHA='Para construir, guardar, começar uma entrega, tentar de novo ou responder permissões, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
+const SEM_SENHA='Para construir, guardar, começar uma entrega ou tentar de novo, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
 let marcada='';
 const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Construção terminada: PR aberta',
   reprovado:'CONSTRUÇÃO PARADA: reprovada duas vezes',falhou:'CONSTRUÇÃO PARADA: falhou',
@@ -405,20 +403,14 @@ function desenharObra(d,p){
   if(p.tipo==='depois')d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
   // Com merge ou fechamento, "PR aberta" já não vale: o aviso do merge fala sozinho.
   const decidida=p.situacao==='entregue'&&['atualizando','falhou','fechada'].includes((p.merge||{}).fase);
-  if(!decidida)d.append(el('strong','',tituloDaObra(p)));
+  const quem=p.situacao==='construindo'&&NOMES[p.etapa]?' · '+NOMES[p.etapa]+' trabalhando':'';
+  if(!decidida)d.append(el('strong','',tituloDaObra(p)+quem));
   if(p.lista)d.append(el('p','','Entrega '+p.lista.numero+' da lista '+p.lista.lista));
   if(p.nao_desfeito)d.append(el('p','alerta','ATENÇÃO: a branch já tinha sido enviada ao GitHub, então os commits barrados pela Segurança não foram desfeitos. Confira a branch lá.'));
   const rodando=p.situacao==='construindo'||p.situacao==='cancelando';
   if(rodando){
+    d.append(el('p','alerta','Permissão total: os agentes não vão pedir sua aprovação.'));
     const x=el('p');x.id='etapas';d.append(x);
-    for(const q of p.permissoes){
-      const c=el('div','permissao'),r=el('div','botoes');
-      c.append(el('strong','','SUA VEZ: permissão pendente'),el('p','','Quem pede: '+q.quem),el('p','','Ação: '+q.acao),
-        el('pre','',q.exato),el('p','motivo','Motivo: '+q.motivo));
-      if(senha){botao(r,'Negar','permissao',{id:q.id,permitir:false});botao(r,'Permitir','permissao',{id:q.id,permitir:true})}
-      else c.append(el('p','alerta',SEM_SENHA));
-      c.append(r);d.append(c);
-    }
     if(p.silencio)d.append(el('p','alerta','! '+p.silencio.quem+' sem dar sinal há '+p.silencio.minutos+' min.'));
   }else if(p.situacao==='entregue'){
     desenharMerge(d,p);

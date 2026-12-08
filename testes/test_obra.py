@@ -14,7 +14,7 @@ from test_pedido import CONTA, Base
 
 PR = "https://github.com/barbosarafael/pandorinha/pull/99"
 
-# Faz o papel do agente: pede permissão, só age se permitirem, e responde.
+# Faz o papel do agente. Pede permissão como o Claude faria com o que sobrasse: só age se liberarem.
 CLAUDE = r'''#!{python}
 import json, subprocess, sys, time
 from pathlib import Path
@@ -219,17 +219,14 @@ class Projeto(unittest.TestCase):
     def estado(self):
         return json.loads(estado.ARQUIVO.read_text())
 
-    def pendente(self):
-        self.esperar(lambda: obra.situacao()["permissoes"] or obra.situacao()["situacao"] not in obra.RODANDO)
-        return obra.situacao()["permissoes"]
+    def ate_o_fim(self):
+        self.esperar(lambda: obra.situacao()["situacao"] not in obra.RODANDO)
+        obra.atual["thread"].join(10)
+        return obra.situacao()
 
-    def ate_o_fim(self, permitir=True):
-        while True:
-            esperando = self.pendente()
-            if not esperando:
-                obra.atual["thread"].join(10)
-                return obra.situacao()
-            obra.responder(esperando[0]["id"], permitir)
+    def no_meio(self):
+        """Com o modo "demora", o agente já escreveu e continua rodando."""
+        self.esperar((self.repo / "feito0.txt").exists)
 
     def prs(self):
         return [x for x in self.linhas("gh") if '"create"' in x]
@@ -244,12 +241,9 @@ class Obra(Projeto):
         self.aprovado()
         self.assertEqual((obra.situacao(), self.chamadas()), (None, []))
         obra.construir("p1")
-        permissao = self.pendente()[0]
-        self.assertEqual((permissao["quem"], permissao["acao"]), ("Construtor", "alterar um arquivo do projeto"))
-        self.assertIn("feito0.txt", permissao["exato"])
-        # Espera a pessoa: nada acontece sozinho.
-        self.assertEqual((self.linhas("respostas"), list(self.repo.glob("feito*"))), ([], []))
-        s = self.ate_o_fim()
+        s = self.ate_o_fim()  # ninguém responde nada: vai sozinho até a PR
+        self.assertNotIn("permissoes", s)
+        self.assertEqual(self.linhas("respostas"), ["allow"])
         self.assertEqual((s["situacao"], s["pr"]), ("entregue", PR), s["motivo"])
         e = self.estado()
         self.assertEqual((e["aguardando"], e["entrega"]["pr"], e["parecer"]["pode"]),
@@ -261,31 +255,40 @@ class Obra(Projeto):
         self.assertEqual(self.git("branch", "--show-current"), "main")
         self.assertTrue(self.enviadas())
         self.assertEqual([json.loads(x)[:2] for x in self.linhas("gh") if json.loads(x)[1] != "view"], [["pr", "create"]])
-        args = self.chamadas()[0]["args"]
-        for opcao in ("--permission-prompt-tool=stdio", "--permission-mode=manual", "--setting-sources=project"):
-            self.assertIn(opcao, args)
-        ajustes = json.loads(next(a for a in args if a.startswith("--settings=")).split("=", 1)[1])
-        self.assertTrue({"Edit", "Write"} <= set(ajustes["permissions"]["ask"]))
-        self.assertTrue({"Bash(gh pr merge *)", "Bash(git push *)"} <= set(ajustes["permissions"]["deny"]))
+        for chamada, modo in zip(self.chamadas(), ("bypassPermissions", "bypassPermissions", "manual")):
+            args = chamada["args"]
+            for opcao in ("--permission-prompt-tool=stdio", f"--permission-mode={modo}", "--setting-sources=project"):
+                self.assertIn(opcao, args)
+            ajustes = json.loads(next(a for a in args if a.startswith("--settings=")).split("=", 1)[1])
+            self.assertNotIn("ask", ajustes["permissions"])
+            self.assertEqual("disableBypassPermissionsMode" in ajustes["permissions"], modo == "manual")
+            self.assertTrue({obra.NEGA_MERGE, *obra.SO_DO_PAINEL} <= set(ajustes["permissions"]["deny"]))
+            self.assertIn("PreToolUse", ajustes["hooks"])
         with self.assertRaisesRegex(pedido.Recusado, "construção"):
             pedido.pedir("outro")
         obra.encerrar(s["id"])
         self.assertEqual((obra.situacao(), self.estado()["aguardando"]), (None, ""))
 
-    def test_negar_impede_a_acao(self):
+    def test_sem_salvar_nada_nao_ha_pr(self):
+        self.modo("nada-a-fazer")
         self.aprovado()
         obra.construir("p1")
-        s = self.ate_o_fim(permitir=False)
-        self.assertEqual(s["situacao"], "falhou")
+        s = self.ate_o_fim()
+        self.assertEqual((s["situacao"], self.prs()), ("falhou", []))
         self.assertIn("sem salvar", s["motivo"])
-        self.assertEqual((self.linhas("respostas"), list(self.repo.glob("feito*")), self.prs()), (["deny"], [], []))
 
-    def test_merge_e_envio_a_main_nem_sao_perguntados(self):
+    def test_merge_e_envio_a_main_continuam_negados(self):
         self.modo("merge")
         self.aprovado()
         obra.construir("p1")
-        self.assertEqual(self.pendente()[0]["acao"], "alterar um arquivo do projeto")
-        self.assertEqual(self.linhas("respostas"), ["deny", "deny"])
+        self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
+        self.assertEqual(self.linhas("respostas"), ["deny", "deny", "allow"])
+
+    def test_a_tela_avisa_a_permissao_total_e_nao_pergunta(self):
+        tela = (RAIZ / "painel" / "index.html").read_text()
+        self.assertIn("Permissão total: os agentes não vão pedir sua aprovação.", tela)
+        for antigo in ("Permitir", "Negar", "permissao"):
+            self.assertNotIn(antigo, tela)
 
     def test_uma_correcao_automatica(self):
         self.modo("corrige")
@@ -322,9 +325,7 @@ class Obra(Projeto):
         self.modo("demora")
         self.aprovado()
         obra.construir("p1", {"lista": "coisas", "numero": 1})
-        permissao = self.pendente()[0]
-        obra.responder(permissao["id"], True)
-        self.esperar((self.repo / "feito0.txt").exists)
+        self.no_meio()
         processo = obra.atual["processo"]
         obra.cancelar(obra.situacao()["id"])
         obra.atual["thread"].join(10)
@@ -336,17 +337,16 @@ class Obra(Projeto):
         e = self.estado()
         self.assertEqual((self.prs(), e["placar"]["pendentes"], e["avanco"]["coisas"]), ([], [], {}))
         self.assertTrue(e["agentes"]["construtor"]["interrompido"])
-        with self.assertRaises(pedido.Recusado):
-            obra.responder(permissao["id"], True)
 
     def test_desligar_interrompe_e_nao_retoma(self):
+        self.modo("demora")
         self.aprovado()
         obra.construir("p1")
-        self.pendente()
+        self.no_meio()
         obra.desligar()
         obra.atual = None  # painel ligado de novo
         s = obra.situacao()
-        self.assertEqual((s["situacao"], s["permissoes"]), ("interrompida", []))
+        self.assertEqual(s["situacao"], "interrompida")
         self.assertIn("desligado", s["motivo"])
         self.assertEqual(len(self.chamadas()), 1)
 
@@ -396,8 +396,7 @@ class Obra(Projeto):
         self.modo("demora")
         self.aprovado()
         obra.construir("p1")
-        obra.responder(self.pendente()[0]["id"], True)
-        self.esperar((self.repo / "feito0.txt").exists)
+        self.no_meio()
         obra.cancelar(obra.situacao()["id"])
         obra.atual["thread"].join(10)
         s = self.tentar()
@@ -534,7 +533,7 @@ class Obra(Projeto):
         s = self.parar_em("falha")
         self.modo("demora")
         obra.tentar(s["id"])
-        self.pendente()
+        self.no_meio()
         self.assertEqual(obra.atual["copia"].read_text().strip(), self.git("show", f"main:{obra.HOOK}"))
 
     def test_quem_terminou_nao_aparece_interrompido(self):
@@ -576,9 +575,10 @@ class Obra(Projeto):
         self.assertEqual(self.estado()["avanco"]["coisas"], {"1": {"situacao": "andamento", "pr": ""}})
 
     def desligado_a_forca(self):
+        self.modo("demora")
         self.aprovado()
         obra.construir("p1", {"lista": "coisas", "numero": 1})
-        self.pendente()
+        self.no_meio()
         guardado = obra.arquivo().read_text()
         marcado = estado.ARQUIVO.read_text()
         obra.desligar()
@@ -606,14 +606,6 @@ class Obra(Projeto):
 
     def test_sem_sinal_so_avisa(self):
         self.falso(obra, "SILENCIO", new=0.5)
-        self.aprovado()
-        obra.construir("p1")
-        self.pendente()
-        time.sleep(1)
-        self.assertIsNone(obra.situacao()["silencio"])  # esperando a pessoa não é silêncio
-        obra.cancelar(obra.situacao()["id"])
-        obra.atual["thread"].join(10)
-        obra.encerrar(obra.situacao()["id"])
         self.modo("mudo")
         self.aprovado()
         obra.construir("p1")
@@ -671,12 +663,8 @@ class Obra(Projeto):
         (self.repo / "solto.txt").write_text("x")
         self.nada_comeca("não salvas")
 
-    def test_regras_da_fabrica_e_invisiveis(self):
-        acao, exato = obra.descrever("Edit", {"file_path": str(self.repo / ".claude" / "x.md"),
-                                              "old_string": "a", "new_string": "b‮"})
-        self.assertEqual(acao, "alterar as regras da fábrica")
-        self.assertIn("b\\u202e", exato)
-        self.assertIn("FORA", obra.descrever("Write", {"file_path": "../x"})[0])
+    def test_invisiveis_aparecem_escritos(self):
+        self.assertEqual(obra.visivel("b\u202e"), "b\\u202e")
 
 
 class Confirmacao(Projeto):
@@ -702,9 +690,9 @@ class Confirmacao(Projeto):
                  ("APROVADO\nok\nMUDANCAS", None, "pode"), ("APROVADO\nMas não aprove ainda.", None, "pode"),
                  ("APROVADO", "MUDANCAS\nfalta", "pode"), ("APROVADO", "APROVADO\n**Não** aprove.", "pode"),
                  ("pronto", "ok\nnao aprove", "pode"), ("NÃO APROVADO", "APROVADO", "pode"))
+        self.revisao(*casos[0])
         self.aprovado()
         obra.construir("p1")
-        self.revisao(*casos[0])
         s = self.ate_o_fim()
         for caso in casos:
             with self.subTest(caso=caso):
@@ -765,7 +753,7 @@ class Confirmacao(Projeto):
 class Senha(Base):
     def setUp(self):
         super().setUp()
-        self.construir, self.responder = self.falso(obra, "construir"), self.falso(obra, "responder")
+        self.construir = self.falso(obra, "construir")
         s = ThreadingHTTPServer(("127.0.0.1", 0), partial(servidor.Quieto, directory=str(self.pasta)))
         threading.Thread(target=s.serve_forever, daemon=True).start()
         self.addCleanup(s.server_close)
@@ -781,20 +769,18 @@ class Senha(Base):
         r = c.getresponse()
         return r.status, r.read()
 
-    def test_construir_e_permitir_so_com_a_senha(self):
+    def test_construir_so_com_a_senha(self):
         tentar = self.falso(obra, "tentar")
-        for caminho in ("/construir", "/permissao", "/tentar"):
+        for caminho in ("/construir", "/tentar"):
             for extra in ({}, {"X-Senha": "errada"}, {"X-Senha": servidor.CHAVE}):
                 self.assertEqual(self.chamar("POST", caminho, '{"id": "a"}', **extra)[0], 403)
         self.construir.assert_not_called()
-        self.responder.assert_not_called()
         tentar.assert_not_called()
         self.chamar("POST", "/tentar", '{"id": "c"}', **{"X-Senha": servidor.SENHA})
         tentar.assert_called_once_with("c")
         self.chamar("POST", "/construir", '{"id": "a"}', **{"X-Senha": servidor.SENHA})
-        self.chamar("POST", "/permissao", '{"id": "b", "permitir": true}', **{"X-Senha": servidor.SENHA})
         self.construir.assert_called_once_with("a", None)
-        self.responder.assert_called_once_with("b", True)
+        self.assertEqual(self.chamar("POST", "/permissao", '{"id": "b"}', **{"X-Senha": servidor.SENHA})[0], 404)
 
     def test_senha_nunca_e_servida_e_a_tela_nao_muda(self):
         for caminho in ("/pedido.json", "/", "/index.html"):

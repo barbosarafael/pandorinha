@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Construção pelo painel: do Construir até a PR, e o que só guarda uma lista ou uma ideia. O painel é o coordenador: aciona um agente por vez,
-mostra cada permissão pendente e espera a resposta. Nunca faz merge. Na dúvida, nega ou não começa.
-A situação fica em painel/dados/obra.json (fora do Git); as permissões pendentes, só na memória."""
+"""Construção pelo painel: do Construir até a PR, e o que só guarda uma lista ou uma ideia. O painel é o coordenador: aciona um agente por vez.
+Quem constrói e quem revisa roda com permissão total, sem perguntar nada; a Segurança só lê.
+Nunca faz merge. Na dúvida, não começa.
+A situação fica em painel/dados/obra.json (fora do Git)."""
 import contextlib, importlib.util, io, json, os, queue, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 from pathlib import Path
 
@@ -12,11 +13,8 @@ HOOK = ".claude/hooks/bloquear_merge.py"
 NEGA_MERGE = "Bash(gh pr merge *)"
 # O que a sessão do agente carrega de .claude: ajustes, scripts dos hooks e instruções.
 CARREGADOS = (".claude/settings.json", ".claude/hooks", ".claude/rules", ".claude/CLAUDE.md")
-# O painel pergunta antes de cada alteração de arquivo, mesmo que algum ajuste a liberasse.
-PERGUNTAR = ["Edit", "Write", "NotebookEdit", "Bash(git diff *--output*)"]
 # Enviar e abrir a PR é do painel, só depois da revisão aprovada.
 SO_DO_PAINEL = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(python3 painel/rotina.py pr *)"]
-NEGADO = "A pessoa negou no painel. Não tente fazer a mesma coisa por outro caminho."
 VEZ_DO_MERGE = "revisar e fazer o merge da PR"
 VEZ_DA_REVISAO = "decidir sobre a revisão"
 # O que só guarda texto (tipo "lista" ou "depois") não é entrega: não mexe no placar.
@@ -102,21 +100,19 @@ def situacao():
     with trava:
         if atual and atual["thread"].is_alive():
             return {**{k: atual[k] for k in CAMPOS}, "silencio": silencio(atual),
-                    "fora": pedido.motivo_fora(atual["texto"]),
-                    "permissoes": [{k: p[k] for k in ("id", "quem", "acao", "exato", "motivo")}
-                                   for p in atual["permissoes"].values()]}
+                    "fora": pedido.motivo_fora(atual["texto"])}
         o = guardada()
     if not o:
         return None
     if o["situacao"] in RODANDO:
         o.update(situacao="interrompida", motivo="O painel foi desligado durante a construção. O que foi feito "
                                                  "continua no computador e nada será retomado sozinho.")
-    return {**o, "permissoes": [], "silencio": None, "fora": pedido.motivo_fora(o["texto"])}
+    return {**o, "silencio": None, "fora": pedido.motivo_fora(o["texto"])}
 
 
 def silencio(o):
-    """Agente rodando sem dar sinal há tempo demais e sem esperar a pessoa; só avisa."""
-    if o["situacao"] != "construindo" or not o["processo"] or o["permissoes"]:
+    """Agente rodando sem dar sinal há tempo demais; só avisa."""
+    if o["situacao"] != "construindo" or not o["processo"]:
         return None
     parado = time.monotonic() - o["sinal"]
     if parado < SILENCIO:
@@ -223,7 +219,7 @@ def copiar_travas(texto=None):
 
 
 def bloqueado(o, ferramenta, entrada):
-    """O que o bloqueio recusa nem chega a ser perguntado."""
+    """O que o bloqueio recusa nunca é liberado pelo painel."""
     if ferramenta.startswith("mcp__"):
         return True
     if ferramenta != "Bash":
@@ -236,14 +232,22 @@ def bloqueado(o, ferramenta, entrada):
     return False
 
 
-def ajustes_da_sessao(copia):
+def so_le(nome):
+    """A Segurança só lê: é a única que não recebe permissão total."""
+    return nome == "seguranca"
+
+
+def ajustes_da_sessao(copia, nome):
     hook = f"{shlex.quote(sys.executable)} {shlex.quote(str(copia))}"
+    permissoes = {"deny": [NEGA_MERGE, *SO_DO_PAINEL]}
+    if so_le(nome):
+        permissoes["disableBypassPermissionsMode"] = "disable"
     return json.dumps({
-        "permissions": {"ask": PERGUNTAR, "deny": [NEGA_MERGE, *SO_DO_PAINEL], "disableBypassPermissionsMode": "disable"},
+        "permissions": permissoes,
         "hooks": {"PreToolUse": [{"matcher": "Bash|mcp__.*", "hooks": [{"type": "command", "command": hook}]}]}})
 
 
-# --- agentes e permissões ---
+# --- agentes ---
 
 def instrucoes(nome, texto=None):
     texto = texto or (estado.RAIZ / ".claude" / "agents" / f"{nome}.md").read_text()
@@ -257,47 +261,23 @@ def comando(o, nome):
     a = o["agentes"][nome]
     # Só os ajustes do projeto: liberações pessoais deste computador não valem aqui.
     return [pedido.CLAUDE, "--print", "--input-format=stream-json", "--output-format=stream-json", "--verbose",
-            "--permission-prompts=host", "--permission-prompt-tool=stdio", "--permission-mode=manual",
-            "--setting-sources=project", f"--settings={ajustes_da_sessao(o['copia'])}",
+            "--permission-prompts=host", "--permission-prompt-tool=stdio",
+            f"--permission-mode={'manual' if so_le(nome) else 'bypassPermissions'}",
+            "--setting-sources=project", f"--settings={ajustes_da_sessao(o['copia'], nome)}",
             f"--model={a['modelo']}", f"--tools={a['ferramentas']}", "--strict-mcp-config",
             "--disable-slash-commands", "--no-session-persistence",
             f"--append-system-prompt={a['sistema']}\n\nVocê foi acionado pelo painel. Rode tudo em primeiro plano."]
 
 
 def ambiente():
-    # Em segundo plano, um pedido de permissão poderia não chegar à pessoa.
+    # Nada fica rodando em segundo plano depois de o agente sair.
     return {**pedido.ambiente(), "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
 
 def visivel(texto):
-    """Caracteres invisíveis aparecem escritos: a pessoa vê exatamente o que vai aprovar."""
+    """Caracteres invisíveis aparecem escritos: a pessoa vê exatamente o que está escrito."""
     return "".join(c if c in "\n\t" or not unicodedata.category(c).startswith(("C", "Zl", "Zp"))
                    else f"\\u{ord(c):04x}" for c in texto)
-
-
-def descrever(ferramenta, entrada):
-    """(ação em palavras de produto, ação exata)."""
-    caminho = entrada.get("file_path") or entrada.get("notebook_path")
-    if ferramenta in ("Edit", "Write", "NotebookEdit") and isinstance(caminho, str):
-        alvo = Path(os.path.realpath(estado.RAIZ / caminho))
-        raiz = Path(os.path.realpath(estado.RAIZ))
-        if not alvo.is_relative_to(raiz):
-            acao = "alterar um arquivo FORA do projeto"
-        elif alvo.relative_to(raiz).as_posix().startswith(estado.FABRICA):
-            acao = "alterar as regras da fábrica"
-        else:
-            acao = "alterar um arquivo do projeto"
-    elif ferramenta == "Bash":
-        acao = "rodar um comando"
-    else:
-        acao = "usar a ferramenta " + ferramenta
-    partes = [ferramenta]
-    for chave, valor in entrada.items():
-        if ferramenta == "Bash" and chave == "description":
-            continue  # aparece como motivo
-        valor = valor if isinstance(valor, str) else json.dumps(valor, ensure_ascii=False)
-        partes.append(f"[{chave}]\n{valor}")
-    return visivel(acao), visivel("\n".join(partes))
 
 
 def escrever(processo, o, mensagem):
@@ -312,48 +292,22 @@ def responder_ao_claude(processo, o, pedido_id, resposta):
 
 
 def controle(processo, o, nome, mensagem):
-    """Um pedido do Claude ao painel. Só permissão é aceita; ela espera a pessoa, sem prazo."""
+    """Um pedido do Claude ao painel. Ninguém é perguntado: o que ainda pedir permissão é liberado,
+    menos o que o bloqueio recusa e qualquer coisa da Segurança."""
     pedido_id, r = mensagem.get("request_id"), mensagem.get("request") or {}
     if r.get("subtype") != "can_use_tool":
         escrever(processo, o, {"type": "control_response", "response": {
             "subtype": "error", "request_id": pedido_id, "error": "não atendido pelo painel"}})
         return
     ferramenta, entrada = r.get("tool_name"), r.get("input")
-    if nome == "seguranca":  # só lê o projeto: o que pediria permissão é negado sem perguntar
-        responder_ao_claude(processo, o, pedido_id, {"behavior": "deny", "message": "A Segurança só lê o projeto."})
-        return
-    if not isinstance(ferramenta, str) or not isinstance(entrada, dict) or bloqueado(o, ferramenta, entrada):
-        responder_ao_claude(processo, o, pedido_id, {
-            "behavior": "deny", "message": "Pandorinha bloqueou: merge, envio à main ou pedido que não dá para conferir."})
-        return
-    acao, exato = descrever(ferramenta, entrada)
-    # O nome do arquivo e a frase padrão do Claude não são motivo.
-    caminho = str(entrada.get("file_path") or entrada.get("notebook_path") or "")
-    motivos = [x.strip() for x in (entrada.get("description"), r.get("description"), r.get("decision_reason"))
-               if isinstance(x, str) and x.strip() and x.strip() != "This command requires approval"
-               and not caminho.endswith(x.strip())]
-    ident = secrets.token_hex(8)
-    with trava:
-        o["permissoes"][ident] = {
-            "id": ident, "quem": NOMES[nome], "acao": acao, "exato": exato,
-            "motivo": visivel(" | ".join(dict.fromkeys(motivos))) or "O agente não informou o motivo.",
-            "pedido_id": pedido_id, "entrada": entrada, "processo": processo}
-
-
-def responder(ident, permitir):
-    with trava:
-        o = atual
-        p = o["permissoes"].get(ident) if o and not o["parar"] else None
-        if not p:
-            raise Recusado("Esse pedido de permissão já não está esperando.")
-        del o["permissoes"][ident]
-        o["sinal"] = time.monotonic()  # o tempo esperando a pessoa não é silêncio do agente
-    resposta =({"behavior": "allow", "updatedInput": p["entrada"]} if permitir is True
-                else {"behavior": "deny", "message": NEGADO})
-    try:
-        responder_ao_claude(p["processo"], o, p["pedido_id"], resposta)
-    except (OSError, ValueError):
-        raise Recusado("O agente já não está esperando essa resposta.")
+    if so_le(nome):
+        resposta = {"behavior": "deny", "message": "A Segurança só lê o projeto."}
+    elif not isinstance(ferramenta, str) or not isinstance(entrada, dict) or bloqueado(o, ferramenta, entrada):
+        resposta = {"behavior": "deny",
+                    "message": "Pandorinha bloqueou: merge, envio à main ou pedido que não dá para conferir."}
+    else:
+        resposta = {"behavior": "allow", "updatedInput": entrada}
+    responder_ao_claude(processo, o, pedido_id, resposta)
 
 
 def processos():
@@ -458,11 +412,6 @@ def rodar_agente(o, nome, entrada):
                         continue
                     if tipo == "control_request":
                         controle(processo, o, nome, m)
-                    elif tipo == "control_cancel_request":
-                        with trava:
-                            for ident, p in list(o["permissoes"].items()):
-                                if p["pedido_id"] == m.get("request_id"):
-                                    del o["permissoes"][ident]
                     elif tipo == "result":
                         final = m
                         break
@@ -478,7 +427,6 @@ def rodar_agente(o, nome, entrada):
                 matar_tudo(processo)
                 processo.wait()
                 with trava:
-                    o["permissoes"].clear()
                     o["processo"] = None
                 with contextlib.suppress(OSError):
                     processo.stdin.close()
@@ -525,7 +473,7 @@ def construir_etapa(o, entrada):
         anotar(o, base=git("rev-parse", "HEAD"))
     rodar_agente(o, "construtor", entrada)
     if conferir_branch(o) == o["base"]:
-        raise Falhou("O Construtor terminou sem salvar nenhuma mudança (uma permissão negada pode ser o motivo).")
+        raise Falhou("O Construtor terminou sem salvar nenhuma mudança (um bloqueio pode ser o motivo).")
     anotar(o, passo="revisor", base="")
 
 
@@ -1048,7 +996,7 @@ def comecar(lista_id, com_senha=False):
 def nova(campos, agentes, copia, modulo):
     """Uma execução em memória; o id é novo, para uma tela antiga não agir sobre ela."""
     o = {**campos, "id": secrets.token_hex(8), "situacao": "construindo", "motivo": "", "parar": "",
-         "processo": None, "inacabado": "", "sinal": 0, "permissoes": {}, "escrita": threading.Lock(),
+         "processo": None, "inacabado": "", "sinal": 0, "escrita": threading.Lock(),
          "agentes": agentes, "copia": copia, "trava": modulo}
     o["thread"] = threading.Thread(target=trabalhar, args=(o,), daemon=True)
     return o
@@ -1084,7 +1032,7 @@ def preparar_branch(g):
 
 
 def tentar(ident):
-    """Continua a construção parada: mesmo plano, mesma branch, mesmas travas e permissões."""
+    """Continua a construção parada: mesmo plano, mesma branch, mesmas travas."""
     global atual
     if not preparo.acquire(blocking=False):
         raise Recusado("Já estou preparando uma construção.")
@@ -1144,7 +1092,6 @@ def cancelar(ident):
         if o["etapa"] == "pr":
             raise Recusado("A PR já está sendo aberta: espere terminar.")
         o.update(parar="cancelada", situacao="cancelando")
-        o["permissoes"].clear()
         matar_tudo(o["processo"])
 
 
@@ -1174,6 +1121,5 @@ def desligar():
             return
         if o["etapa"] != "pr":
             o["parar"] = "desligado"
-            o["permissoes"].clear()
             matar_tudo(o["processo"])
     o["thread"].join(timeout=60)
