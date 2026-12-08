@@ -1,0 +1,186 @@
+"""Registro do consumo fora do painel, com um histórico de exemplo numa pasta temporária."""
+import json, os, shutil, subprocess, sys, tempfile, unittest
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ / "painel"))
+import consumo, estado, gasto
+
+M = "claude-teste"
+
+
+def fala(texto, uuid="f", **extra):
+    return {"type": "user", "uuid": uuid, "message": {"content": texto}, **extra}
+
+
+def resposta(ident, entrada=10, saida=1, usa=(), **extra):
+    return {"type": "assistant", "message": {
+        "id": ident, "model": M, "stop_reason": "end_turn",
+        "usage": {"input_tokens": entrada, "output_tokens": saida},
+        "content": [{"type": "tool_use", "id": u, "name": n, "input": i} for u, n, i in usa]}, **extra}
+
+
+def voltou(uso, texto="", erro=False):
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": uso, "content": texto, "is_error": erro}]}}
+
+
+def bash(uso, comando):
+    return (uso, "Bash", {"command": comando})
+
+
+def aciona(uso, agente):
+    return (uso, "Agent", {"subagent_type": agente, "prompt": "SEGREDO do pedido"})
+
+
+def soma(total):
+    return 0 if total == "não medido" else sum(sum(x.values()) for x in total.values())
+
+
+class Consumo(unittest.TestCase):
+    def setUp(self):
+        pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, pasta)
+        self.raiz = pasta / "projeto"
+        self.claude = pasta / "claude"
+        for alvo, nome, valor in ((estado, "RAIZ", self.raiz), (estado, "DADOS", pasta / "dados"),
+                                  (estado, "ARQUIVO", pasta / "dados" / "estado.json")):
+            p = mock.patch.object(alvo, nome, valor)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.claude)})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def conversa(self, nome, *eventos, cwd=None, agente=None, uso=None, pasta=None, modo="w"):
+        cwd = str(cwd or self.raiz)
+        destino = self.claude / "projects" / (pasta or consumo.apelido(cwd))
+        if agente:
+            destino = destino / nome / "subagents"
+        destino.mkdir(parents=True, exist_ok=True)
+        arquivo = destino / (f"agent-{uso}.jsonl" if agente else f"{nome}.jsonl")
+        if agente:
+            arquivo.with_suffix(".meta.json").write_text(json.dumps({"agentType": agente, "toolUseId": uso}))
+        with open(arquivo, modo) as f:
+            for n, evento in enumerate(eventos):
+                f.write(json.dumps({"cwd": cwd, "sessionId": nome,
+                                    "timestamp": f"2026-01-01T00:00:{n:02}", **evento}) + "\n")
+        return arquivo
+
+    def registrar(self):
+        consumo.registrar()
+        return consumo.resumo()
+
+    def exemplo(self):
+        self.conversa(
+            "s1", fala("SEGREDO: uma dúvida"), resposta("avulsa", 100),
+            fala("<command-message>build</command-message><command-name>/build</command-name>", "b1"),
+            resposta("c1", usa=[aciona("t1", "construtor")], gitBranch="pandorinha/botao"),
+            voltou("t1"), fala("<task-notification>fim</task-notification>"),
+            resposta("c2", usa=[bash("a", 'python3 painel/estado.py aguardar "revisar e fazer o merge da PR"')]),
+            voltou("a"), resposta("c3"),
+            fala("obrigado"), resposta("avulsa2", 200))
+        self.conversa(
+            "s1",
+            resposta("a1", usa=[bash("u0", 'python3 painel/estado.py tarefas construtor "Fazer"')]),
+            voltou("u0", "1: Fazer"),
+            resposta("a2", usa=[bash("u1", "python3 painel/estado.py iniciar construtor 1")]), voltou("u1"),
+            resposta("a3", 20, 5), resposta("a3", 20, 30),  # a mesma mensagem em duas linhas
+            agente="construtor", uso="t1")
+
+    def test_separa_origens_pedido_agente_e_tarefa_e_as_somas_fecham(self):
+        self.exemplo()
+        r = self.registrar()
+        origens = {k: soma(v["total"]) for k, v in r["origens"].items()}
+        self.assertEqual(origens, {"conversa no terminal": 302, "coordenação do /build": 33,
+                                   "agente do /build": 72})
+        self.assertEqual(soma(r["total"]), 407)
+        self.assertEqual(r["desde"], "2026-01-01T00:00:00")
+        pedido = r["pedidos"]["build-b1"]
+        self.assertEqual((pedido["branch"], soma(pedido["total"])), ("pandorinha/botao", 105))
+        self.assertEqual(soma(r["pedidos"]["sem pedido"]["total"]), 302)
+        self.assertEqual({k: soma(v["total"]) for k, v in pedido["agentes"].items()},
+                         {"coordenação": 33, "construtor": 72})
+        self.assertEqual({k: soma(v["total"]) for k, v in pedido["agentes"]["construtor"]["tarefas"].items()},
+                         {"sem tarefa": 22, "Fazer": 50})
+        self.assertNotIn("SEGREDO", consumo.arquivo().read_text())
+
+    def test_repetir_nao_muda_e_apagar_a_conversa_mantem(self):
+        self.exemplo()
+        antes = self.registrar()
+        tamanho = consumo.arquivo().stat().st_size
+        self.assertEqual(self.registrar(), antes)
+        consumo.arquivo_lidos().unlink()  # reler tudo também não duplica
+        self.assertEqual(self.registrar(), antes)
+        self.assertEqual(consumo.arquivo().stat().st_size, tamanho)
+        shutil.rmtree(self.claude)
+        self.assertEqual(self.registrar(), antes)
+
+    def test_conversa_que_continua_ou_e_retomada_nao_conta_em_dobro(self):
+        self.conversa("s1", resposta("m1", 10, 1))
+        self.registrar()
+        self.conversa("s1", resposta("m1", 10, 9), resposta("m2"), modo="a")
+        self.conversa("s2", resposta("m1", 10, 9), resposta("m3"))  # cópia ao retomar
+        self.assertEqual(soma(self.registrar()["total"]), 41)
+
+    def test_pastas_antigas_a_parte_e_outros_projetos_fora(self):
+        antiga = "/home/x/orca/workspaces/pandorinha/trout"
+        self.conversa("s1", resposta("m1"))
+        self.conversa("s2", resposta("m2", 50), cwd=antiga)
+        self.conversa("s3", resposta("m3"), cwd="/home/x/outro")
+        self.conversa("s4", resposta("m4"), cwd="/home/x/pandorinha-loja")
+        r = self.registrar()
+        self.assertEqual(soma(r["total"]), 62)
+        self.assertEqual({k: soma(v["total"]) for k, v in r["pastas_antigas"].items()}, {antiga: 51})
+
+    def test_o_que_o_painel_mediu_nao_entra_de_novo(self):
+        m = gasto.Medidor("p1", "x", "construtor")
+        m.ler({"type": "result", "session_id": "do-painel", "usage": {"input_tokens": 5}})
+        m.terminar()
+        self.conversa("do-painel", resposta("m1"))
+        self.assertEqual(self.registrar()["total"], "não medido")
+        self.assertEqual(soma(gasto.por_pedido()["p1"]["total"]), 5)
+
+    def test_nao_medido_e_marcado_e_nao_vira_zero(self):
+        sem_uso = resposta("c2")
+        del sem_uso["message"]["usage"]
+        self.conversa("s1", fala("<command-name>/build</command-name>", "b1"),
+                      resposta("c1", usa=[aciona("t1", "revisor"), aciona("t2", "construtor")]),
+                      voltou("t1"), voltou("t2", erro=True), sem_uso)
+        r = self.registrar()
+        agentes = r["pedidos"]["build-b1"]["agentes"]
+        self.assertEqual((agentes["revisor"]["total"], agentes["revisor"]["nao_medidos"]), ("não medido", 1))
+        self.assertNotIn("construtor", agentes)  # o acionamento recusado não rodou
+        self.assertEqual(r["nao_medidos"], 2)
+        # O histórico do agente chega depois: a marca de não medido sai.
+        self.conversa("s1", resposta("a1"), agente="revisor", uso="t1")
+        revisor = self.registrar()["pedidos"]["build-b1"]["agentes"]["revisor"]
+        self.assertEqual((soma(revisor["total"]), revisor["nao_medidos"]), (11, 0))
+
+    def test_agente_sem_a_conversa_fica_com_pedido_nao_identificado(self):
+        self.conversa("s1", resposta("a1"), agente="construtor", uso="t1")
+        self.assertEqual(list(self.registrar()["pedidos"]), ["pedido não identificado"])
+
+    def test_falha_nao_atrapalha_o_trabalho(self):
+        self.conversa("s1", {"type": "assistant", "message": "quebrada"}, resposta("m1", "texto"))
+        self.conversa("s2", resposta("m2"))
+        self.assertEqual(soma(self.registrar()["total"]), 11)
+        shutil.rmtree(estado.DADOS)
+        estado.DADOS.write_text("não é pasta")
+        consumo.main()  # não levanta nada
+
+    def test_hooks_registram_sozinhos_sem_escrever_nada(self):
+        hooks = json.loads((RAIZ / ".claude" / "settings.json").read_text())["hooks"]
+        for evento in ("SessionStart", "Stop", "SessionEnd"):
+            self.assertIn("painel/consumo.py", hooks[evento][0]["hooks"][0]["command"])
+        copia = self.raiz / "painel"
+        shutil.copytree(RAIZ / "painel", copia, ignore=shutil.ignore_patterns("dados", "__pycache__"))
+        self.conversa("s1", resposta("m1"), cwd=self.raiz.resolve())
+        r = subprocess.run([sys.executable, str(copia / "consumo.py")], capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        self.assertIn('"m1"', (copia / "dados" / "consumo.jsonl").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

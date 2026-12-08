@@ -63,6 +63,7 @@ class Medidor:
         self.comandos = {}   # uso de ferramenta que abre ou fecha tarefa, esperando o resultado
         self.resultado = None
         self.falhou = False  # algo não foi entendido: o que se sabe é só uma parte
+        self.sessoes = set() # para o registro do terminal (consumo.py) não contar de novo
         if self.base:
             anotar({**self.base, "inicio": time.time()})
 
@@ -82,6 +83,8 @@ class Medidor:
 
     def entender(self, m):
         tipo, conversa = m.get("type"), m.get("parent_tool_use_id")
+        if m.get("session_id"):
+            self.sessoes.add(str(m["session_id"]))
         if tipo == "result":
             self.resultado = m
         elif tipo == "stream_event":
@@ -179,6 +182,7 @@ class Medidor:
         except Exception:
             total, partes, completo = {}, [], False
         anotar({**self.base, "fim": time.time(), "completo": completo, "total": total,
+                "sessoes": sorted(self.sessoes),
                 "tarefas": [{"tarefa": tarefa, "modelos": modelos} for tarefa, modelos in partes]})
         self.base = None  # terminar de novo não repete
 

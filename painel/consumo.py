@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""Consumo em tokens fora do painel: conversas no terminal, coordenação do /build e os agentes.
+Roda sozinho pelos hooks, lendo o histórico que o Claude Code guarda neste computador, e copia só números,
+data e origem (nunca o texto das conversas) para painel/dados/consumo.jsonl, que só cresce: o que já foi
+registrado continua mesmo que a conversa original seja apagada. Cada mensagem conta uma vez só.
+O gasto dos pedidos do painel fica em gasto.jsonl (gasto.py) e não se repete aqui.
+O que não deu para medir fica sem tokens ("não medido"), nunca zero. Falhar aqui não atrapalha nada."""
+import fcntl, json, os, re, sys
+from pathlib import Path
+
+import estado, gasto
+
+CONVERSA = "conversa no terminal"
+COORDENACAO = "coordenação do /build"
+AGENTE_DO_BUILD = "agente do /build"
+AGENTE_AVULSO = "agente fora do /build"
+SEM_PEDIDO = "sem pedido"
+NAO_IDENTIFICADO = "pedido não identificado"
+FIM_DO_BUILD = re.compile(r"estado\.py\s+aguardar\s+[\"'](revisar e )?(?i:fazer o merge)")
+
+
+def arquivo():
+    return estado.DADOS / "consumo.jsonl"
+
+
+def arquivo_lidos():
+    """Tamanho e data de cada conversa já lida, para não reler o que não mudou."""
+    return estado.DADOS / "consumo-lidos.json"
+
+
+def historico():
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+
+
+def apelido(caminho):
+    """Como o Claude Code nomeia a pasta de histórico de um projeto."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(caminho))
+
+
+def pode_ser_daqui(nome):
+    """Filtro pelo nome: o histórico de outros projetos nem é aberto."""
+    raiz = apelido(estado.RAIZ)
+    return nome == raiz or nome.startswith(raiz + "-") or bool(re.search(r"(^|-)pandorinha(-|$)", nome, re.I))
+
+
+def pasta_do_projeto(cwd):
+    """"atual", "antiga" ou None (outro projeto)."""
+    caminho = Path(cwd)
+    if caminho == estado.RAIZ or estado.RAIZ in caminho.parents:
+        return "atual"
+    partes = [x.lower() for x in caminho.parts]
+    rascunho = len(partes) > 2 and partes[1] == "tmp" and partes[2].startswith("claude-") and any(
+        re.search(r"-pandorinha(-|$)", x) for x in partes[3:])
+    return "antiga" if "pandorinha" in partes or rascunho else None
+
+
+def linhas(caminho):
+    for linha in caminho.read_text(errors="replace").splitlines():
+        try:
+            d = json.loads(linha)
+        except ValueError:
+            continue
+        if isinstance(d, dict):
+            yield d
+
+
+def texto_de(conteudo):
+    if isinstance(conteudo, str):
+        return conteudo
+    return "\n".join(str(b.get("text", "")) for b in conteudo or [] if isinstance(b, dict) and b.get("type") == "text")
+
+
+def fala_da_pessoa(d):
+    """O que a pessoa escreveu; None para avisos e resultados que o próprio Claude Code insere."""
+    if d.get("isMeta") or d.get("isCompactSummary") or d.get("isSidechain"):
+        return None
+    texto = texto_de(d["message"].get("content")).strip()
+    origem = (d.get("origin") or {}).get("kind")
+    if not texto or (origem and origem != "human"):
+        return None
+    if not origem and texto.startswith(("<", "[Request")) and "<command-name>" not in texto:
+        return None
+    return texto
+
+
+class Sessao:
+    """Uma conversa e os agentes dela."""
+
+    def __init__(self, principal, agentes):
+        self.principal, self.agentes = principal, agentes
+        self.mensagens = {}    # id: registro
+        self.acionados = {}    # uso de ferramenta que acionou um agente: dados do acionamento
+        self.momentos = []     # (data, pedido) para agente sem ligação direta
+        self.nomes = {}        # (pedido, agente, número): nome da tarefa
+        self.cwd = None
+
+    def ler(self, caminho, agente=None, pedido=None, acionamento=None):
+        """Sem agente, é a conversa principal: o pedido muda no meio dela."""
+        coordena = agente is None
+        tarefa, encerrando, comandos = None, False, {}
+        if agente == "seguranca" and pedido:
+            tarefa = "Conferir o que mudou"  # a Segurança não registra tarefas
+        for d in linhas(caminho):
+            self.cwd = self.cwd or d.get("cwd")
+            tipo, m = d.get("type"), d.get("message")
+            if tipo == "user" and isinstance(m, dict):
+                fala = fala_da_pessoa(d) if coordena else None
+                if fala is not None:
+                    if "<command-name>/build</command-name>" in fala:
+                        pedido, encerrando, tarefa = f"build-{d.get('uuid')}", False, None
+                    elif encerrando:
+                        pedido, encerrando = None, False
+                    if pedido and fala.lower().startswith("cancel"):
+                        encerrando = True
+                    self.momentos.append((d.get("timestamp") or "", pedido))
+                for b in m.get("content") if isinstance(m.get("content"), list) else []:
+                    if isinstance(b, dict) and b.get("type") == "tool_result":
+                        achados = comandos.pop(b.get("tool_use_id"), None)
+                        if b.get("is_error"):
+                            if b.get("tool_use_id") in self.acionados:
+                                del self.acionados[b["tool_use_id"]]  # nem chegou a rodar
+                            continue
+                        if not achados:
+                            continue
+                        for acao, quem, numero in achados:
+                            if acao == "tarefas":
+                                for n, nome in re.findall(r"^(\d+): (.+)$", texto_de(b.get("content")), re.M):
+                                    self.nomes[pedido, quem, int(n)] = nome[:200]
+                            elif quem == agente:
+                                nome = self.nomes.get((pedido, quem, int(numero)), f"tarefa {numero}")
+                                if acao == "iniciar":
+                                    tarefa = nome
+                                elif tarefa == nome:
+                                    tarefa = None
+            elif tipo == "assistant" and isinstance(m, dict):
+                if coordena and not pedido and d.get("attributionSkill") == "build":
+                    pedido = NAO_IDENTIFICADO
+                self.mensagem(d, m, agente, pedido, tarefa, acionamento)
+                for b in m.get("content") or []:
+                    if not isinstance(b, dict) or b.get("type") != "tool_use":
+                        continue
+                    entrada = b.get("input") or {}
+                    if b.get("name") in ("Agent", "Task"):
+                        self.acionados[b.get("id")] = {
+                            "pedido": pedido, "agente": str(entrada.get("subagent_type") or "agente"),
+                            "data": d.get("timestamp") or "", "branch": d.get("gitBranch") or ""}
+                    elif b.get("name") == "Bash":
+                        comando = str(entrada.get("command", ""))
+                        achados = re.findall(
+                            r"(?:^|[;&|\n])\s*python3?\s+\S*estado\.py\s+(?:(tarefas)\s+(\w+)()|"
+                            r"(?:(iniciar|concluir)\s+(\w+)\s+(\d+)))", comando)
+                        if achados:
+                            comandos[b.get("id")] = [x[:3] if x[0] else x[3:] for x in achados]
+                        if coordena and pedido and FIM_DO_BUILD.search(comando):
+                            encerrando = True
+
+    def mensagem(self, d, m, agente, pedido, tarefa, acionamento):
+        """A mesma mensagem ocupa várias linhas: conta uma, com o maior número visto de cada tipo."""
+        ident = m.get("id") or d.get("uuid")
+        uso = m.get("usage")
+        tokens = gasto.contagem(uso if isinstance(uso, dict) else {}, gasto.DA_MENSAGEM)
+        if not ident or (m.get("model") == "<synthetic>" and not tokens):
+            return  # aviso local, sem chamada ao modelo
+        r = self.mensagens.get(ident)
+        if not r:
+            if agente:
+                origem = AGENTE_DO_BUILD if pedido else AGENTE_AVULSO
+            else:
+                origem = COORDENACAO if pedido else CONVERSA
+            r = self.mensagens[ident] = {
+                "id": ident, "data": d.get("timestamp") or "", "origem": origem, "pedido": pedido,
+                "branch": d.get("gitBranch") or "", "agente": agente, "tarefa": tarefa,
+                "acionamento": acionamento, "programa": d.get("entrypoint") or "",
+                "sessao": d.get("sessionId") or self.principal.stem,
+                "modelo": gasto.sem_variante(m.get("model") or "desconhecido"), "completo": False, "tokens": {}}
+        for chave, valor in tokens.items():
+            r["tokens"][chave] = max(r["tokens"].get(chave, 0), valor)
+        r["completo"] = r["completo"] or bool(m.get("stop_reason"))
+
+    def registros(self):
+        if self.principal.is_file():
+            self.ler(self.principal)
+        metas = []
+        for caminho in self.agentes:
+            try:
+                meta = json.loads(caminho.with_suffix(".meta.json").read_text())
+            except (OSError, ValueError):
+                meta = {}
+            metas.append((meta.get("spawnDepth") or 1, str(caminho), caminho, meta))
+        com_arquivo = set()
+        for _, _, caminho, meta in sorted(metas, key=lambda x: x[:2]):
+            uso = meta.get("toolUseId")
+            dono = self.acionados.get(uso)
+            if dono:
+                pedido = dono["pedido"]
+            elif self.principal.is_file():
+                primeira = next((d["timestamp"] for d in linhas(caminho) if d.get("timestamp")), "")
+                pedido = next((p for quando, p in reversed(self.momentos) if quando <= primeira), None)
+            else:
+                pedido = NAO_IDENTIFICADO  # a conversa que acionou já foi apagada
+            nome = str(meta.get("agentType") or (dono or {}).get("agente") or "agente")
+            com_arquivo.add(uso)
+            self.ler(caminho, nome, pedido, uso)
+        # Agente acionado sem histórico: marcado como não medido, nunca zero.
+        for uso, a in self.acionados.items():
+            if uso not in com_arquivo:
+                self.mensagens[f"agente:{uso}"] = {
+                    "id": f"agente:{uso}", "data": a["data"],
+                    "origem": AGENTE_DO_BUILD if a["pedido"] else AGENTE_AVULSO, "pedido": a["pedido"],
+                    "branch": a["branch"], "agente": a["agente"], "tarefa": None, "acionamento": uso,
+                    "programa": "", "sessao": self.principal.stem, "modelo": "desconhecido",
+                    "completo": False, "tokens": {}}
+        onde = self.cwd and pasta_do_projeto(self.cwd)
+        if not onde:
+            return []
+        return [{**r, "pasta": self.cwd, "antiga": onde == "antiga"} for r in self.mensagens.values()]
+
+
+def sessoes():
+    """(conversa principal, que pode já não existir; arquivos dos agentes)."""
+    try:
+        pastas = [p for p in historico().iterdir() if p.is_dir() and pode_ser_daqui(p.name)]
+    except OSError:
+        return
+    for pasta in pastas:
+        nomes = {p.stem for p in pasta.glob("*.jsonl")}
+        nomes.update(p.parent.name for p in pasta.glob("*/subagents"))
+        for nome in nomes:
+            yield pasta / f"{nome}.jsonl", sorted((pasta / nome / "subagents").rglob("agent-*.jsonl"))
+
+
+def marca(principal, agentes):
+    saida = []
+    for p in (principal, *agentes):
+        if p.is_file():
+            s = p.stat()
+            saida.append([p.name, s.st_size, s.st_mtime_ns])
+    return saida
+
+
+def registrados():
+    """{id: registro}; uma linha posterior substitui a anterior."""
+    saida = {}
+    if arquivo().exists():
+        for d in linhas(arquivo()):
+            if "id" in d:
+                saida[d["id"]] = d
+    return saida
+
+
+def do_painel():
+    """Sessões que o painel já mediu: não entram de novo."""
+    return {s for a in gasto.acionamentos() for s in a.get("sessoes", [])}
+
+
+def registrar():
+    """Lê o que mudou no histórico. Repetir não muda o total."""
+    estado.DADOS.mkdir(exist_ok=True)
+    with open(estado.DADOS / ".trava-consumo", "w") as trava:
+        fcntl.flock(trava, fcntl.LOCK_EX)
+        ja = registrados()
+        try:
+            lidos = json.loads(arquivo_lidos().read_text()) if ja else {}
+        except (OSError, ValueError):
+            lidos = {}
+        painel, novos, pendentes = do_painel(), [], []
+        for principal, agentes in sessoes():
+            try:
+                agora = marca(principal, agentes)
+                if lidos.get(str(principal)) != agora:
+                    pendentes.append((principal, Sessao(principal, agentes).registros()))
+                    lidos[str(principal)] = agora
+            except Exception:
+                continue  # uma conversa ilegível não impede as outras; é tentada de novo depois
+        # A conversa original antes da cópia que a retomou: a mensagem fica com quem a fez primeiro.
+        pendentes.sort(key=lambda x: (min((r["data"] for r in x[1]), default=""), str(x[0])))
+        for _, registros in pendentes:
+            for r in registros:
+                if r["sessao"] in painel:
+                    continue
+                antes = ja.get(r["id"])
+                if antes:  # de quem é não muda; só os números podem crescer
+                    tokens = {t: max(antes["tokens"].get(t, 0), r["tokens"].get(t, 0))
+                              for t in {*antes["tokens"], *r["tokens"]}}
+                    r = {**antes, "tokens": tokens, "completo": antes["completo"] or r["completo"]}
+                    if r == antes:
+                        continue
+                ja[r["id"]] = r
+                novos.append(r)
+        if novos:
+            with open(arquivo(), "a") as f:
+                # Começa em linha nova: uma escrita cortada antes não estraga esta.
+                f.write("\n" + "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in novos))
+        tmp = arquivo_lidos().with_suffix(".tmp")
+        tmp.write_text(json.dumps(lidos))
+        os.replace(tmp, arquivo_lidos())
+
+
+def parte():
+    return {"total": {}, "nao_medidos": 0, "incompletos": 0}
+
+
+def juntar(destino, r):
+    if not r["tokens"]:
+        destino["nao_medidos"] += 1
+        return
+    destino["incompletos"] += not r["completo"]
+    gasto.somar(destino["total"], {r["modelo"]: r["tokens"]})
+
+
+def resumo():
+    """{desde, total, nao_medidos, incompletos, origens, pedidos, pastas_antigas}. Não inclui o do painel.
+    Cada total é {modelo: {tipo: tokens}} ou "não medido". As origens somam o total; em cada pedido,
+    os agentes (e a coordenação) somam o pedido, e as tarefas somam o agente."""
+    todos = list(registrados().values())
+    com_historico = {r["acionamento"] for r in todos if not r["id"].startswith("agente:")}
+    geral = {"desde": min((r["data"] for r in todos if r["data"]), default=None), **parte(),
+             "origens": {}, "pedidos": {}, "pastas_antigas": {}}
+    donos = [geral]
+    for r in todos:
+        if r["id"].startswith("agente:") and r["acionamento"] in com_historico:
+            continue  # o histórico do agente apareceu depois
+        alvos = [geral, geral["origens"].setdefault(r["origem"], parte())]
+        if r["antiga"]:
+            alvos.append(geral["pastas_antigas"].setdefault(r["pasta"], parte()))
+        p = geral["pedidos"].setdefault(r["pedido"] or SEM_PEDIDO, {**parte(), "branch": "", "agentes": {}})
+        if r["pedido"] and r["branch"].startswith("pandorinha/"):
+            p["branch"] = r["branch"]
+        quem = r["agente"] or ("coordenação" if r["pedido"] else "conversa")
+        ag = p["agentes"].setdefault(quem, {**parte(), "tarefas": {}})
+        alvos += [p, ag, ag["tarefas"].setdefault(r["tarefa"] or gasto.SEM_TAREFA, parte())]
+        for alvo in alvos:
+            juntar(alvo, r)
+        donos += alvos[1:]
+    for dono in donos:
+        dono["total"] = dono["total"] or gasto.NAO_MEDIDO
+    return geral
+
+
+def main():
+    # Chamado pelos hooks: não escreve nada e nunca falha.
+    try:
+        registrar()
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)

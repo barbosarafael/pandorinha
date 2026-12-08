@@ -47,13 +47,38 @@ Mais detalhes no `guia.md`.
 
 Depois do merge: `git switch main && git pull` e reinicie o Claude Code.
 
-## Gasto dos pedidos do painel
+## Gasto em tokens
+
+Tudo fica só neste computador, em `painel/dados/`, sem valor em dinheiro, e ainda não aparece na tela.
+
+### Pedidos do painel
 
 O painel guarda quantos tokens cada pedido gasta, por agente e por tarefa, separados por tipo e modelo,
-sem valor em dinheiro. Fica só neste computador (`painel/dados/gasto.jsonl`) e ainda não aparece na tela.
-O que não é de nenhuma tarefa vira "sem tarefa" (o planejamento inteiro, por exemplo). O que não deu para
-medir aparece como "não medido"; o que parou no meio é marcado como incompleto.
-Não conta o terminal, o `/build` nem pedidos anteriores a este registro.
+em `gasto.jsonl`. O que não é de nenhuma tarefa vira "sem tarefa" (o planejamento inteiro, por exemplo).
+O que não deu para medir aparece como "não medido"; o que parou no meio é marcado como incompleto.
+Pedidos do painel anteriores a esse registro não são contados.
+
+### Terminal e `/build`
+
+Ao abrir, a cada resposta e ao fechar o Claude Code neste projeto, o consumo é copiado sozinho para
+`consumo.jsonl`: só números, modelo, data e origem (pasta, branch, agente, tarefa), nunca o texto das conversas.
+
+**É contado:**
+- conversas no terminal (sem pedido), coordenação do `/build`, agentes do `/build` e agentes fora dele;
+- no `/build`, cada gasto fica no pedido, no agente e na tarefa, ou em "sem tarefa";
+- o histórico que o Claude Code ainda guardava, inclusive de pastas antigas da Pandorinha, identificadas à parte
+  (outros programas que gravam no mesmo histórico entram junto).
+
+O que já foi registrado continua mesmo que a conversa seja apagada, e nada conta duas vezes. O registro
+informa desde quando há dados. O que não deu para medir é marcado como "não medido" ou incompleto, e o que
+não dá para ligar a um pedido, como "pedido não identificado".
+
+**Não é contado:** histórico apagado antes deste registro; outros projetos e computadores; os pedidos do painel
+(já estão acima); chamadas internas que o Claude Code não guarda no histórico (como dar título à conversa).
+Por isso o total pode ficar abaixo do `/usage`.
+
+**Aproximação:** o `/build` termina quando a PR fica esperando o seu merge ou quando você responde "cancelar".
+Se ele for largado no meio, o que vier depois na mesma conversa ainda conta como coordenação dele.
 
 ## Testes automáticos
 
