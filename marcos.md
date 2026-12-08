@@ -50,7 +50,7 @@ Nesta ordem:
 - [x] Desfazer uma entrega (o merge segue sendo da pessoa)
 - [x] Menos regras no Chat: acabar com o "fora do marco"; ideia nova entra direto no Backlog
 - [x] Remover a Fila (botão Pôr na fila e a lista): o painel só ataca o Backlog
-- [ ] Desfazer qualquer entrega em Construídos, não só a mais recente, tenha a PR vindo do painel ou de fora dele
+- [x] Desfazer qualquer entrega em Construídos, não só a mais recente, tenha a PR vindo do painel ou de fora dele
 
 ## Ideias
 
