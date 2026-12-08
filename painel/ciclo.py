@@ -153,15 +153,18 @@ def tentar(ident):
 
 
 def ao_ligar():
-    """Ligado já com a versão nova: libera o painel para o próximo pedido."""
+    """Ligado já com a versão nova: libera o painel para o próximo pedido.
+    Devolve a construção que acabou de entrar no ar; None se não houver."""
     d = guardado()
     if d.get("situacao") != "religando":
-        return
+        return None
     o = obra.guardada()
-    if o and o["id"] == d.get("obra"):
+    entrou = o if o and o["id"] == d.get("obra") else None
+    if entrou:
         obra.arquivo().unlink()
     guardar({"situacao": "no_ar", "pr": d.get("pr", "")})
     conversa.dizer("pandorinha", f"Versão nova no ar. PR{numero(d.get('pr', ''))} entregue.")
+    return entrou
 
 
 def no_ar():
