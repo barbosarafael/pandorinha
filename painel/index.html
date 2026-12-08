@@ -95,6 +95,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 .plano code{font-family:ui-monospace,monospace;font-size:12px;background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:0 3px}
 .plano blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--bd)}
 .plano pre.desenho{white-space:pre;overflow:auto;overflow-wrap:normal;font:12px/1.35 ui-monospace,monospace;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
+.precisa{background:var(--wbg);color:var(--wtx);border:2px solid currentColor;border-radius:8px;padding:10px 12px;margin:10px 0}
+.precisa ol{margin:6px 0;padding-left:22px}.precisa li{margin:6px 0;font-weight:600}.precisa .assim{font-weight:400}.precisa p{margin:6px 0 0}
+.precisa code{font-family:ui-monospace,monospace;font-size:12px}.nada-pendente{font-weight:600;color:var(--ok)}
 #novo pre.resposta{max-height:320px;overflow:auto;border-left:3px solid currentColor;padding:4px 10px}
 #consumo h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin:16px 0 4px}
 #consumo p{margin:4px 0}#consumo .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
@@ -426,10 +429,63 @@ function formatado(texto){
   }
   return d;
 }
+// Separa do texto a seção "Precisa de você". pontos null: formato antigo ou fora do combinado,
+// e aí o texto fica inteiro e nada se afirma sobre dúvidas.
+function separarPontos(texto){
+  const antigo={resto:String(texto),pontos:null},resto=[],itens=[];
+  let cerca='',dentro=false,achou=false,nada=false,m;
+  for(const linha of String(texto).split(/\r?\n/)){
+    if(cerca){if(linha.trim().startsWith(cerca))cerca='';resto.push(linha);continue}
+    if(dentro){
+      if(!linha.trim())continue;
+      if((m=linha.match(/^\s*\d+[.)]\s+(.*)$/))){itens.push(m[1]);continue}
+      if(itens.length&&/^\s/.test(linha)&&!/^\s*(```|~~~)/.test(linha)){itens[itens.length-1]+=' '+linha.trim();continue}
+      dentro=false;
+    }
+    if((m=linha.match(/^\s*(?:[-*]\s+|#+\s*)?\*\*Precisa de você:?\*\*:?(.*)$/))){
+      if(achou)return antigo;
+      achou=dentro=true;
+      const junto=m[1].trim();
+      if(/^nada\.?$/i.test(junto))nada=true;
+      else if(junto)return antigo;
+      continue;
+    }
+    if((m=linha.match(/^\s*(```|~~~)/)))cerca=m[1];
+    resto.push(linha);
+  }
+  const pontos=itens.map(x=>x.match(/^(.*?)\s*(?:\*\*)?Se aprovar assim:(?:\*\*)?\s*(.*)$/));
+  if(!achou||nada===(itens.length>0)||!pontos.every(x=>x&&x[1]&&x[2]))return antigo;
+  // A confirmação de correção vai para o quadro: sai do texto.
+  const semCorrecao=resto.filter(x=>!/^[\s#>*_-]*Correção de algo já entregue/.test(x));
+  return {resto:semCorrecao.join('\n').trimEnd(),pontos:pontos.map(x=>({pergunta:x[1],assim:x[2]}))};
+}
+const CONFIRMAR_CORRECAO={pergunta:'Confirme: é correção de algo já entregue? Se não for, escreva isso.',
+  assim:'o placar do M1 zera e este pedido não conta.'};
+// O que depende da pessoa, junto dos botões; null quando não há o que afirmar.
+function quadroDePontos(texto,correcao,lista){
+  const {pontos}=separarPontos(texto);
+  const todos=[...(pontos||[]),...(correcao?[CONFIRMAR_CORRECAO]:[])];
+  if(!todos.length)return pontos?el('p','nada-pendente','Nenhuma dúvida: é só '+(lista?'decidir':'aprovar')):null;
+  const q=el('div','precisa'),ol=el('ol');
+  // No formato antigo pode haver dúvida solta no texto: sem contagem.
+  q.append(el('strong','','! PRECISA DE VOCÊ'+(pontos?' ('+todos.length+')':'')));
+  for(const x of todos){
+    const li=el('li'),pergunta=el('div'),assim=el('div','assim');
+    marcar(pergunta,x.pergunta);assim.append('Se aprovar assim: ');marcar(assim,x.assim);
+    li.append(pergunta,assim);ol.append(li);
+  }
+  q.append(ol);
+  if(!pontos)q.append(el('p','','Confira também o texto acima: pode haver outras dúvidas.'));
+  q.append(el('p','','Para mudar, responda na caixa de texto abaixo.'));
+  return q;
+}
+// O texto cujos pontos estão no quadro agora: no Chat ele aparece sem repeti-los.
+const noQuadro=()=>doPainel&&doPainel.situacao==='pronto'?doPainel.texto:'';
+const semPontos=texto=>formatado(texto&&texto===noQuadro()?separarPontos(texto).resto:texto);
 function desenharMensagem(m){
   const x=el('div','msg '+(m.quem==='eu'?'eu':m.visual||m.titulo?'larga':''));
   if(m.obra)x.append(el('strong','',tituloDaObra(m.obra)));
-  if(m.titulo)x.append(el('strong','',m.titulo),formatado(m.texto));
+  if(m.titulo)x.append(el('strong','',m.titulo),semPontos(m.texto));
   else if(m.texto)x.append(el('p','texto',m.texto));
   if(m.imagens)desenharImagens(x,m.imagens);
   if(m.parecer)desenharParecer(x,m.parecer,m.visual);
@@ -438,7 +494,7 @@ function desenharMensagem(m){
 function desenharChat(){
   const lista=conversa();
   // As mensagens antigas só mudam quando a conversa (ou a imagem guardada) muda.
-  const agora=JSON.stringify([lista,estado&&estado.visual&&estado.visual.commit,senha]);
+  const agora=JSON.stringify([lista,estado&&estado.visual&&estado.visual.commit,senha,noQuadro()]);
   if(agora!==historicoAntes){
     historicoAntes=agora;
     mensagens.replaceChildren(...lista.map(desenharMensagem),atual);
@@ -1200,8 +1256,8 @@ function desenharNovo(){
   const lista=p.tipo==='lista';
   // Com texto, há um plano na tela: pronto ou sendo ajustado.
   if(p.texto){
-    if(!dito(p.texto))d.append(el('strong','',lista?'LISTA (ideia grande)':'PLANO'),formatado(p.texto));
-    if(p.correcao)d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera. Se não for correção, escreva isso na caixa abaixo.'));
+    if(!dito(p.texto))d.append(el('strong','',lista?'LISTA (ideia grande)':'PLANO'),semPontos(p.texto));
+    if(p.correcao&&p.situacao!=='pronto')d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera.'));
     if(lista&&p.entrega)d.append(el('p','alerta','Uma entrega de lista pede o plano normal: use Fazer de uma vez.'));
     else if(lista&&p.situacao==='pronto')d.append(el('p','','Aprovar a lista só a guarda, revisa e abre a PR. Nenhuma entrega é construída.'));
     if(p.motivo&&!dito(p.motivo))d.append(el('p','alerta',p.motivo));
@@ -1221,6 +1277,8 @@ function desenharNovo(){
     }
   }
   if(recusa)d.append(el('p','alerta',recusa));
+  const quadro=p.situacao==='pronto'&&quadroDePontos(p.texto,p.correcao,lista);
+  if(quadro)d.append(quadro);
   if(!(lista&&p.situacao==='pronto'))descartar(p.texto?'Cancelar':'Descartar');
   d.append(botoes);
 }

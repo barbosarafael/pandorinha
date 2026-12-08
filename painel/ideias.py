@@ -16,11 +16,17 @@ def git(*args):
 
 
 def entregas(texto):
-    """As entregas numeradas, na ordem e com o texto da lista. As suposições ficam de fora."""
-    blocos, aberto = [], False
+    """As entregas numeradas, na ordem e com o texto da lista. As suposições e os pontos
+    de "Precisa de você" ficam de fora."""
+    blocos, aberto, pontos = [], False, False
     for linha in texto.splitlines():
         inicio = re.match(r"\s*(\d+)\.\s+(.*)", linha)
-        if inicio:
+        if re.match(r"\W*Precisa de você\b", linha):
+            aberto, pontos = False, True
+        elif inicio and pontos and "**Você ganha:**" not in linha:
+            aberto = False  # um ponto numerado não é entrega
+        elif inicio:
+            pontos = False
             blocos.append([inicio[1], inicio[2]])
             aberto = True
         elif not linha.strip() or re.match(r"\W*(Suposições|Dúvidas)\b", linha):

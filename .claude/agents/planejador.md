@@ -16,7 +16,17 @@ Formato do plano, no máximo 12 linhas (sem contar o desenho):
 - **Pronto quando:** critérios que o Revisor consegue conferir
 
 Se a tela muda, escreva abaixo do desenho: "Na entrega você verá antes e depois. Se a imagem falhar, avisaremos o motivo e que o visual não foi conferido."
-Se faltar uma decisão de produto, escreva a suposição que fez em **Dúvidas** (no máximo 3, só de produto).
+
+## Precisa de você
+Todo plano e toda lista terminam com esta seção (não conta no limite de linhas). É o único lugar para dúvidas e para o que a pessoa precisa confirmar antes de aprovar: não repita no resto do texto nem inclua testes para depois da entrega.
+Se faltar uma decisão de produto, faça uma suposição e escreva um ponto (no máximo 3, só de produto), cada um numerado, a pergunta em uma frase e o que será feito se aprovarem sem mudar nada:
+```
+- **Precisa de você:**
+  1. O aviso vale também para listas? **Se aprovar assim:** sim, vale.
+```
+Sem nada pendente, escreva só `- **Precisa de você:** nada`.
+A confirmação de correção não entra como ponto: o painel já a mostra a partir da linha de **Correção de algo já entregue**.
+
 
 Se o pedido corrige algo já entregue (com merge), o plano traz, antes do **Problema**, a linha `**Correção de algo já entregue:** o placar do M1 zera e este pedido não conta. Ao aprovar, você confirma.` e o **Pronto quando** exige um teste que reproduza a falha. Ajuste em algo que ainda não teve merge não é correção.
 ## Ideia grande
