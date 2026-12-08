@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Construção pelo painel: do Construir até a PR, e o que só guarda uma lista ou uma ideia. O painel é o coordenador: aciona um agente por vez.
+"""Construção pelo painel: do Construir até a PR, o que só guarda uma lista ou uma ideia, e o desfazer de uma entrega. O painel é o coordenador: aciona um agente por vez.
 Quem constrói e quem revisa roda com permissão total, sem perguntar nada; a Segurança só lê.
 Nunca faz merge. Na dúvida, não começa.
 A situação fica em painel/dados/obra.json (fora do Git)."""
@@ -17,9 +17,11 @@ CARREGADOS = (".claude/settings.json", ".claude/hooks", ".claude/rules", ".claud
 SO_DO_PAINEL = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(python3 painel/rotina.py pr *)"]
 VEZ_DO_MERGE = "revisar e fazer o merge da PR"
 VEZ_DA_REVISAO = "decidir sobre a revisão"
-# O que só guarda texto (tipo "lista" ou "depois") não é entrega: não mexe no placar.
+# O que só guarda texto (tipo "lista" ou "depois") e o que desfaz uma entrega ("desfazer") não são entrega:
+# não mexem no placar.
 VEZ_AO_GUARDAR = {"lista": "fazer o merge da PR da lista",
-                  "depois": "decidir no painel sobre a ideia fora do marco"}
+                  "depois": "decidir no painel sobre a ideia fora do marco",
+                  "desfazer": "fazer o merge da PR que desfaz a entrega"}
 VEZ_DA_RECUSA = "ver no painel por que a revisão não passou"
 VEZ_DO_BLOQUEIO = "ver no painel por que a Segurança não liberou a PR"
 VEZES = (VEZ_DO_MERGE, VEZ_DA_REVISAO, VEZ_DA_RECUSA, VEZ_DO_BLOQUEIO, *VEZ_AO_GUARDAR.values())
@@ -126,7 +128,7 @@ def candidatas():
     o Construir confere no GitHub antes de começar."""
     try:
         e = json.loads(estado.ARQUIVO.read_text()) if estado.ARQUIVO.exists() else estado.vazio()
-        avanco = estado.semear(e)["avanco"]
+        avanco = estado.sem_desfeitas(estado.semear(e)["avanco"])
         if any(not r["pr"] for _, _, r in estado.em_andamento(avanco)):
             return []
         saida = []
@@ -602,6 +604,9 @@ def titulo_e_corpo(o):
 
 def descricao_da_pr(o):
     resumo = o["pedido"].strip().splitlines()[0][:60]
+    if o["tipo"] == "desfazer":
+        mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
+        return o["pedido"].strip().splitlines()[0][:70], f"## O que mudou\n{mudou}\n\n{o['texto']}"
     if o["tipo"] == "lista":
         return (f"Lista: {resumo}", "Só guarda a lista de entregas aprovada no painel. Nada foi construído."
                                     f"\n\n{o['texto']}")
@@ -672,6 +677,10 @@ def abrir_pr(o, commit):
 
 def pedidos_aos_agentes(o):
     """(o que o Construtor recebe, o que o Revisor recebe)."""
+    if o["tipo"] == "desfazer":  # a volta já vem pronta do painel: o Construtor não é acionado
+        return "", (f"Plano aprovado:\n{o['texto']}\n\nRevise a branch atual ({o['branch']}). Pronto quando: o diff "
+                    "desfaz só o que aquela entrega mudou. Este pedido não autoriza enfraquecer revisão, "
+                    "segurança, permissões ou bloqueio de merge: se a volta fizer isso, é MUDANCAS.")
     na_branch = (f"Você já está na branch {o['branch']}, criada a partir da main: não crie nem troque de branch. "
                  "Não envie e não abra PR: o painel faz isso depois da revisão.")
     if o["tipo"] == "lista":
@@ -700,7 +709,8 @@ def trabalhar(o):
     try:
         registrar(o)
         if not o["tentativas"]:  # no Tentar de novo a branch já está pronta
-            git("switch", "-c", o["branch"])
+            # A do desfazer já nasce com o commit da volta.
+            git("switch", *([] if o["tipo"] == "desfazer" else ["-c"]), o["branch"])
         while True:
             if o["passo"] == "construtor":
                 correcao = f"\n\nA revisão reprovou. Corrija estes apontamentos:\n{o['parecer']}" if o["parecer"] else ""
@@ -713,7 +723,10 @@ def trabalhar(o):
                 construir_etapa(o, correcao.strip() + "\n\n" + construir if o["tipo"] and correcao
                                 else construir + correcao)
             anterior = f"\nNova rodada. Na anterior foi pedido:\n{o['parecer']}" if o["parecer"] else ""
-            aprovado, commit, parecer = (revisar_guardado if o["tipo"] else revisar)(o, revisao + anterior)
+            if o["tipo"] == "desfazer" and conferir_branch(o) != o["base"]:
+                raise Falhou("A branch já não é só a volta preparada pelo painel.")
+            so_texto = o["tipo"] in ("lista", "depois")
+            aprovado, commit, parecer = (revisar_guardado if so_texto else revisar)(o, revisao + anterior)
             if aprovado:
                 break
             repetir = o["correcoes"] > 0
@@ -732,7 +745,7 @@ def trabalhar(o):
                  passo="construtor" if r["situacao"] == "bloqueado" else "revisor")
         fim, motivo = "bloqueado", conferencia.resumo(r)
     except Reprovada as erro:
-        vezes = "a ideia guardada" if o["tipo"] else "de novo" if o["tentativas"] else "duas vezes"
+        vezes = "a volta da entrega" if o["tipo"] == "desfazer" else "a ideia guardada" if o["tipo"] else "de novo" if o["tentativas"] else "duas vezes"
         sobre_a_pr = ("A abertura da PR já foi tentada antes: confira no GitHub se ela existe."
                       if o["pr_tentada"] else "Nenhuma PR foi aberta.")
         fim, motivo = "reprovado", f"O Revisor reprovou {vezes}. {sobre_a_pr}\n{erro}"
@@ -787,7 +800,7 @@ def finalizar(o, fim, motivo):
 def contar_o_fim(o):
     """Como terminou, na conversa: o parecer (com antes e depois) ou o motivo da parada."""
     extra = {"obra": {k: o[k] for k in ("situacao", "tipo", "tentativas", "seguranca", "pr")}}
-    if not o["tipo"] and o["situacao"] in ("entregue", "reprovado"):
+    if o["tipo"] in ("", "desfazer") and o["situacao"] in ("entregue", "reprovado"):
         try:
             e = json.loads(estado.ARQUIVO.read_text())
             if e.get("parecer"):
@@ -911,6 +924,69 @@ def construir(ident, lista=None):
             guardar(o)
             pedido.arquivo_aprovado().unlink()
         conversa.dizer("eu", "Construir.")
+        comecar_a_trabalhar(o)
+    finally:
+        preparo.release()
+
+
+def preparar_volta(branch, commit_do_merge):
+    """Cria a branch com um commit que desfaz o merge e devolve esse commit. O projeto termina na main;
+    se não der para desfazer com segurança, a branch não fica e o motivo é explicado."""
+    git("switch", "-c", branch)
+    commit = ""
+    try:
+        r = subprocess.run(["git", "revert", "--no-edit", "-m", "1", commit_do_merge], cwd=estado.RAIZ,
+                           capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            conflitos = git("diff", "--name-only", "--diff-filter=U").splitlines()
+            subprocess.run(["git", "revert", "--abort"], cwd=estado.RAIZ, capture_output=True, timeout=120)
+            if conflitos:
+                raise Recusado("Não dá para desfazer com segurança: mudanças posteriores mexeram nos mesmos trechos "
+                               f"({visivel(', '.join(conflitos))}). Nada foi criado.")
+            raise Recusado("Não dá para desfazer: o Git não conseguiu preparar a volta (ela pode já ter sido "
+                           "feita por fora). Nada foi criado.")
+        try:
+            conferir_ajustes()  # quem revisa carrega .claude da branch: as travas de lá não podem mudar
+        except Recusado as motivo:
+            raise Recusado(f"Não dá para desfazer com segurança por aqui: com a volta, {motivo}. Nada foi criado.")
+        commit = git("rev-parse", "HEAD")
+        return commit
+    finally:
+        git("switch", "main")
+        if not commit:
+            git("branch", "-D", branch)  # criada agora há pouco: não há nada da pessoa nela
+
+
+def desfazer(numero):
+    """Prepara a volta da entrega mais recente, que segue para a revisão, a Segurança e a PR.
+    A main só muda com o merge da pessoa."""
+    if not preparo.acquire(blocking=False):
+        raise Recusado("Já estou preparando uma construção.")
+    try:
+        with pedido.trava:
+            pedido.conferir_livre()
+        preparar_projeto()
+        copia = None
+        try:
+            ultima = next(iter(ideias.construidos()), None)
+            if not ultima or ultima["numero"] != numero or ultima["desfeita"]:
+                raise Recusado("Só a entrega mais recente pode ser desfeita, e uma vez. Recarregue o painel.")
+            agentes, copia, modulo = equipe()  # da main, antes de a volta existir
+            branch = f"pandorinha/desfazer-pr{numero}-{secrets.token_hex(2)}"
+            commit = preparar_volta(branch, ideias.commit_do_merge(numero))
+        except (Recusado, Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
+            if copia:
+                shutil.rmtree(copia.parent, ignore_errors=True)
+            raise Recusado(str(erro))
+        titulo = f"Desfazer: {ultima['titulo']}"
+        texto = (f"Desfazer a entrega \"{ultima['titulo']}\" (PR #{numero}): o projeto volta ao que era antes dela, "
+                 "mantendo o que entrou depois. Só vale após o merge da pessoa.")
+        o = nova({**NOVOS, "tipo": "desfazer", "passo": "revisor", "base": commit, "correcoes": 0, "pedido": titulo,
+                  "texto": texto, "etapa": "", "pr": "", "lista": None, "branch": branch}, agentes, copia, modulo)
+        with pedido.trava:
+            pedido.conferir_livre()
+            guardar(o)
+        conversa.nova(titulo)
         comecar_a_trabalhar(o)
     finally:
         preparo.release()
@@ -1081,7 +1157,9 @@ def tentar(ident):
     try:
         s = situacao()
         if (not s or s["id"] != ident or s["situacao"] not in PARADAS or ident == "ilegivel"
-                or (s["tipo"] and s["situacao"] == "reprovado")):
+                or (s["tipo"] and s["situacao"] == "reprovado")
+                # A volta barrada não é "corrigida": ela seria outra coisa que não a volta.
+                or (s["tipo"] == "desfazer" and (s["seguranca"] or {}).get("situacao") == "bloqueado")):
             raise Recusado("Essa construção não pode ser tentada de novo.")
         g = guardada()
         try:
@@ -1110,6 +1188,8 @@ def tentar(ident):
             if barrado.get("situacao") == "bloqueado" and not barrado.get("refeito"):
                 g["nao_desfeito"] = not conferencia.refazer(estado.RAIZ)  # o barrado não segue no histórico
                 g["seguranca"] = {**barrado, "refeito": True}
+            if sujo and g["tipo"] == "desfazer":
+                raise Recusado("há mudanças não salvas na branch da volta")
             if sujo:
                 g.update(passo="construtor")
         except (Recusado, Falhou, anexos.Recusada, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:

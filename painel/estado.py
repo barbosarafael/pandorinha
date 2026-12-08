@@ -173,6 +173,21 @@ def conferir_avanco(avanco):
             guardar_data(r, s[1])
         elif s[0] == "CLOSED":
             del avanco[lista][n]
+    return sem_desfeitas(avanco)
+
+
+def sem_desfeitas(avanco):
+    """Entrega desfeita (com merge) sai do avanço: volta a ser a próxima da lista."""
+    if not any(r["situacao"] == "feita" for entregas in avanco.values() for r in entregas.values()):
+        return avanco
+    try:
+        numeros = ideias.desfeitas()
+    except (OSError, subprocess.SubprocessError):
+        return avanco  # sem conseguir ler, nada muda
+    for entregas in avanco.values():
+        for n in [n for n, r in entregas.items()
+                  if r["situacao"] == "feita" and r["pr"].rsplit("/", 1)[-1] in numeros]:
+            del entregas[n]
     return avanco
 
 
