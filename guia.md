@@ -59,6 +59,8 @@ No pedido ou no ajuste, clique em **Anexar imagem** ou cole na caixa do Chat. A 
 - São apagadas quando o pedido termina ou é cancelado. Em listas e em "Depois", valem só para o planejamento.
 - Se um ajuste falhar, anexe as imagens dele de novo.
 
+**Começar** em um item do Backlog: a PR já leva o item marcado como feito, e ele sai do Backlog depois do seu merge. Pedido escrito no Chat ou vindo da Fila não marca nada, nem a ideia que virar lista de entregas.
+
 ## 3. Aprovar o plano
 
 O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na tela") e até 3 dúvidas de produto. As decisões técnicas são dos agentes.

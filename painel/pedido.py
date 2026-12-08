@@ -23,8 +23,10 @@ trava = threading.Lock()
 atual = None  # o pedido do painel ainda não aprovado; None quando não há
 # liberado: a pessoa escolheu Construir mesmo assim. entrega: a próxima entrega de uma lista.
 # aviso: o placar ao começar uma entrega. preparando: a ideia está começando a ser guardada.
+# item: o item do Backlog de onde o pedido veio.
 # imagens: nomes das imagens anexadas (anexos.py); a lista nunca é alterada no lugar.
-EXTRAS = {"liberado": False, "entrega": None, "aviso": "", "preparando": False, "imagens": []}
+EXTRAS = {"liberado": False, "entrega": None, "aviso": "", "preparando": False, "imagens": [],
+          "item": ""}
 CAMPOS = ("id", "situacao", "pedido", "texto", "motivo", *EXTRAS)
 ao_sair_do_marco = None  # obra.py liga aqui o começo automático do "Depois"
 # Marcas que o planejador põe no começo de uma linha.
@@ -93,7 +95,8 @@ def aprovado():
         d = json.loads(arquivo_aprovado().read_text())
         return {**EXTRAS, "id": str(d["id"]), "situacao": "aprovado", "pedido": str(d["pedido"]),
                 "texto": str(d["texto"]), "motivo": "", "liberado": d.get("liberado") is True,
-                "entrega": d.get("entrega"), "imagens": list(d.get("imagens", []))}
+                "entrega": d.get("entrega"), "imagens": list(d.get("imagens", [])),
+                "item": str(d.get("item", ""))}
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError, TypeError):
@@ -131,7 +134,8 @@ def restaurar():
         try:
             d = json.loads(arquivo_aberto().read_text())
             item = novo_item(str(d["pedido"]), imagens=list(d.get("imagens", [])), novas=list(d.get("novas", [])),
-                             **{k: d[k] for k in (*CAMPOS, "contexto") if k not in ("pedido", "imagens")})
+                             **{k: d[k] for k in (*CAMPOS, "contexto") if k not in ("pedido", "imagens", "item")},
+                             item=str(d.get("item", "")))
         except FileNotFoundError:
             return
         except (OSError, ValueError, KeyError, TypeError):
@@ -204,9 +208,10 @@ def descartar_novas(item):
     return " As imagens deste ajuste foram descartadas: anexe de novo."
 
 
-def pedir(texto, com_senha=False, imagens=None):
+def pedir(texto, com_senha=False, imagens=None, item=""):
     texto = conferir_texto(texto, "Escreva o que você quer antes de pedir.")
-    criar(texto, "Pedido da pessoa:\n" + texto, com_senha, conferidas=conferir_imagens(imagens, com_senha))
+    criar(texto, "Pedido da pessoa:\n" + texto, com_senha, conferidas=conferir_imagens(imagens, com_senha),
+          item=item)
 
 
 def conferir_livre():
@@ -275,7 +280,7 @@ def aprovar(ident):
         arquivo = arquivo_aprovado()
         arquivo.parent.mkdir(exist_ok=True)
         tmp = arquivo.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto", "liberado", "entrega", "imagens")},
+        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto", "liberado", "entrega", "imagens", "item")},
                                   ensure_ascii=False))
         os.replace(tmp, arquivo)
         atual = None
