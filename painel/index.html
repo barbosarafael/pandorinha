@@ -6,7 +6,11 @@
 <title>Pandorinha</title>
 <style>
 :root{--bg:#f6f6f4;--card:#fff;--tx:#191919;--sub:#666;--bd:#ddd;--ok:#2f7d32;--run:#1c6ec4;--wbg:#faeeda;--wtx:#633806}
-@media(prefers-color-scheme:dark){:root{--bg:#191919;--card:#232323;--tx:#eee;--sub:#aaa;--bd:#3a3a3a;--ok:#7cc47f;--run:#6cb2f0;--wbg:#633806;--wtx:#faeeda}}
+/* Sem escolha, vale o tema do computador; o botão do topo grava data-tema e passa na frente. */
+@media(prefers-color-scheme:dark){:root:not([data-tema=claro]){--bg:#191919;--card:#232323;--tx:#eee;--sub:#aaa;--bd:#3a3a3a;--ok:#7cc47f;--run:#6cb2f0;--wbg:#633806;--wtx:#faeeda}}
+:root[data-tema=escuro]{--bg:#191919;--card:#232323;--tx:#eee;--sub:#aaa;--bd:#3a3a3a;--ok:#7cc47f;--run:#6cb2f0;--wbg:#633806;--wtx:#faeeda}
+#barra-tema{margin-bottom:8px;text-align:right}
+#tema{border:1px solid var(--run);border-radius:8px;padding:6px 12px;font-weight:600}
 body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-width:720px;margin:24px auto;padding:0 16px}
 .caixa{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;margin-bottom:12px;overflow-wrap:anywhere}
 .caixa>h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin:0 0 10px}
@@ -111,6 +115,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 </head>
 <body>
 <main>
+<div id="barra-tema"><button id="tema"></button></div>
 <div id="sino" hidden></div>
 <section class="caixa" id="chat"><h2>Chat</h2>
 <div id="msgs"><div id="atual" class="msg" hidden><div id="terminal" hidden></div><div id="novo" hidden></div><div id="entrega" hidden></div></div></div>
@@ -136,6 +141,21 @@ const LIBERAM=['liberado','aviso'];
 const BLOQUEIO={bloqueado:'PR NÃO ABERTA: problema de segurança',incompleta:'PR NÃO ABERTA: conferência de segurança incompleta',
   mudou:'PR NÃO ABERTA: o projeto mudou depois da conferência de segurança'};
 const abertos=new Set();let estado=null,ultimo='';
+// Tema: a escolha fica neste navegador; sem ela, segue o computador.
+const botaoTema=document.getElementById('tema'),doComputador=matchMedia('(prefers-color-scheme:dark)');
+const escuro=()=>(document.documentElement.dataset.tema||(doComputador.matches?'escuro':'claro'))==='escuro';
+const nomearTema=()=>{botaoTema.textContent=escuro()?'Modo claro':'Modo escuro'};
+function aplicarTema(tema){
+  if(tema==='claro'||tema==='escuro')document.documentElement.dataset.tema=tema;
+  nomearTema();
+}
+try{aplicarTema(localStorage.getItem('tema'))}catch(e){nomearTema()}
+doComputador.addEventListener('change',nomearTema);
+botaoTema.onclick=()=>{
+  const tema=escuro()?'claro':'escuro';
+  aplicarTema(tema);
+  try{localStorage.setItem('tema',tema)}catch(e){}
+};
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 const fmt=s=>s===null?'--:--':String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
 // Tarefa aberta só cresce com o agente trabalhando.
