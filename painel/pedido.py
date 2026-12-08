@@ -5,7 +5,7 @@ sem retomar nada sozinho; descartar apaga. Só obra.py aciona quem altera o proj
 import json, os, secrets, signal, subprocess, threading
 from pathlib import Path
 
-import anexos, conversa, estado
+import anexos, conversa, estado, gasto
 
 CLAUDE = "claude"
 LIMITE = 600  # segundos de planejamento antes de desistir
@@ -23,9 +23,10 @@ trava = threading.Lock()
 atual = None  # o pedido do painel ainda não aprovado; None quando não há
 # entrega: a próxima entrega de uma lista. aviso: o placar ao começar uma entrega.
 # item: o item do Backlog de onde o pedido veio.
+# registro: liga o gasto (gasto.py) ao pedido; não muda com os ajustes.
 # imagens: nomes das imagens anexadas (anexos.py); a lista nunca é alterada no lugar.
 EXTRAS = {"entrega": None, "aviso": "", "imagens": [],
-          "item": ""}
+          "item": "", "registro": ""}
 CAMPOS = ("id", "situacao", "pedido", "texto", "motivo", *EXTRAS)
 # Marcas que o planejador põe no começo de uma linha.
 CORRECAO = "Correção de algo já entregue"
@@ -82,7 +83,7 @@ def aprovado():
         return {**EXTRAS, "id": str(d["id"]), "situacao": "aprovado", "pedido": str(d["pedido"]),
                 "texto": str(d["texto"]), "motivo": "",
                 "entrega": d.get("entrega"), "imagens": list(d.get("imagens", [])),
-                "item": str(d.get("item", ""))}
+                "item": str(d.get("item", "")), "registro": str(d.get("registro", ""))}
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError, TypeError):
@@ -120,8 +121,9 @@ def restaurar():
         try:
             d = json.loads(arquivo_aberto().read_text())
             item = novo_item(str(d["pedido"]), imagens=list(d.get("imagens", [])), novas=list(d.get("novas", [])),
-                             **{k: d[k] for k in (*CAMPOS, "contexto") if k not in ("pedido", "imagens", "item")},
-                             item=str(d.get("item", "")))
+                             **{k: d[k] for k in (*CAMPOS, "contexto")
+                                if k not in ("pedido", "imagens", "item", "registro")},
+                             item=str(d.get("item", "")), registro=str(d.get("registro", "")))
         except FileNotFoundError:
             return
         except (OSError, ValueError, KeyError, TypeError):
@@ -220,14 +222,15 @@ def criar(texto, entrada, conferidas=(), **extras):
         conferir_livre()
         anexos.apagar()  # o que sobrou de um pedido anterior
         imagens = guardar_imagens(conferidas)
-        atual = item = novo_item(texto, imagens=imagens, **extras)
+        atual = item = novo_item(texto, imagens=imagens, registro=secrets.token_hex(8), **extras)
         conversa.nova(texto, **({"imagens": imagens} if imagens else {}))
         guardar_aberto()
     iniciar(item, entrada)
 
 
 def iniciar(item, entrada):
-    threading.Thread(target=planejar, args=(item, entrada), daemon=True).start()
+    item["thread"] = threading.Thread(target=planejar, args=(item, entrada), daemon=True)
+    item["thread"].start()
 
 
 def na_tela(ident):
@@ -262,7 +265,8 @@ def aprovar(ident):
         arquivo = arquivo_aprovado()
         arquivo.parent.mkdir(exist_ok=True)
         tmp = arquivo.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto", "entrega", "imagens", "item")},
+        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto", "entrega", "imagens", "item",
+                                                         "registro")},
                                   ensure_ascii=False))
         os.replace(tmp, arquivo)
         atual = None
@@ -297,9 +301,12 @@ def encerrar():
     """Ao desligar o painel, nenhum planejamento continua consumindo."""
     global atual
     with trava:
-        if atual:
-            matar(atual["processo"])
+        item = atual
+        if item:
+            matar(item["processo"])
             atual = None
+    if item and item.get("thread"):
+        item["thread"].join(timeout=5)  # dá tempo de registrar o gasto do que foi interrompido
 
 
 def matar(processo):
@@ -364,9 +371,10 @@ def instrucoes():
 
 def comando(com_imagens=False):
     modelo, sistema = instrucoes()
-    # Imagem só entra como mensagem estruturada, que exige a saída no mesmo formato.
-    formato = (["--input-format=stream-json", "--output-format=stream-json", "--verbose"] if com_imagens
-               else ["--output-format=json"])
+    # Imagem só entra como mensagem estruturada. A saída vem aos poucos: se for interrompido, o gasto
+    # até ali ainda é conhecido.
+    formato = [*(["--input-format=stream-json"] if com_imagens else []),
+               "--output-format=stream-json", "--verbose", "--include-partial-messages"]
     # Só ferramentas de leitura, sem conectores, e o que pediria permissão é negado.
     return [CLAUDE, "--print", *formato, f"--model={modelo}", "--tools=Read,Glob,Grep",
             "--strict-mcp-config", "--permission-mode=dontAsk", "--disable-slash-commands",
@@ -423,15 +431,20 @@ def planejar(item, entrada):
             item["processo"] = processo = subprocess.Popen(
                 comando(bool(imagens)), cwd=estado.RAIZ, env=ambiente(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True, start_new_session=True)
+        medidor, saida = gasto.Medidor(item["registro"], item["pedido"], "planejador"), ""
         try:
-            saida, erros = processo.communicate(entrada, timeout=LIMITE)
-        except subprocess.TimeoutExpired:
-            matar(processo)
-            processo.communicate()
-            raise Recusado(f"o planejamento passou de {LIMITE // 60} minutos e foi encerrado")
-        if imagens:
-            saida = so_o_resultado(saida)
-        fim = {"situacao": "pronto", "texto": plano_da_resposta(saida, erros, processo.returncode)}
+            try:
+                saida, erros = processo.communicate(entrada, timeout=LIMITE)
+            except subprocess.TimeoutExpired:
+                matar(processo)
+                saida = processo.communicate()[0]
+                raise Recusado(f"o planejamento passou de {LIMITE // 60} minutos e foi encerrado")
+        finally:
+            for linha in saida.splitlines():
+                medidor.ler(linha)
+            medidor.terminar()
+        fim = {"situacao": "pronto",
+               "texto": plano_da_resposta(so_o_resultado(saida), erros, processo.returncode)}
     except Recusado as motivo:
         fim = {"situacao": "falhou", "motivo": f"Sem plano: {motivo}."}
     except Exception as erro:  # nenhuma falha pode deixar o painel "planejando" para sempre
