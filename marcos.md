@@ -71,11 +71,9 @@ Regras do marco:
 
 - [x] No painel, o tempo total do construtor não bate com a soma dos tempos das tarefas.
 - [x] No backlog, além do botão começar para cada tarefa, preciso de um botão de "Remover". Com isso, a tarefa irá sumir do backlog
-- [ ] Precisamos incluir uma forma de fazer várias tarefas de uma só vez, não ter que escolhar uma a uma. Isso vai servir tanto para começar, quanto para excluir "Remover" tarefas do Backlog
 - [ ] O plano não está renderizando o markdown
 - [ ] O plano precisa ser um resumo pequeno
 - [ ] Caso o plano tenha alguma dúvida ou validação que precisa fazer para o humano, precisa deixar claro, pq hoje é só um monte de texto
 - [ ] O plano está carregado de avisos
 - [ ] Validar se a contagem da M1 ainda está rolando
 - [ ] Tem muito texto solto ali no toggle de "Ver tarefas, tempos e resultados" (print)
-- [ ] Após o merge de uma PR o chat tem que ser limpo, com /clear, por exemplo e deve mostrar somente a última PR (junto com link) dizendo que o chat está atualizado
