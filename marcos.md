@@ -39,8 +39,8 @@ Duas ideias grandes entregues em ordem:
 
 Nesta ordem:
 
-- [ ] Agente de segurança que confere se está tudo certo no que vai ser entregue
-- [ ] Menos aprovações enquanto o Construtor trabalha
+- [x] Agente de segurança que confere se está tudo certo no que vai ser entregue
+- [x] Menos aprovações enquanto o Construtor trabalha
 - [ ] Tela minimalista
 - [ ] Aviso no computador quando a fábrica precisar da pessoa
 - [ ] Fila de pedidos
