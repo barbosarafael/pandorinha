@@ -107,6 +107,19 @@ class Decisoes(test_obra.Projeto):
         self.assertEqual((s["tipo"], s["bloqueio"], obra.situacao(), self.branches()), ("plano", "", None, ""))
         pedido.aprovar(s["id"])
 
+    def test_cada_linha_com_traco_vira_uma_tarefa(self):
+        o = self.guardar("Para o backlog:\n- Primeira\n  continua\n-Segunda - com traço\n\n- Primeira continua")
+        self.assertEqual((o["situacao"], o["pr"]), ("entregue", PR), o["motivo"])
+        self.assertTrue(self.git("show", f"{o['branch']}:marcos.md").endswith(
+            "## Ideias\n\n- [ ] Primeira continua\n- [ ] Segunda - com traço"))
+        self.assertEqual(obra.descricao_da_pr(o)[0], "Ideias: 2 tarefas para o Backlog")
+
+    def test_separar_as_ideias(self):
+        separar = obra.ideias.separar
+        self.assertEqual(separar("Uma ideia - corrida"), ["Uma ideia - corrida"])
+        self.assertEqual(separar("Sem traço\n- com traço"), ["Sem traço", "com traço"])
+        self.assertEqual(separar("-\n- "), [])
+
     def test_guardar_ideia_sem_planejar_so_entra_no_backlog_com_o_merge(self):
         o = self.guardar()
         self.assertEqual((o["situacao"], o["tipo"], o["pr"]), ("entregue", "ideia", PR), o["motivo"])
@@ -156,6 +169,13 @@ class Decisoes(test_obra.Projeto):
         with self.assertRaisesRegex(pedido.Recusado, "item igual"):
             obra.guardar_ideia("Já feita")
         self.assertEqual((obra.situacao(), self.chamadas(), self.branches()), (None, [], ""))
+
+    def test_tarefa_que_ja_existe_fica_de_fora_da_lista(self):
+        (self.repo / "marcos.md").write_text("## M4. Usar\n\n- [x] Já feita\n")
+        self.git("commit", "-qam", "marcos")
+        self.git("push", "-q", "origin", "main")
+        o = self.guardar("- Já feita\n- Nova")
+        self.assertEqual((o["situacao"], o["texto"]), ("entregue", "Nova"), o["motivo"])
 
     def comecar(self):
         (self.pasta / "plano").write_text("PLANO da entrega")
