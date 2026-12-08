@@ -629,26 +629,28 @@ function desenharFila(){
   filaAntes=agora;d.replaceChildren();d.hidden=!f;
   if(!f){semFila='';return}
   const botoes=el('div');
-  const botao=(nome,acao,id)=>{
+  const botao=(onde,nome,acao,dados)=>{
     const b=el('button','copiar comecar',nome);
     b.onclick=async()=>{
-      for(const x of botoes.children)x.disabled=true;
+      for(const x of d.querySelectorAll('button'))x.disabled=true;
       semFila='';
-      const motivo=await postar(acao,{id});
+      const motivo=await postar(acao,dados);
       semFila=motivo;filaAntes='';desenharFila();
     };
-    botoes.append(b);
+    onde.append(b);
   };
   const topo=el('div','titulo');d.append(topo);
   topo.append(f.pausa?el('p','alerta','FILA PAUSADA: '+f.pausa):el('strong','','FILA · '+f.posicao+' de '+f.total));
   f.itens.forEach((x,n)=>{
     const l=el('div','item');
     l.append(el('span','',(n+1)+'. '+x.nome),el('span','marca'+(x.marca==='Feita'?' feita':x.marca==='Em andamento'?' andamento':''),'['+x.marca+']'));
+    // posicao conta a partir de 1: daqui para a frente são as que ainda esperam.
+    if(senha&&n>=f.posicao)botao(l,'Tirar da fila','fila-tirar',{id:f.id,nome:x.nome});
     d.append(l);
   });
   if(senha){
-    if(f.pausa&&f.itens.length){botao('Continuar','fila-continuar',f.passo);botao('Pular','fila-pular',f.passo)}
-    botao('Encerrar fila','fila-encerrar',f.id);
+    if(f.pausa&&f.itens.length){botao(botoes,'Continuar','fila-continuar',{id:f.passo});botao(botoes,'Pular','fila-pular',{id:f.passo})}
+    botao(botoes,'Cancelar fila','fila-encerrar',{id:f.id});
     topo.append(botoes);
   }
   if(semFila)d.append(el('p','alerta',semFila));
