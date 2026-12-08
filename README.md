@@ -59,6 +59,11 @@ em `gasto.jsonl`. O que não é de nenhuma tarefa vira "sem tarefa" (o planejame
 O que não deu para medir aparece como "não medido"; o que parou no meio é marcado como incompleto.
 Pedidos do painel anteriores a esse registro não são contados.
 
+Para saber por que um agente gasta, o mesmo arquivo guarda, a cada acionamento, os passos, o tamanho da conversa
+em cada um, as ferramentas usadas e o tamanho do que devolveram; nas leituras, o arquivo do projeto e se foi lido
+inteiro ou um trecho. Nunca guarda textos, comandos ou buscas; arquivo de fora vira "outro arquivo". Na aba
+**Consumo**, cada agente de um pedido do painel mostra os passos e os 5 itens que mais ocuparam a conversa.
+
 ### Terminal e `/build`
 
 Ao abrir, a cada resposta e ao fechar o Claude Code neste projeto, o consumo é copiado sozinho para

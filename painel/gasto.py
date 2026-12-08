@@ -4,7 +4,7 @@ começa e outra quando termina. Nada é lido daqui para decidir ou retomar, e fa
 Gasto que não deu para medir aparece como "não medido", nunca como zero."""
 import json, re, secrets, threading, time
 
-import estado
+import estado, passos
 
 TIPOS = ("entrada", "saida", "cache_escrita", "cache_leitura")
 SEM_TAREFA = "sem tarefa"
@@ -64,6 +64,7 @@ class Medidor:
         self.resultado = None
         self.falhou = False  # algo não foi entendido: o que se sabe é só uma parte
         self.sessoes = set() # para o registro do terminal (consumo.py) não contar de novo
+        self.passos = passos.Passos()  # o que ocupou a conversa
         if self.base:
             anotar({**self.base, "inicio": time.time()})
 
@@ -77,6 +78,7 @@ class Medidor:
                     linha = json.loads(linha)
                 except ValueError:
                     return
+            self.passos.ler(linha)  # tem a própria proteção: não afeta a conta do gasto
             self.entender(linha)
         except Exception:
             self.falhou = True
@@ -181,7 +183,13 @@ class Medidor:
             total, partes, completo = self.medida()
         except Exception:
             total, partes, completo = {}, [], False
+        try:
+            vistos = self.passos.lista(self.mensagens)
+            parcial = self.falhou or self.passos.falhou or not self.resultado
+        except Exception:
+            vistos, parcial = None, True
         anotar({**self.base, "fim": time.time(), "completo": completo, "total": total,
+                "passos": vistos, "passos_incompletos": parcial,
                 "sessoes": sorted(self.sessoes),
                 "tarefas": [{"tarefa": tarefa, "modelos": modelos} for tarefa, modelos in partes]})
         self.base = None  # terminar de novo não repete

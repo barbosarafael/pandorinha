@@ -101,6 +101,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 .gasto{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:6px 0;border-top:1px solid var(--bd)}
 .gasto>:first-child{flex:1 1 150px;min-width:0;text-align:left;overflow-wrap:anywhere}
 .gasto>.valor{margin-left:auto;text-align:right;color:var(--sub)}
+.detalhe{padding:6px 0 6px 36px;border-top:1px solid var(--bd)}.detalhe .gasto{padding:3px 0;border:0}
 .gasto button{color:inherit}.nivel1{padding-left:18px}.nivel2{padding-left:36px}
 @media(max-width:420px){.alterna button{padding:6px 9px}}
 </style>
@@ -914,6 +915,24 @@ function ramoDeConsumo(d,chave,nome,x,nivel,origem,filhos){
   l.onclick=()=>{consumoAbertos.has(chave)?consumoAbertos.delete(chave):consumoAbertos.add(chave);mostrar()};
   filhos(corpo);d.append(corpo);mostrar();
 }
+// Tamanho da conversa e das respostas, no painel: passos e o que mais ocupou.
+const tamanhoDe=n=>n>=1000&&n<1000000?Math.round(n/1000)+' mil':quantos(n);
+function desenharPassos(d,x){
+  const c=el('div','detalhe'),vezes=(n,um,varios)=>n+' '+(n>1?varios:um);
+  d.append(c);
+  const partes=['Passos: '+(x.passos===null?'não medido':x.passos),
+    'conversa: '+(x.maior===null?'não medido':'de '+tamanhoDe(x.menor)+' a '+tamanhoDe(x.maior)+' tokens')];
+  if(x.passos!==null&&x.nao_medidos)partes.push(vezes(x.nao_medidos,'acionamento não medido','acionamentos não medidos'));
+  if(x.incompleto)partes.push('incompleto');
+  c.append(el('p','',partes.join(' · ')),el('p','sub','O que mais ocupou a conversa (tamanho em caracteres)'));
+  if(!x.itens.length){c.append(el('p','',x.passos===null?'não medido':'nenhuma ferramenta usada'));return}
+  x.itens.forEach((i,n)=>{
+    const nome=i.arquivo?i.acao+' '+i.arquivo+' ('+(i.inteiro?'inteiro':'trecho')+')':i.acao;
+    const valor=i.caracteres===null?'não medido':tamanhoDe(i.caracteres)+(i.sem_tamanho?' · parte não medida':'');
+    const l=el('div','gasto');
+    l.append(el('span','',(n+1)+'. '+nome+' · '+vezes(i.vezes,'vez','vezes')),el('span','valor',valor));c.append(l);
+  });
+}
 function desenharConsumo(){
   const d=document.getElementById('consumo');d.replaceChildren();
   let c=null;
@@ -938,6 +957,7 @@ function desenharConsumo(){
   d.append(el('h3','','Por pedido'));
   for(const p of c.pedidos)ramoDeConsumo(d,p.chave,p.nome,p,0,p.origem,corpo=>{
     for(const a of p.agentes)ramoDeConsumo(corpo,JSON.stringify([p.chave,a.nome]),a.nome,a,1,'',dentro=>{
+      if(a.detalhe)desenharPassos(dentro,a.detalhe);
       for(const x of a.tarefas)linhaDeConsumo(dentro,x.nome,x,2);
     });
   });

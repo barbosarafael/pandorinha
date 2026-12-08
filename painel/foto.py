@@ -10,6 +10,8 @@ import estado, ideias
 
 CHROME = "/usr/bin/google-chrome"
 TELA = "painel/index.html"
+# Na imagem, o pedido de exemplo e o agente dele aparecem abertos.
+ABERTOS = b'''consumoAbertos=new Set(['a','["a","Construtor"]']);'''
 
 
 def exemplo():
@@ -75,10 +77,17 @@ def exemplo_consumo():
         return {**extra, "novos": milhares * 100, "reaproveitados": milhares * 900, "medidos": 1,
                 "nao_medidos": 0, "incompletos": 0}
     tarefas = [no(100, nome="Tarefa de exemplo"), no(900, nome="sem tarefa")]
+    def item(acao, vezes, caracteres, arquivo=None, inteiro=None):
+        return {"acao": acao, "vezes": vezes, "caracteres": caracteres, "arquivo": arquivo, "inteiro": inteiro,
+                "sem_tamanho": 0}
+    detalhe = {"passos": 38, "menor": 18000, "maior": 92000, "nao_medidos": 0, "incompleto": False,
+               "itens": [item("Ler", 3, 120000, "exemplo/tela.html", True), item("Rodar comando", 14, 41000),
+                         item("Ler", 6, 22000, "exemplo/servidor.py", False), item("Buscar", 9, 12000),
+                         item("Editar", 11, 4000)]}
     return {"desde": "2026-01-14", "total": no(3000), "origens": {"painel": no(1000), "terminal": no(2000)},
             "antigas": no(500), "dias": [no(2000, dia="2026-01-15"), no(1000, dia="2026-01-14")],
             "pedidos": [no(1000, chave="a", nome="Pedido de exemplo", origem="painel",
-                           agentes=[no(1000, nome="Construtor", tarefas=tarefas)]),
+                           agentes=[no(1000, nome="Construtor", tarefas=tarefas, detalhe=detalhe)]),
                         {**no(2000, chave="sem pedido", nome="Sem pedido", origem="terminal", agentes=[]),
                          "nao_medidos": 1}]}
 
@@ -99,7 +108,8 @@ def fotografar(html, destino):
         # Tarefas, tempos, a aba Consumo e o começo da conversa ficam escondidos na tela: abertos aqui para a imagem.
         (site / "index.html").write_bytes(html.replace(b'<details id="detalhes">', b'<details id="detalhes" open>')
                                           .replace(b'<div id="consumo" hidden>', b'<div id="consumo">')
-                                          .replace(b'max-height:340px;', b''))
+                                          .replace(b'max-height:340px;', b'')
+                                          .replace(b'consumoAbertos=new Set();', ABERTOS))
         (site / "consumo.json").write_text(json.dumps(exemplo_consumo()))
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
         (site / "pedido.json").write_text(json.dumps(exemplo_pedido()))
