@@ -16,6 +16,29 @@ Abra **o endereço com senha** que ele mostrar (`http://localhost:8765/#...`) e 
 - A senha muda quando você desliga e liga o painel. Quando ele religa sozinho depois de um merge, a mesma aba continua autorizada.
 - Uso só neste computador.
 
+### Avisos no computador
+
+O painel pode avisar quando for a sua vez. No alto da tela, clique em **Ativar avisos** e permita no navegador; depois aparece **Avisos ligados**.
+
+- **Bloqueados:** clique no ícone à esquerda do endereço, permita **Notificações** e recarregue o painel.
+- Se nem o botão nem uma dessas mensagens aparecer, o navegador não oferece avisos.
+
+O aviso se chama **Pandorinha: sua vez** e diz o que falta fazer, sem mostrar o texto do pedido. Clicar nele chama o painel. Ele chega quando é preciso:
+
+- aprovar o plano, decidir a lista ou decidir sobre uma ideia fora do marco (se a ideia já está sendo guardada sozinha, não há aviso);
+- ver um agente sem sinal durante a construção;
+- fazer o merge da PR;
+- ver um bloqueio da Segurança, uma reprovação da revisão, uma falha ou uma interrupção;
+- resolver a atualização do painel que não deu certo depois do merge.
+
+Limites:
+
+- O painel precisa estar **ligado e aberto no navegador**. Pode ser em uma aba em segundo plano; com a aba ou o navegador fechado, não há aviso.
+- Vale só para pedidos do painel, não para os feitos pelo terminal.
+- Não há aviso por celular ou e-mail.
+- Não há aviso de plano já aprovado esperando o **Construir**, nem de PR fechada sem merge.
+- Em geral, cada situação avisa uma vez só, mesmo que você recarregue a página.
+
 ## 2. Pedir
 
 A tela é uma coluna só: **Chat** (onde você pede e decide), **Agora** (só com algo em andamento: as etapas Plano, Construção, Revisão, Segurança e Merge, onde está e quando é **Sua vez**; tarefas, tempos e resultados ficam recolhidos) e **Backlog / Construídos** (o que falta nos marcos e o que já teve merge).

@@ -42,7 +42,7 @@ Nesta ordem:
 - [x] Agente de segurança que confere se está tudo certo no que vai ser entregue
 - [x] Menos aprovações enquanto o Construtor trabalha
 - [x] Tela minimalista
-- [ ] Aviso no computador quando a fábrica precisar da pessoa
+- [x] Aviso no computador quando a fábrica precisar da pessoa
 - [ ] Fila de pedidos
 - [x] Backlog na tela
 - [x] Ajustar o plano conversando
