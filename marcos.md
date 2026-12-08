@@ -60,7 +60,7 @@ Pronto quando a pessoa vê onde os tokens vão, em todo o consumo do projeto, e 
 Nesta ordem:
 
 - [x] Registrar o gasto por agente e por tarefa nos pedidos do painel
-- [ ] Registrar o restante do consumo do projeto: conversas no terminal, coordenação do /build e os agentes acionados por ele
+- [x] Registrar o restante do consumo do projeto: conversas no terminal, coordenação do /build e os agentes acionados por ele
 - [ ] Mostrar na tela: total por dia, por origem (painel ou terminal), por pedido, por agente e por tarefa
 - [ ] Fazer a linha de base com 5 pedidos reais
 - [ ] Otimizar uma coisa por vez e comparar com a linha de base
