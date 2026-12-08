@@ -8,7 +8,7 @@ sys.path.insert(0, str(RAIZ / "testes"))
 import obra, pedido
 import test_obra
 
-MARCOS = "## M4. Usar\n\n- [ ] Fila de pedidos\n- [ ] Outro\n\n## Depois\n\n- antiga\n"
+MARCOS = "## M4. Usar\n\n- [ ] Fila de pedidos\n- [ ] Outro\n\n## Ideias\n\n- [ ] antiga\n"
 
 
 class Marca(test_obra.Projeto):

@@ -74,13 +74,9 @@ if papel == "seguranca":
 texto = "feito"
 guarda = any(x in entrada for x in ("Guarde esta", "Confira a lista", "Confira a ideia"))
 if guarda and papel == "construtor" and modo != "falha":
-    if "lista de entregas" in entrada:
-        alvo, conteudo = Path("entregas/nova.md"), entrada.split("Lista aprovada:\n", 1)[1] + "\n"
-        if modo == "altera":
-            conteudo += "3. Intrusa.\n"
-    else:
-        alvo = Path("marcos.md")
-        conteudo = alvo.read_text() + "- ideia guardada\n"
+    alvo, conteudo = Path("entregas/nova.md"), entrada.split("Lista aprovada:\n", 1)[1] + "\n"
+    if modo == "altera":
+        conteudo += "3. Intrusa.\n"
     if permissao("Write", {{"file_path": str(alvo), "content": conteudo}}):
         alvo.write_text(conteudo)
         if modo == "extra":
@@ -185,7 +181,7 @@ class Projeto(unittest.TestCase):
                         ignore=shutil.ignore_patterns("__pycache__", "settings.local.json"))
         (self.repo / "entregas").mkdir()
         (self.repo / "entregas" / "coisas.md").write_text("1. Primeira.\n2. Segunda.\n")
-        (self.repo / "marcos.md").write_text("## Depois\n\n- antiga\n")
+        (self.repo / "marcos.md").write_text("# Marcos\n")
         (self.repo / ".gitignore").write_text("__pycache__/\n")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.pasta / "origem")], check=True)
         for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "base"],

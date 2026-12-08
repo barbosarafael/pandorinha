@@ -17,10 +17,10 @@ CARREGADOS = (".claude/settings.json", ".claude/hooks", ".claude/rules", ".claud
 SO_DO_PAINEL = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(python3 painel/rotina.py pr *)"]
 VEZ_DO_MERGE = "revisar e fazer o merge da PR"
 VEZ_DA_REVISAO = "decidir sobre a revisão"
-# O que só guarda texto (tipo "lista" ou "depois") e o que desfaz uma entrega ("desfazer") não são entrega:
+# O que só guarda texto (tipo "lista" ou "ideia") e o que desfaz uma entrega ("desfazer") não são entrega:
 # não mexem no placar.
 VEZ_AO_GUARDAR = {"lista": "fazer o merge da PR da lista",
-                  "depois": "decidir no painel sobre a ideia fora do marco",
+                  "ideia": "fazer o merge da PR da ideia",
                   "desfazer": "fazer o merge da PR que desfaz a entrega"}
 VEZ_DA_RECUSA = "ver no painel por que a revisão não passou"
 VEZ_DO_BLOQUEIO = "ver no painel por que a Segurança não liberou a PR"
@@ -103,15 +103,14 @@ def situacao():
     """A construção que o painel mostra; None se não houver."""
     with trava:
         if atual and atual["thread"].is_alive():
-            return {**{k: atual[k] for k in CAMPOS}, "silencio": silencio(atual),
-                    "fora": pedido.motivo_fora(atual["texto"])}
+            return {**{k: atual[k] for k in CAMPOS}, "silencio": silencio(atual)}
         o = guardada()
     if not o:
         return None
     if o["situacao"] in RODANDO:
         o.update(situacao="interrompida", motivo="O painel foi desligado durante a construção. O que foi feito "
                                                  "continua no computador e nada será retomado sozinho.")
-    return {**o, "silencio": None, "fora": pedido.motivo_fora(o["texto"])}
+    return {**o, "silencio": None}
 
 
 def silencio(o):
@@ -494,19 +493,27 @@ def marcar_item(o):
     conferir_branch(o)
     arquivo = estado.RAIZ / "marcos.md"
     linhas = arquivo.read_bytes().decode().split("\n")
-    no_marco = False
-    for n, linha in enumerate(linhas):
-        if linha.startswith("## "):
-            no_marco = bool(re.match(r"## M\d", linha))
-        achado = no_marco and re.match(r"- \[([ x])\]\s+(.+)", linha)
-        if achado and achado[2].strip() == o["item"]:
-            if achado[1] == "x":
-                return
-            linhas[n] = linha.replace("[ ]", "[x]", 1)
-            arquivo.write_bytes("\n".join(linhas).encode())
-            git("commit", "-m", f"Marca como feito: {o['item']}", "--", "marcos.md")
+    for n, _, feito, nome in ideias.itens(linhas):
+        if nome == o["item"]:
+            if not feito:
+                linhas[n] = linhas[n].replace("[ ]", "[x]", 1)
+                arquivo.write_bytes("\n".join(linhas).encode())
+                git("commit", "-m", f"Marca como feito: {o['item']}", "--", "marcos.md")
             return
     raise Falhou(f"Não achei o item \"{o['item']}\" no marcos.md para marcar como feito.")
+
+
+def anotar_ideia(o):
+    """A ideia entra no Backlog como a pessoa escreveu: quem escreve é o painel, não um agente.
+    Repetir não muda nada."""
+    arquivo = estado.RAIZ / "marcos.md"
+    texto = arquivo.read_bytes().decode()
+    if not any(nome == o["texto"] for *_, nome in ideias.itens(texto.split("\n"))):
+        arquivo.write_bytes(ideias.com_ideia(texto, o["texto"]).encode())
+    if git("status", "--porcelain", "--", "marcos.md"):
+        git("commit", "-m", f"Guarda no Backlog: {o['texto'][:60]}", "--", "marcos.md")
+    conferir_branch(o)
+    anotar(o, passo="revisor")
 
 
 def primeira_linha(texto):
@@ -565,10 +572,10 @@ def conferir_guardado(o, commit):
         if git("show", f"{commit}:{mudancas[0][1]}").strip() != o["texto"].strip():
             return "A lista guardada não é idêntica à aprovada."
     else:
-        linhas = git("diff", "--unified=0", f"main...{commit}").split("\n@@", 1)[-1].splitlines()[1:]
-        novas = [x for x in linhas if x.startswith("+") and x[1:].strip()]
-        if mudancas != [["M", "marcos.md"]] or len(novas) != 1 or any(x.startswith("-") for x in linhas):
-            return "A mudança não é só uma linha nova nos marcos."
+        antes = git("show", f"{git('merge-base', 'main', commit)}:marcos.md")
+        if (mudancas != [["M", "marcos.md"]]
+                or git("show", f"{commit}:marcos.md") != ideias.com_ideia(antes, o["texto"]).strip()):
+            return "A mudança não é só a ideia nova na seção Ideias do Backlog."
     return ""
 
 
@@ -634,9 +641,8 @@ def descricao_da_pr(o):
     if o["tipo"] == "lista":
         return (f"Lista: {resumo}", "Só guarda a lista de entregas aprovada no painel. Nada foi construído."
                                     f"\n\n{o['texto']}")
-    if o["tipo"] == "depois":
-        return (f"Depois: {resumo}", "Só guarda a ideia na lista Depois dos marcos. Nada foi construído."
-                                     f"\n\nFora do marco: {pedido.motivo_fora(o['texto'])}")
+    if o["tipo"] == "ideia":
+        return f"Ideia: {resumo}", f"Só guarda a ideia no Backlog. Nada foi construído.\n\n{o['texto']}"
     mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
     return (o["pedido"].strip().splitlines()[0][:70],
             f"## O que mudou\n{mudou}\n\n## Plano aprovado no painel\n{o['texto']}")
@@ -711,10 +717,8 @@ def pedidos_aos_agentes(o):
         return (f"Guarde esta lista de entregas, aprovada pela pessoa. {na_branch}\n\n"
                 f"Lista aprovada:\n{o['texto']}",
                 f"Confira a lista guardada na branch atual ({o['branch']}).\n\nLista aprovada:\n{o['texto']}")
-    if o["tipo"] == "depois":
-        return (f"Guarde esta ideia fora do marco na lista Depois. {na_branch}\n\nIdeia:\n{o['pedido']}\n\n"
-                f"Por que está fora do marco:\n{pedido.motivo_fora(o['texto'])}",
-                f"Confira a ideia guardada em Depois na branch atual ({o['branch']}).\n\nIdeia:\n{o['pedido']}")
+    if o["tipo"] == "ideia":  # quem escreve é o painel: o Construtor não é acionado
+        return "", f"Confira a ideia guardada no Backlog na branch atual ({o['branch']}).\n\nIdeia:\n{o['pedido']}"
     plano = f"Plano aprovado:\n{o['texto']}\n\nPedido:\n{o['pedido']}"
     construir = (f"{plano}\n\nImplemente o plano na branch atual ({o['branch']}) e faça commit. "
                  "Não envie e não abra PR: o painel faz isso depois da revisão.")
@@ -740,7 +744,9 @@ def trabalhar(o):
             # A do desfazer já nasce com o commit da volta.
             git("switch", *([] if o["tipo"] == "desfazer" else ["-c"]), o["branch"])
         while True:
-            if o["passo"] == "construtor":
+            if o["tipo"] == "ideia":
+                anotar_ideia(o)
+            elif o["passo"] == "construtor":
                 correcao = f"\n\nA revisão reprovou. Corrija estes apontamentos:\n{o['parecer']}" if o["parecer"] else ""
                 if (o["seguranca"] or {}).get("situacao") == "bloqueado":
                     commits = ("os commits anteriores NÃO foram desfeitos, porque a branch já tinha sido enviada"
@@ -754,7 +760,7 @@ def trabalhar(o):
             if o["tipo"] == "desfazer" and conferir_branch(o) != o["base"]:
                 raise Falhou("A branch já não é só a volta preparada pelo painel.")
             marcar_item(o)
-            so_texto = o["tipo"] in ("lista", "depois")
+            so_texto = o["tipo"] in ("lista", "ideia")
             aprovado, commit, parecer = (revisar_guardado if so_texto else revisar)(o, revisao + anterior)
             if aprovado:
                 break
@@ -931,8 +937,8 @@ def construir(ident, lista=None):
         plano = pedido.aprovado()
         if not plano or plano["situacao"] != "aprovado" or plano["id"] != ident or pedido.atual:
             raise Recusado("Esse plano já não é o que está no painel.")
-        if pedido.bloqueio(plano["texto"], plano["liberado"]):
-            raise Recusado(pedido.bloqueio(plano["texto"], plano["liberado"]))
+        if pedido.bloqueio(plano["texto"]):
+            raise Recusado(pedido.bloqueio(plano["texto"]))
         lista = plano["entrega"] or lista  # plano vindo do Começar já diz qual entrega é
         preparar_projeto()
         try:
@@ -1026,16 +1032,16 @@ def nome_curto(texto):
     return "-".join(re.findall("[a-z0-9]+", simples)[:4])[:30] or "ideia"
 
 
-def guardar_texto(ident, tipo, sozinho=False):
-    """Começa o que só guarda: a lista aprovada ("lista") ou a ideia fora do marco ("depois")."""
+def guardar_lista(ident):
+    """Começa o que só guarda a lista aprovada."""
     if not preparo.acquire(blocking=False):
         raise Recusado("Já estou preparando uma construção.")
     try:
         def na_tela():
             item = pedido.na_tela(ident)
-            if pedido.tipo_de(item["texto"], item["liberado"]) != ("lista" if tipo == "lista" else "fora"):
+            if pedido.tipo_de(item["texto"]) != "lista":
                 raise Recusado("Esse plano já não é o que está no painel.")
-            if tipo == "lista" and item["entrega"]:
+            if item["entrega"]:
                 raise Recusado("Uma entrega de lista pede o plano normal: use Fazer de uma vez.")
             return item
 
@@ -1048,9 +1054,9 @@ def guardar_texto(ident, tipo, sozinho=False):
             agentes, copia, modulo = equipe()
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
-        o = nova({**NOVOS, "tipo": tipo, "correcoes": 0, "pedido": item["pedido"], "texto": item["texto"],
+        o = nova({**NOVOS, "tipo": "lista", "correcoes": 0, "pedido": item["pedido"], "texto": item["texto"],
                   "etapa": "", "pr": "", "lista": item["entrega"], "item": item["item"],
-                  "branch": f"pandorinha/{tipo}-{nome_curto(item['pedido'])}-{secrets.token_hex(2)}"},
+                  "branch": f"pandorinha/lista-{nome_curto(item['pedido'])}-{secrets.token_hex(2)}"},
                  agentes, copia, modulo)
         with pedido.trava:
             if na_tela() is not item:
@@ -1058,53 +1064,47 @@ def guardar_texto(ident, tipo, sozinho=False):
             guardar(o)
             pedido.atual = None
             pedido.guardar_aberto()
-        if item["imagens"]:  # lista e "Depois" não guardam imagem
+        if item["imagens"]:  # a lista não guarda imagem
             anexos.apagar(item["imagens"])
             conversa.dizer("pandorinha", "As imagens valeram só para este planejamento e foram apagadas: "
                                          "não seguem com o que for guardado nem com o que vier depois.")
-        if sozinho:
-            conversa.dizer("pandorinha", 'Vou guardar a ideia em "Depois".')
-        else:
-            conversa.dizer("eu", "Aprovo a lista." if tipo == "lista" else 'Guardar em "Depois".')
+        conversa.dizer("eu", "Aprovo a lista.")
         comecar_a_trabalhar(o)
     finally:
         preparo.release()
 
 
-def depois_sozinho(item):
-    """Chamado quando o plano chega fora do marco. Se não der para começar, a tela diz por quê."""
+def guardar_ideia(texto):
+    """Guarda a ideia no Backlog sem planejar: segue para a revisão, a Segurança e a PR.
+    Ela só aparece no Backlog depois do merge da pessoa."""
+    if not preparo.acquire(blocking=False):
+        raise Recusado("Já estou preparando uma construção.")
     try:
-        guardar_texto(item["id"], "depois", sozinho=True)
-    except Exception as erro:
+        ideia = " ".join(pedido.conferir_texto(texto, "Escreva a ideia antes de guardar.").split())
         with pedido.trava:
-            item.update(preparando=False, motivo=f'Ainda não guardei em "Depois". {erro}')
-            if pedido.atual is item:
-                pedido.guardar_aberto()
-                conversa.dizer("pandorinha", item["motivo"])
-
-
-pedido.ao_sair_do_marco = depois_sozinho
-
-
-def mesmo_assim(ident):
-    """Só depois de guardada: devolve o plano (ou a lista) para a decisão da pessoa. Nada é construído."""
-    with preparo:
-        o = situacao()
-        if not o or o["id"] != ident or o["tipo"] != "depois" or o["situacao"] != "entregue":
-            raise Recusado("Essa ideia não está esperando essa decisão.")
+            pedido.conferir_livre()
+        preparar_projeto()
+        try:
+            marcos = (estado.RAIZ / "marcos.md").read_bytes().decode()
+            if any(nome == ideia for *_, nome in ideias.itens(marcos.split("\n"))):
+                raise Recusado("Não guardei: já há um item igual no Backlog ou entre os já feitos.")
+            agentes, copia, modulo = equipe()
+        except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
+            raise Recusado(f"Não comecei: {erro}")
+        o = nova({**NOVOS, "tipo": "ideia", "correcoes": 0, "pedido": ideia, "texto": ideia, "etapa": "", "pr": "",
+                  "lista": None, "branch": f"pandorinha/ideia-{nome_curto(ideia)}-{secrets.token_hex(2)}"},
+                 agentes, copia, modulo)
         with pedido.trava:
-            if pedido.atual or pedido.aprovado():
-                raise Recusado("Já há um pedido no painel.")
-            pedido.atual = pedido.novo_item(o["pedido"], situacao="pronto", texto=o["texto"], liberado=True,
-                                            entrega=o["lista"], item=o["item"])
-            arquivo().unlink()
-            pedido.guardar_aberto()
-            conversa.dizer("eu", "Construir mesmo assim.")
-            pedido.contar_o_plano(pedido.atual)
-        estado.gravar("liberar", [])
+            pedido.conferir_livre()
+            guardar(o)
+        conversa.nova(ideia)
+        conversa.dizer("eu", "Guardar no Backlog.")
+        comecar_a_trabalhar(o)
+    finally:
+        preparo.release()
 
 
-def comecar(lista_id, com_senha=False):
+def comecar(lista_id):
     """Pede o plano da próxima entrega de uma lista. Não marca nada: isso só ao construir."""
     if not preparo.acquire(blocking=False):
         raise Recusado("Já estou preparando uma construção.")
@@ -1133,7 +1133,7 @@ def comecar(lista_id, com_senha=False):
         with contextlib.redirect_stdout(saida):
             estado.gravar("novo", [titulo])  # confere os merges e atualiza o placar
         estado.gravar("liberar", [])  # quem planeja agora é o painel, não o terminal
-        pedido.criar(titulo, "Pedido da pessoa:\n" + contexto, com_senha, contexto=contexto,
+        pedido.criar(titulo, "Pedido da pessoa:\n" + contexto, contexto=contexto,
                      entrega={"lista": lista["id"], "numero": item["numero"]}, aviso=saida.getvalue().strip())
     finally:
         preparo.release()
@@ -1187,8 +1187,8 @@ def tentar(ident):
         s = situacao()
         if (not s or s["id"] != ident or s["situacao"] not in PARADAS or ident == "ilegivel"
                 or (s["tipo"] and s["situacao"] == "reprovado")
-                # A volta barrada não é "corrigida": ela seria outra coisa que não a volta.
-                or (s["tipo"] == "desfazer" and (s["seguranca"] or {}).get("situacao") == "bloqueado")):
+                # A volta e a ideia barradas não são "corrigidas": seriam outra coisa que não o confirmado.
+                or (s["tipo"] in ("desfazer", "ideia") and (s["seguranca"] or {}).get("situacao") == "bloqueado")):
             raise Recusado("Essa construção não pode ser tentada de novo.")
         g = guardada()
         try:

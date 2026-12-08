@@ -12,7 +12,7 @@ python3 painel/servidor.py
 
 Abra **o endereço com senha** que ele mostrar (`http://localhost:8765/#...`) e deixe o terminal aberto. Não precisa abrir o Claude Code.
 
-- Construir, Aprovar lista, Guardar em "Depois", Construir mesmo assim, Começar, Desfazer, Tentar de novo e Tentar atualizar só funcionam na tela aberta pelo endereço com senha. Não a compartilhe.
+- Construir, Aprovar lista, Guardar no Backlog, Começar, Desfazer, Tentar de novo e Tentar atualizar só funcionam na tela aberta pelo endereço com senha. Não a compartilhe.
 - A senha muda quando você desliga e liga o painel. Quando ele religa sozinho depois de um merge, a mesma aba continua autorizada.
 - Uso só neste computador.
 
@@ -25,7 +25,7 @@ O painel pode avisar quando for a sua vez. No alto da tela, clique em **Ativar a
 
 O aviso se chama **Pandorinha: sua vez** e diz o que falta fazer, sem mostrar o texto do pedido. Clicar nele chama o painel. Ele chega quando é preciso:
 
-- aprovar o plano, decidir a lista ou decidir sobre uma ideia fora do marco (se a ideia já está sendo guardada sozinha, não há aviso);
+- aprovar o plano ou decidir a lista;
 - ver um agente sem sinal durante a construção;
 - fazer o merge da PR;
 - ver um bloqueio da Segurança, uma reprovação da revisão, uma falha ou uma interrupção;
@@ -41,9 +41,9 @@ Limites:
 
 ## 2. Pedir
 
-A tela é uma coluna só: **Chat** (onde você pede e decide), **Agora** (só com algo em andamento: as etapas Plano, Construção, Revisão, Segurança e Merge, onde está e quando é **Sua vez**; tarefas, tempos e resultados ficam recolhidos) e **Backlog / Construídos** (o que falta nos marcos e o que já teve merge).
+A tela é uma coluna só: **Chat** (onde você pede e decide), **Agora** (só com algo em andamento: as etapas Plano, Construção, Revisão, Segurança e Merge, onde está e quando é **Sua vez**; tarefas, tempos e resultados ficam recolhidos) e **Backlog / Construídos** (o que falta nos marcos e nas ideias guardadas, e o que já teve merge).
 
-Escreva em **O que você quer?** no Chat e clique em **Pedir**. Pedir só planeja.
+Escreva em **O que você quer?** no Chat e clique em **Pedir**. Pedir só planeja, e todo pedido traz o plano (ou a lista) para você decidir. Para anotar uma ideia sem planejar, use [Guardar no Backlog](#guardar-no-backlog).
 
 - Um pedido por vez. Se houver um pedido no meio, o painel não aceita outro.
 - O painel só aciona o Claude se confirmar que a conexão é a sua assinatura; senão, explica o motivo. Uso extra pago ligado na conta não é percebido: confira o consumo na sua conta.
@@ -56,7 +56,7 @@ No pedido ou no ajuste, clique em **Anexar imagem** ou cole na caixa do Chat. A 
 - Até 3 imagens por pedido, somando os ajustes: PNG, JPG, GIF ou WebP, até 3,7 MB e 8000 pixels de lado.
 - Só funciona na tela aberta pelo endereço com senha.
 - Planejador, Construtor e Revisor veem as imagens. Elas ficam só no seu computador, nunca no Git nem na PR.
-- São apagadas quando o pedido termina ou é cancelado. Em listas e em "Depois", valem só para o planejamento.
+- São apagadas quando o pedido termina ou é cancelado. Em listas, valem só para o planejamento. O **Guardar no Backlog** não aceita imagem.
 - Se um ajuste falhar, anexe as imagens dele de novo.
 
 **Começar** em um item do Backlog: a PR já leva o item marcado como feito, e ele sai do Backlog depois do seu merge. Pedido escrito no Chat ou vindo da Fila não marca nada, nem a ideia que virar lista de entregas.
@@ -141,15 +141,18 @@ O painel só acompanha PRs abertas por ele.
 Em **Construídos**, só a entrega mais recente tem o botão **Desfazer** (painel livre e aberto com a senha). Ele pede **Confirmar** ou **Voltar**.
 
 - Ao confirmar, o painel prepara a volta, o Revisor (com permissão total) e a Segurança conferem e a PR é aberta. **Nada muda até o seu merge.** PR fechada sem merge mantém a entrega como feita.
-- Depois do merge, a entrega aparece como **Desfeita**; se era de uma lista, volta a ser a **Próxima**; item dos marcos marcado por ela volta ao Backlog. O que entrou depois (listas e ideias guardadas) é mantido. O placar não muda.
+- Depois do merge, a entrega aparece como **Desfeita**; se era de uma lista, volta a ser a **Próxima**; item do Backlog marcado por ela volta para lá. O que entrou depois (listas e ideias guardadas) é mantido. O placar não muda.
 - Não abre PR se mudanças posteriores mexeram nos mesmos trechos, se a volta mudaria os ajustes ou travas em `.claude`, ou se a revisão ou a Segurança barrar. O painel explica o motivo.
 - Não dá para desfazer entregas mais antigas (nem a anterior depois de desfazer a última), refazer com um clique, nem reverter o que foi feito fora do projeto ou os dados só do seu computador.
 
-## Ideia fora do marco
+## Guardar no Backlog
 
-Se o pedido não aproxima o marco atual (`marcos.md`), a tela mostra **FORA DO MARCO** e o motivo, e começa sozinha a guardar a ideia na lista **Depois**, também com permissão total. No fim aparecem **Abrir PR**, **Encerrar** e **Construir mesmo assim**. Faça o merge para guardar. Para construir agora, use **Construir mesmo assim** antes do merge: só ele libera o plano (ou a lista) para a sua decisão, e a PR pode ser fechada sem merge.
+Escreva a ideia no Chat e clique em **Guardar no Backlog** (painel livre e aberto com a senha). Nada é planejado nem construído.
 
-Se não der para começar (por exemplo, há mudanças não salvas), a tela diz por quê e oferece **Guardar em "Depois"** ou **Cancelar**. Se o pedido foi feito em uma tela sem a senha, nada começa sozinho.
+- A ideia entra com o seu texto, em uma linha, na seção **Ideias**, no fim do Backlog. Editar, apagar ou reordenar não dá pelo painel.
+- O painel anota a ideia, o Revisor (com permissão total) e a Segurança conferem e a PR é aberta. **Ela só aparece no Backlog depois do seu merge**, já com o botão **Começar**. O placar não muda.
+- Se a Segurança bloquear (um segredo no texto, por exemplo), não há nova tentativa: use **Encerrar** e escreva de novo.
+- Não guarda texto igual a um item que já está no Backlog ou já foi feito.
 
 ## Ideia grande
 
@@ -160,7 +163,7 @@ Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, el
 - **Fazer de uma vez**: vira um plano normal.
 - **Cancelar**: nada é criado.
 
-Ao guardar uma lista ou uma ideia valem o acompanhamento, a permissão total e o aviso de fábrica alterada. Se a revisão reprovar, a tela mostra o motivo e a branch, sem PR. Se falhar ou for interrompido, use **Tentar de novo** ou **Cancelar**. A fábrica não edita nem apaga uma lista já guardada. Se a ideia também estiver fora do marco, vale primeiro o caminho acima.
+Ao guardar uma lista ou uma ideia valem o acompanhamento, a permissão total e o aviso de fábrica alterada. Se a revisão reprovar, a tela mostra o motivo e a branch, sem PR. Se falhar ou for interrompido, use **Tentar de novo** ou **Cancelar**. A fábrica não edita nem apaga uma lista já guardada.
 
 No fim do painel, em **Backlog** (ou em **Construídos**, quando concluída) aparece cada lista que já teve o seu merge, com as entregas em ordem, marcadas como **Próxima**, **Pendente**, **Em andamento** ou **Feita**. A entrega **Próxima** tem o botão **Começar**, que atualiza o projeto e traz o plano para o seu ok.
 
@@ -176,7 +179,7 @@ A fábrica conta quantos pedidos seguidos saíram sem retrabalho, de 0 a 5. A co
 
 - **Soma 1:** o pedido entregue teve merge. O painel atualiza ao perceber o merge. Cada PR conta uma vez só.
 - **Zera:** o pedido corrige algo já entregue. O plano avisa, você confirma ao aprovar, e ele não conta. O placar zera quando a correção tem merge, e a falha corrigida vira um teste.
-- **Não soma nem zera:** PR sem merge, pedido cancelado, ideia guardada em "Depois", lista de entregas e correções feitas antes do merge.
+- **Não soma nem zera:** PR sem merge, pedido cancelado, ideia guardada no Backlog, lista de entregas e correções feitas antes do merge.
 - Se não der para confirmar o merge (sem internet, por exemplo), nada se perde: conta depois.
 - Correção feita por fora da fábrica não é percebida.
 

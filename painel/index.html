@@ -22,7 +22,7 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 .escrever{margin-top:12px;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
 .escrever textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;background:none;color:var(--tx);border:0;border-radius:8px;padding:9px;font:inherit}
 .escrever textarea:disabled{opacity:.6}
-.acoes-da-caixa{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+.acoes-da-caixa{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:8px}
 .acoes-da-caixa button{border:1px solid var(--run);border-radius:8px;padding:8px 14px;font-weight:600}
 .acoes-da-caixa span{display:flex;gap:8px;margin-left:auto}
 #fila .item>span:first-child{white-space:pre-wrap;min-width:0}#fila .item button{margin:0}
@@ -63,6 +63,7 @@ summary{cursor:pointer;color:var(--sub)}
 .ic.ok{border:0;color:var(--ok);font-weight:700;line-height:14px}
 @keyframes g{to{transform:rotate(360deg)}}
 #listas{overflow-wrap:anywhere}
+#pendentes h3{font-size:14px;margin:12px 0 4px}#pendentes .item span{min-width:0;overflow-wrap:anywhere}
 #listas h3,#construidos h3{font-size:16px;margin:0}#listas h4,#construidos h4{font-size:14px;margin:12px 0 0}#listas p,#construidos p{margin:4px 0}
 .ideia{border-top:1px solid var(--bd);padding:12px 0}
 .alterna{display:inline-flex;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:6px}
@@ -100,7 +101,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 <div id="msgs"><div id="atual" class="msg" hidden><div id="terminal" hidden></div><div id="novo" hidden></div><div id="entrega" hidden></div></div></div>
 <div class="escrever"><div id="anexadas" class="miniaturas" hidden></div><textarea id="in" rows="1" maxlength="4000" aria-label="Mensagem" disabled></textarea></div>
 <p id="aviso-anexo" role="alert" hidden></p>
-<div class="acoes-da-caixa"><button id="anexar" disabled>Anexar imagem</button><span><button id="enfileirar" hidden>Pôr na fila</button><button id="enviar" disabled>Enviar</button></span></div>
+<div class="acoes-da-caixa"><button id="anexar" disabled>Anexar imagem</button><span><button id="enfileirar" hidden>Pôr na fila</button><button id="guardar" hidden>Guardar no Backlog</button><button id="enviar" disabled>Pedir</button></span></div>
 <input type="file" id="arquivos" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></section>
 <section class="caixa" id="fila" hidden><h2></h2><div></div></section>
 <section class="caixa" id="agora" hidden><h2>Agora</h2><div id="momento"></div>
@@ -257,9 +258,7 @@ function momento(){
   if(p.situacao==='planejando')return {passos:ate(0,'run'),texto:p.texto?'Ajustando o plano':'Planejando'};
   if(p.situacao==='aprovado')return {passos:ate(1,''),texto:'Plano aprovado, nada começou',vez:'construir'};
   if(p.situacao==='pronto'){
-    if(p.preparando)return {passos:ate(0,'run'),texto:'Começando a guardar em "Depois"'};
-    return {passos:ate(0,'vez'),vez:p.tipo==='fora'?'decidir sobre a ideia fora do marco':
-      p.tipo==='lista'?'decidir a lista':'aprovar o plano'};
+    return {passos:ate(0,'vez'),vez:p.tipo==='lista'?'decidir a lista':'aprovar o plano'};
   }
   if(p.situacao==='terminal'){
     const vez=estado&&estado.aguardando;
@@ -363,16 +362,19 @@ function modoDaCaixa(){
   const p=doPainel;
   if(!p)return '';
   if(p.situacao==='livre')return impedimento()?'':'pedir';
-  return p.situacao==='pronto'&&p.tipo!=='fora'?'ajustar':'';
+  return p.situacao==='pronto'?'ajustar':'';
 }
 let enviando=false;
-const botaoFila=document.getElementById('enfileirar');
+const botaoFila=document.getElementById('enfileirar'),botaoGuardar=document.getElementById('guardar');
 // Pôr na fila: só com o painel ocupado e para a tela com senha (só ela recebe a fila).
 const podeEnfileirar=()=>!!doPainel&&'fila' in doPainel&&!!impedimento();
 function desenharCaixa(){
   const modo=modoDaCaixa(),p=doPainel,naFila=podeEnfileirar();
   caixa.disabled=!modo&&!naFila;botaoEnviar.disabled=botaoAnexar.disabled=!modo||enviando;
   botaoFila.hidden=!naFila;botaoFila.disabled=enviando;
+  // Guardar no Backlog não planeja: só vale com o painel livre, na tela com senha.
+  botaoGuardar.hidden=!senha||modo==='ajustar';botaoGuardar.disabled=modo!=='pedir'||enviando;
+  botaoEnviar.textContent=modo==='ajustar'?'Enviar':'Pedir';
   caixa.placeholder=naFila&&!modo?'Escreva um pedido para pôr na fila...':modo==='pedir'?'O que você quer? (dá para colar imagem)':
     modo==='ajustar'?'Escreva o que ajustar '+(p.tipo==='lista'?'na lista':'no plano')+'... (dá para colar imagem)':
     !p?'Painel sem resposta':p.situacao==='livre'?'Há um pedido pelo terminal':
@@ -402,6 +404,14 @@ botaoFila.onclick=async()=>{
     if(!motivo)caixa.value='';
     avisarAnexo(motivo);
   }
+  enviando=false;desenharCaixa();
+};
+botaoGuardar.onclick=async()=>{
+  if(modoDaCaixa()!=='pedir'||enviando)return;
+  enviando=true;desenharCaixa();
+  await lendoImagens;
+  if(anexadas.length)avisarAnexo('O Backlog guarda só texto: nada foi guardado. Remova a imagem para guardar.');
+  else if(modoDaCaixa()==='pedir'){avisarAnexo('');await enviar('guardar-ideia',{texto:caixa.value})}
   enviando=false;desenharCaixa();
 };
 // A fila só é redesenhada quando muda, para o clique não se perder.
@@ -625,9 +635,11 @@ function desenharBacklog(){
     d.append(el('p','alerta',impedimento()||PERMISSAO));
   if(marcos===undefined)return;
   if(!itens){d.append(el('p','','Não foi possível ler os marcos agora.'));return}
-  if(!itens.length)d.append(el('p','','Nada pendente nos marcos.'));
+  if(!itens.length)d.append(el('p','','Nada pendente no Backlog.'));
+  let marco='';
   for(const x of itens){
-    const l=el('div','item');l.append(el('span','',x.nome),el('span','sub',x.marco.split('.')[0]));d.append(l);
+    if(x.marco!==marco){marco=x.marco;d.append(el('h3','',marco))}
+    const l=el('div','item');l.append(el('span','',x.nome));d.append(l);
     // A recusa fica logo abaixo do item.
     const acoes=el('div');desenharComecar(acoes,'item/'+x.nome,'comecar-item',{nome:x.nome});
     const [botao,motivo]=acoes.children;
@@ -730,7 +742,7 @@ const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Const
   bloqueado:'PR NÃO ABERTA: problema de segurança'};
 // O que só guarda texto tem outros títulos.
 const GUARDA={lista:{nome:'LISTA',construindo:'Guardando a lista',entregue:'LISTA GUARDADA: PR aberta'},
-  depois:{nome:'IDEIA',construindo:'Guardando em "Depois"',entregue:'IDEIA GUARDADA: PR aberta'},
+  ideia:{nome:'IDEIA',construindo:'Guardando no Backlog',entregue:'IDEIA GUARDADA: PR aberta'},
   desfazer:{construindo:'Desfazendo a entrega',entregue:'VOLTA PRONTA: PR aberta',reprovado:'ENTREGA NÃO DESFEITA: reprovada na revisão'}};
 function tituloDaObra(p){
   if(p.situacao==='bloqueado')return BLOQUEIO[(p.seguranca||{}).situacao]||BLOQUEIO.incompleta;
@@ -744,7 +756,7 @@ function tituloDaObra(p){
 }
 // A PR do que só guarda texto: o link, o aviso de fábrica alterada e de quem é o merge.
 function desenharGuardada(d,p){
-  const linha=el('p','',p.tipo==='lista'?'Lista guardada:':p.tipo==='desfazer'?'Volta preparada:':'Guardada em "Depois":');
+  const linha=el('p','',p.tipo==='lista'?'Lista guardada:':p.tipo==='desfazer'?'Volta preparada:':'Ideia guardada:');
   const m=typeof p.pr==='string'&&p.pr.match(PR);
   if(m){
     const a=el('a','acao','Abrir PR #'+m[1]);
@@ -755,8 +767,7 @@ function desenharGuardada(d,p){
   desenharAvisos(d,p.seguranca);
   d.append(linha,el('p','',p.tipo==='desfazer'?'A entrega só é desfeita com o seu merge, no GitHub. Antes, leia o parecer, o antes e depois e os avisos desta mensagem.':
     p.tipo==='lista'?'A lista só vale depois do seu merge, no GitHub. Nada foi construído.':
-    'O merge é seu, no GitHub. Nada foi construído. Se for construir mesmo assim, a PR pode ser fechada sem merge.'));
-  if(p.tipo==='depois'&&!senha)d.append(el('p','alerta',SEM_SENHA));
+    'A ideia só aparece no Backlog depois do seu merge, no GitHub. Nada foi construído.'));
 }
 // O que o painel sabe do merge. Enquanto a PR está aberta, tudo o que a entrega mostra continua.
 function desenharMerge(d,p){
@@ -792,8 +803,9 @@ function ondeParou(p){
   const s=(p.seguranca||{}).situacao;
   const seguranca=p.situacao==='bloqueado'?(s==='bloqueado'?'bloqueou':s==='mudou'?'perdeu a validade':'não terminou'):
     p.etapa==='pr'||LIBERAM.includes(s)?'ok':p.etapa==='seguranca'?parou:'não começou';
-  // No desfazer o painel prepara a volta: não há Planejador nem Construtor.
-  return [...(p.tipo==='desfazer'?['Volta preparada']:['Planejador ok','Construtor '+construtor]),'Revisor '+revisor,'Segurança '+seguranca,
+  // No desfazer e na ideia quem prepara é o painel: não há Planejador nem Construtor.
+  return [...(p.tipo==='desfazer'?['Volta preparada']:p.tipo==='ideia'?[p.etapa||p.passo==='revisor'?'Ideia anotada':'Ideia não anotada']:
+    ['Planejador ok','Construtor '+construtor]),'Revisor '+revisor,'Segurança '+seguranca,
     ...(p.etapa==='pr'?['Abertura da PR '+parou]:[])].join(' | ');
 }
 function desenharObra(d,p){
@@ -805,7 +817,6 @@ function desenharObra(d,p){
   };
   const lista=conversa(),fim=lista.length?lista[lista.length-1].obra:null;
   if(!lista.length)d.append(el('p','texto','Pedido: '+p.pedido));
-  if(p.tipo==='depois'&&!dito('FORA DO MARCO: '+p.fora))d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
   // Com merge ou fechamento, "PR aberta" já não vale: o aviso do merge fala sozinho.
   const decidida=p.situacao==='entregue'&&['atualizando','falhou','fechada'].includes((p.merge||{}).fase);
   const quem=p.situacao==='construindo'&&NOMES[p.etapa]?' · '+NOMES[p.etapa]+' trabalhando':'';
@@ -844,12 +855,11 @@ function desenharObra(d,p){
     if(fase!=='atualizando'){
       botao(botoes,'Encerrar','encerrar',{id:p.id});
       if(senha&&fase==='falhou')botao(botoes,'Tentar atualizar','atualizar',{id:p.id});
-      else if(senha&&p.tipo==='depois'&&fase!=='falhou')botao(botoes,'Construir mesmo assim','mesmo-assim',{id:p.id});
     }
   }else if(!rodando){
     botao(botoes,p.situacao==='bloqueado'?'Encerrar':'Cancelar','encerrar',{id:p.id});
     // Reprovação ao guardar não tem nova tentativa: mostra o motivo e a branch.
-    const barrada=p.tipo==='desfazer'&&(p.seguranca||{}).situacao==='bloqueado';
+    const barrada=(p.tipo==='desfazer'||p.tipo==='ideia')&&(p.seguranca||{}).situacao==='bloqueado';
     if(senha&&p.id!=='ilegivel'&&!barrada&&!(p.tipo&&p.situacao==='reprovado')){
       d.append(el('p','alerta',PERMISSAO));
       botao(botoes,'Tentar de novo','tentar',{id:p.id});
@@ -860,7 +870,7 @@ function desenharObra(d,p){
 const PERMISSAO='Permissão total: os agentes não vão pedir sua aprovação.';
 const SEM_COMECAR='Começar indisponível: já há uma demanda em andamento. Termine ou descarte antes.';
 const NA_BRANCH='Começar indisponível: o projeto está numa branch do terminal. Se o pedido de lá já terminou, volte para a main (git switch main).';
-const SO_O_MERGE=[VEZ_DO_MERGE,'fazer o merge da PR da lista'];
+const SO_O_MERGE=[VEZ_DO_MERGE,'fazer o merge da PR da lista','fazer o merge da PR da ideia'];
 const SEM_DESFAZER='Desfazer indisponível: o painel precisa estar livre.';
 // O que vale agora: avisos e botões. A caixa de texto fica fora e não é redesenhada.
 let doPainel=null,ultimoDoPainel,recusa='',copiado;
@@ -920,23 +930,6 @@ function desenharNovo(){
     d.append(botoes);return;
   }
   copiado=undefined;
-  // Fora do marco: o plano só aparece para decisão depois do Construir mesmo assim.
-  if(p.situacao==='pronto'&&p.tipo==='fora'){
-    if(!dito('FORA DO MARCO: '+p.fora))d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
-    if(p.preparando)d.append(el('p','','Começando a guardar em "Depois"...'));
-    else{
-      d.append(el('p','','A ideia ainda não foi guardada em "Depois". Nada foi construído.'));
-      if(p.motivo&&!dito(p.motivo))d.append(el('p','alerta',p.motivo));
-      if(!senha)d.append(el('p','alerta',SEM_SENHA));
-    }
-    if(recusa)d.append(el('p','alerta',recusa));
-    descartar('Cancelar');
-    if(senha&&!p.preparando){
-      d.append(el('p','alerta',PERMISSAO));
-      botao('Guardar em "Depois"',()=>enviar('guardar-depois',{id:p.id}),true);
-    }
-    d.append(botoes);return;
-  }
   const lista=p.tipo==='lista';
   // Com texto, há um plano na tela: pronto ou sendo ajustado.
   if(p.texto){
@@ -1008,11 +1001,7 @@ function desenharSino(){
 function oQueFalta(p){
   const de=(texto,...marcas)=>[JSON.stringify([p.id,...marcas]),texto];
   if(p.situacao==='livre'||p.situacao==='terminal')return null;
-  if(p.situacao==='pronto'){
-    if(p.preparando)return null;
-    return de(p.tipo==='fora'?'Decidir sobre a ideia fora do marco':p.tipo==='lista'?'Decidir a lista':'Aprovar o plano',
-      'pronto',p.motivo);
-  }
+  if(p.situacao==='pronto')return de(p.tipo==='lista'?'Decidir a lista':'Aprovar o plano','pronto',p.motivo);
   if(p.situacao==='construindo'&&p.silencio)return de('Ver o '+p.silencio.quem+': agente sem sinal','silencio',p.etapa);
   if(p.situacao==='entregue'){
     const {fase,motivo}=p.merge||{};
@@ -1073,7 +1062,7 @@ async function enviar(acao,dados){
   const semElas=['aprovar','guardar-lista'].includes(acao)||(acao==='ajustar'&&dados.texto===DE_UMA_VEZ);
   const motivo=semElas&&anexadas.length?'Há imagem ainda não enviada: envie como ajuste ou remova antes.':await postar(acao,dados);
   // Só o que foi aceito sai da caixa; ao descartar, o ajuste digitado não vira pedido novo.
-  if(!motivo&&['pedir','ajustar','descartar','encerrar'].includes(acao)){
+  if(!motivo&&['pedir','guardar-ideia','ajustar','descartar','encerrar'].includes(acao)){
     caixa.value='';anexadas=[];avisarAnexo('');desenharAnexadas();
   }
   if(motivo){recusa=motivo;desenharNovo();desenharChat()}

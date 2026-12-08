@@ -138,9 +138,10 @@ class BacklogEConstruidos(unittest.TestCase):
     setUp, git, salvar, mergear = Listas.setUp, Listas.git, Listas.salvar, Listas.mergear
 
     def test_backlog_so_tem_o_pendente_dos_marcos(self):
-        self.salvar("marcos.md", "## M1. Um\n- [x] feito\n- [ ] falta\n## Depois\n- [ ] ideia\n- solta\n")
+        self.salvar("marcos.md", "## M1. Um\n- [x] feito\n- [ ] falta\n## Outra\n- [ ] fora\n## Ideias\n- [ ] ideia\n- solta\n")
         self.mergear()
-        self.assertEqual(ideias.backlog(), [{"marco": "M1. Um", "nome": "falta"}])
+        self.assertEqual(ideias.backlog(), [{"marco": "M1. Um", "nome": "falta"},
+                                             {"marco": "Ideias", "nome": "ideia"}])
 
     def merge(self, numero, branch):
         self.git("checkout", "-qb", branch)
@@ -152,7 +153,7 @@ class BacklogEConstruidos(unittest.TestCase):
     def test_construidos_so_com_merge_do_mais_recente_ao_mais_antigo(self):
         self.merge(1, "pandorinha/a")
         self.merge(2, "pandorinha/lista-b")
-        self.merge(3, "pandorinha/depois-c")
+        self.merge(3, "pandorinha/ideia-c")
         self.merge(4, "pandorinha/d")
         self.mergear()
         self.merge(5, "pandorinha/sem-merge-no-github")

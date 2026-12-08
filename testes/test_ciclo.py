@@ -137,7 +137,7 @@ class Ciclo(Projeto):
         pedido.pedir("ideia grande")
         self.addCleanup(pedido.encerrar)
         self.esperar(lambda: pedido.situacao()["situacao"] == "pronto")
-        obra.guardar_texto(pedido.situacao()["id"], "lista")
+        obra.guardar_lista(pedido.situacao()["id"])
         self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
         self.mergear("versao-1")
         ciclo.passo()

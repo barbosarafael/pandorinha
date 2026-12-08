@@ -14,7 +14,7 @@ VERSAO = secrets.token_hex(8)
 # Tudo o que aciona quem altera o projeto exige esta senha: ela só aparece no terminal que ligou o painel,
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
-COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-depois", "/mesmo-assim",
+COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-ideia",
              "/comecar", "/comecar-item", "/atualizar", "/desfazer",
              "/fila", "/fila-remover", "/fila-comecar")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
@@ -48,7 +48,7 @@ OCUPADO = "Começar indisponível: já há uma demanda em andamento. Termine ou 
 NA_BRANCH = ("Começar indisponível: o projeto está numa branch do terminal. "
              "Se o pedido de lá já terminou, volte para a main (git switch main).")
 # Só falta o merge, que é da pessoa: o pedido do terminal já terminou.
-SO_O_MERGE = (obra.VEZ_DO_MERGE, obra.VEZ_AO_GUARDAR["lista"])
+SO_O_MERGE = (obra.VEZ_DO_MERGE, obra.VEZ_AO_GUARDAR["lista"], obra.VEZ_AO_GUARDAR["ideia"])
 
 
 def conferir_terminal_livre():
@@ -207,18 +207,20 @@ class Quieto(SimpleHTTPRequestHandler):
             elif self.path == "/construir":
                 obra.construir(dados.get("id"), dados.get("lista"))
             elif self.path == "/guardar-lista":
-                obra.guardar_texto(dados.get("id"), "lista")
-            elif self.path == "/guardar-depois":
-                obra.guardar_texto(dados.get("id"), "depois")
-            elif self.path == "/mesmo-assim":
-                obra.mesmo_assim(dados.get("id"))
+                obra.guardar_lista(dados.get("id"))
+            elif self.path == "/guardar-ideia":
+                if imagens:
+                    raise pedido.Recusado("O Backlog guarda só texto: nada foi guardado.")
+                conferir_terminal_livre()
+                obra.guardar_ideia(dados.get("texto"))
+                ciclo.esquecer()
             elif self.path == "/comecar-item":
                 conferir_terminal_livre()
                 comecar_item(dados.get("nome"), com_senha)
                 ciclo.esquecer()
             elif self.path == "/comecar":
                 conferir_terminal_livre()
-                obra.comecar(dados.get("lista"), com_senha)
+                obra.comecar(dados.get("lista"))
                 ciclo.esquecer()
             elif self.path == "/fila":
                 if imagens:
