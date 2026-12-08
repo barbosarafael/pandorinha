@@ -89,6 +89,16 @@ def com_ideia(texto, ideia):
     return "\n".join(linhas) + "\n"
 
 
+def sem_item(texto, marco, nome):
+    """O marcos.md sem a linha desse item pendente; igual se ele não estiver lá."""
+    linhas = texto.split("\n")
+    for n, secao, feito, item in itens(linhas):
+        if (secao, item) == (marco, nome) and not feito:
+            del linhas[n]
+            break
+    return "\n".join(linhas)
+
+
 def merges():
     """(commit, número da PR, branch, corpo, data) de cada PR com merge, da mais recente à mais antiga."""
     for registro in git("log", "--first-parent", "--merges", "--format=%H%x1f%s%x1f%cI%x1f%b%x1e",
@@ -100,7 +110,7 @@ def merges():
 
 
 def construidos():
-    """As PRs com merge, da mais recente à mais antiga. O que só guardou lista ou ideia não construiu nada.
+    """As PRs com merge, da mais recente à mais antiga. O que só guardou lista ou ideia, ou removeu tarefa, não construiu nada.
     A PR que desfaz não é uma entrega a mais: ela marca como desfeita a que desfez."""
     saida, desfeitas = [], {}
     for _, numero, branch, corpo, quando in merges():
@@ -108,7 +118,8 @@ def construidos():
         if volta:
             desfeitas[int(volta[1])] = {"pr": numero, "data": data_do_merge(quando)}
             continue
-        if branch.startswith(("pandorinha/lista-", "pandorinha/ideia-", "pandorinha/depois-")):
+        if branch.startswith(("pandorinha/lista-", "pandorinha/ideia-", "pandorinha/depois-",
+                              "pandorinha/retira-tarefa-")):
             continue
         titulo = next((x.strip() for x in corpo.splitlines() if x.strip()), branch)
         saida.append({"numero": numero, "titulo": titulo, "data": data_do_merge(quando),
