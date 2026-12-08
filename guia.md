@@ -30,10 +30,10 @@ Escreva em **O que você quer?** no Chat e clique em **Pedir**. Pedir só planej
 
 O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na tela") e até 3 dúvidas de produto. As decisões técnicas são dos agentes.
 
-- **Ok**: só guarda o plano. Nada começa e o placar não muda.
-- **Ajustar**: escreva em **Ajuste** o que mudar e receba um novo plano. Se o ajuste falhar, o plano anterior continua.
+- **Aprovar**: só guarda o plano. Nada começa e o placar não muda.
+- **Ajustar**: escreva na caixa do Chat o que mudar, envie e receba um novo plano, quantas vezes quiser. Escrever "aprovado" não aprova. Se o ajuste falhar, o plano anterior continua.
 - **Cancelar**: apaga o pedido; nada é criado.
-- Correção de algo já entregue aparece em destaque e o botão vira **Ok, é correção: o placar zera**. Se não for correção, use **Ajustar**.
+- Correção de algo já entregue aparece em destaque e o botão vira **Aprovar: é correção, o placar zera**. Se não for correção, escreva isso na caixa.
 - Com o **plano aprovado**, nada começou: você pode copiar, **Cancelar** ou **Construir**.
 
 ## 4. Construir
@@ -112,7 +112,7 @@ Se não der para começar (por exemplo, há mudanças não salvas), a tela diz p
 Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, ela propõe de 2 a 7 entregas pequenas, numeradas na ordem de construção, cada uma com o que você ganha e como saber que ficou pronta. Escolha:
 
 - **Aprovar lista**: só guarda a lista, revisa e abre a PR. Nenhuma entrega é construída e o placar não muda. A lista **só vale depois do seu merge**.
-- **Ajustar**: escreva em **Ajuste** o que juntar, dividir, tirar ou reordenar.
+- **Ajustar**: escreva na caixa do Chat o que juntar, dividir, tirar ou reordenar.
 - **Fazer de uma vez**: vira um plano normal.
 - **Cancelar**: nada é criado.
 

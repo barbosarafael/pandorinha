@@ -5,7 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import ciclo, estado, ideias, obra, pedido
+import ciclo, conversa, estado, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
@@ -78,6 +78,22 @@ def comecar_item(nome, com_senha):
     pedido.pedir(nome, com_senha)
 
 
+def mensagens(situacao):
+    """A conversa da demanda atual. Pedido do terminal fica só com o resumo."""
+    if situacao == "terminal":
+        return []
+    d = conversa.ler()
+    if situacao == "livre":
+        # Depois do merge ela continua à vista, até outra demanda (do painel ou do terminal).
+        try:
+            registrado = json.loads(estado.ARQUIVO.read_text())["pedido"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+        if d["andamento"] != registrado:
+            return []
+    return d["mensagens"]
+
+
 class Quieto(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -124,6 +140,7 @@ class Quieto(SimpleHTTPRequestHandler):
             if s["situacao"] == "livre":
                 s["entregue"] = ciclo.no_ar()
                 s["na_branch"] = na_branch_do_terminal()
+            s["conversa"] = mensagens(s["situacao"])
             return self.responder({**s, "chave": CHAVE, "versao": VERSAO})
         if caminho in ("/", "/index.html"):
             return self.enviar_bytes(TELA, "text/html; charset=utf-8")
@@ -244,6 +261,7 @@ def main():
 
         ciclo.ao_religar = sair_para_religar
         ciclo.ao_ligar()
+        pedido.restaurar()
         print(f"Painel em http://localhost:8765/#{SENHA}  (Ctrl+C para parar)\n"
               "Abra por este endereço: ele leva a senha para construir e guardar.", flush=True)
         threading.Thread(target=ciclo.vigiar, daemon=True).start()
