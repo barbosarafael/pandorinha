@@ -61,6 +61,7 @@ summary{cursor:pointer;color:var(--sub)}
 .ic.ok{border:0;color:var(--ok);font-weight:700;line-height:14px}
 @keyframes g{to{transform:rotate(360deg)}}
 #listas{overflow-wrap:anywhere}
+#fila{border:1px solid var(--run);border-radius:8px;padding:10px 12px;margin:6px 0 10px;overflow-wrap:anywhere}#fila p{margin:0 0 6px}#fila .titulo{align-items:center;margin-bottom:6px}#fila .titulo button{margin:0 0 0 8px}#fila .item{padding:6px 0}#fila .marca{text-align:right;white-space:normal}#fila .alerta{margin:6px 0}
 #pendentes h3{font-size:14px;margin:12px 0 4px}#pendentes input{margin:0 8px 0 0}#marcadas{border-top:1px solid var(--bd);padding:10px 0}#marcadas>span{margin-right:12px}#pendentes .item span{min-width:0;overflow-wrap:anywhere}
 #listas h3,#construidos h3{font-size:16px;margin:0}#listas h4,#construidos h4{font-size:14px;margin:12px 0 0}#listas p,#construidos p{margin:4px 0}
 .ideia{border-top:1px solid var(--bd);padding:12px 0}
@@ -112,7 +113,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 <details id="detalhes"><summary>Ver tarefas, tempos e resultados</summary><div id="tarefas"></div></details></section>
 <section class="caixa" id="trabalho">
 <div class="alterna"><button id="ver-backlog" aria-pressed="true">Backlog</button><button id="ver-construidos" aria-pressed="false">Construídos</button><button id="ver-consumo" aria-pressed="false">Consumo</button></div>
-<div id="backlog"><div id="pendentes"></div><div id="listas"></div></div>
+<div id="backlog"><div id="fila" hidden></div><div id="pendentes"></div><div id="listas"></div></div>
 <div id="construidos" hidden></div>
 <div id="consumo" hidden></div>
 </section>
@@ -492,8 +493,9 @@ function desenhar(){
   desenharEntrega();
   desenharAgora();
   desenharChat();
-  // Backlog e ideias só são redesenhados quando Começar muda.
-  const agora=[!!doPainel,impedimento()].join();
+  desenharFila();
+  // Backlog e ideias só são redesenhados quando Começar ou a existência da fila mudam.
+  const agora=[!!doPainel,impedimento(),!!filaAtual()].join();
   if(agora!==comecarAntes){comecarAntes=agora;semComecar=null;redesenharIdeias()}
 }
 const MARCAS={feita:'[Feita]',andamento:'[Em andamento]',proxima:'[Próxima]',pendente:'[Pendente]'};
@@ -617,7 +619,41 @@ function desenharBacklog(){
   }
   if(senha&&doPainel)desenharMarcadas(d,itens);
 }
-// Marcar várias para remover de uma vez. As marcas não são guardadas ao recarregar a tela.
+// A fila de tarefas, no topo do Backlog. Só é redesenhada quando muda, para não engolir cliques.
+const filaAtual=()=>doPainel&&doPainel.fila_de_tarefas||null;
+let filaAntes='',semFila='';
+function desenharFila(){
+  const d=document.getElementById('fila'),f=filaAtual();
+  const agora=JSON.stringify([f,senha,semFila]);
+  if(agora===filaAntes)return;
+  filaAntes=agora;d.replaceChildren();d.hidden=!f;
+  if(!f){semFila='';return}
+  const botoes=el('div');
+  const botao=(nome,acao,id)=>{
+    const b=el('button','copiar comecar',nome);
+    b.onclick=async()=>{
+      for(const x of botoes.children)x.disabled=true;
+      semFila='';
+      const motivo=await postar(acao,{id});
+      semFila=motivo;filaAntes='';desenharFila();
+    };
+    botoes.append(b);
+  };
+  const topo=el('div','titulo');d.append(topo);
+  topo.append(f.pausa?el('p','alerta','FILA PAUSADA: '+f.pausa):el('strong','','FILA · '+f.posicao+' de '+f.total));
+  f.itens.forEach((x,n)=>{
+    const l=el('div','item');
+    l.append(el('span','',(n+1)+'. '+x.nome),el('span','marca'+(x.marca==='Feita'?' feita':x.marca==='Em andamento'?' andamento':''),'['+x.marca+']'));
+    d.append(l);
+  });
+  if(senha){
+    if(f.pausa&&f.itens.length){botao('Continuar','fila-continuar',f.passo);botao('Pular','fila-pular',f.passo)}
+    botao('Encerrar fila','fila-encerrar',f.id);
+    topo.append(botoes);
+  }
+  if(semFila)d.append(el('p','alerta',semFila));
+}
+// Marcar várias para começar em fila ou remover de uma vez. As marcas não são guardadas ao recarregar a tela.
 // escolhidas: o que está sendo confirmado, como estava no clique; null sem confirmação aberta.
 const marcadas=new Set();let escolhidas=null,semRemoverVarias='';
 const chaveDoItem=x=>JSON.stringify([x.marco,x.nome]);
@@ -643,7 +679,21 @@ function desenharMarcadas(d,itens){
     const b=el('button','copiar comecar','Remover marcadas');
     b.disabled=impedido;
     b.onclick=()=>{escolhidas=agora;semRemoverVarias='';removendo='';redesenharIdeias()};
-    c.append(el('span','',agora.length+(agora.length>1?' marcadas':' marcada')),b);
+    c.append(el('span','',agora.length+(agora.length>1?' marcadas':' marcada')));
+    // Uma fila por vez.
+    if(!filaAtual()){
+      const f=el('button','copiar comecar','Começar em fila');
+      f.disabled=impedido;
+      f.onclick=async()=>{
+        f.disabled=b.disabled=true;semRemoverVarias='';
+        const motivo=await postar('fila',{itens:agora.map(x=>({marco:x.marco,nome:x.nome}))});
+        if(motivo)semRemoverVarias=motivo;else{marcadas.clear();scrollTo(0,0)}
+        redesenharIdeias();
+      };
+      c.append(f);
+    }
+    c.append(b);
+    if(semRemoverVarias)c.append(el('p','alerta',semRemoverVarias));
     return;
   }
   const nomes=el('ul'),sim=el('button','copiar comecar','Confirmar'),nao=el('button','copiar comecar','Voltar');
@@ -843,7 +893,7 @@ function lerSenha(){
   else try{senha=sessionStorage.getItem('senha')||''}catch(e){}
 }
 lerSenha();
-addEventListener('hashchange',()=>{lerSenha();desenharNovo();desenharChat();redesenharIdeias()});
+addEventListener('hashchange',()=>{lerSenha();desenharNovo();desenharChat();desenharFila();redesenharIdeias()});
 const SEM_SENHA='Para construir, guardar, começar uma entrega ou tentar de novo, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
 let marcada='';
 const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Construção terminada: PR aberta',

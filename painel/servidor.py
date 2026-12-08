@@ -5,7 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import anexos, ciclo, consumo, conversa, estado, ideias, obra, pedido
+import anexos, ciclo, consumo, conversa, estado, fila, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
@@ -15,7 +15,8 @@ VERSAO = secrets.token_hex(8)
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
 COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-ideia",
-             "/comecar", "/comecar-item", "/remover-item", "/atualizar", "/desfazer")
+             "/comecar", "/comecar-item", "/remover-item", "/atualizar", "/desfazer",
+             "/fila", "/fila-continuar", "/fila-pular", "/fila-encerrar")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -157,6 +158,7 @@ class Quieto(SimpleHTTPRequestHandler):
                 s["entregue"] = ciclo.no_ar()
                 s["na_branch"] = na_branch_do_terminal()
             s["conversa"] = mensagens(s["situacao"])
+            s["fila_de_tarefas"] = fila.visao()
             return self.responder({**s, "chave": CHAVE, "versao": VERSAO})
         if caminho in ("/", "/index.html"):
             return self.enviar_bytes(TELA, "text/html; charset=utf-8")
@@ -226,6 +228,15 @@ class Quieto(SimpleHTTPRequestHandler):
                 conferir_terminal_livre()
                 obra.remover_itens(dados["itens"] if "itens" in dados else [dados])
                 ciclo.esquecer()
+            elif self.path == "/fila":
+                fila.comecar(dados.get("itens"), conferir_terminal_livre)
+                ciclo.esquecer()
+            elif self.path == "/fila-continuar":
+                fila.continuar(dados.get("id"), conferir_terminal_livre)
+            elif self.path == "/fila-pular":
+                fila.pular(dados.get("id"), conferir_terminal_livre)
+            elif self.path == "/fila-encerrar":
+                fila.encerrar(dados.get("id"))
             elif self.path == "/comecar":
                 conferir_terminal_livre()
                 obra.comecar(dados.get("lista"))
@@ -240,10 +251,10 @@ class Quieto(SimpleHTTPRequestHandler):
                 obra.tentar(dados.get("id"))
             elif self.path == "/cancelar":
                 obra.cancelar(dados.get("id"))
-            elif self.path == "/encerrar":
-                obra.encerrar(dados.get("id"))
-            elif self.path == "/descartar":
-                pedido.descartar(dados.get("id"))
+            elif self.path in ("/encerrar", "/descartar"):
+                da_fila = fila.da_fila()
+                (obra.encerrar if self.path == "/encerrar" else pedido.descartar)(dados.get("id"))
+                fila.saiu(da_fila)
             else:
                 return self.send_error(404)
         except pedido.Recusado as motivo:
@@ -282,7 +293,8 @@ def religar():
 
 def main():
     global SENHA
-    SENHA = herdar_senha(sys.argv[1:]) or SENHA
+    herdada = herdar_senha(sys.argv[1:])  # só há quando o painel religou sozinho
+    SENHA = herdada or SENHA
     pasta = str(Path(__file__).resolve().parent)
     # Fechar o terminal também encerra o planejamento e a construção em andamento.
     signal.signal(signal.SIGTERM, desligar)
@@ -296,8 +308,9 @@ def main():
             servidor.shutdown()
 
         ciclo.ao_religar = sair_para_religar
-        ciclo.ao_ligar()
+        entrou = ciclo.ao_ligar()
         pedido.restaurar()
+        fila.ao_ligar(entrou, bool(herdada), conferir_terminal_livre)
         print(f"Painel em http://localhost:8765/#{SENHA}  (Ctrl+C para parar)\n"
               "Abra por este endereço: ele leva a senha para construir e guardar.", flush=True)
         threading.Thread(target=ciclo.vigiar, daemon=True).start()

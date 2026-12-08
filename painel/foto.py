@@ -43,6 +43,9 @@ def exemplo_pedido():
     return {"situacao": "construindo", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
             "etapa": "construtor", "passo": "construtor", "tipo": "", "texto": "", "motivo": "", "lista": None,
             "silencio": None,
+            "fila_de_tarefas": {"id": "exemplo", "passo": "exemplo/0", "posicao": 1, "total": 3, "pausa": "",
+                                "itens": [{"nome": f"Tarefa de exemplo {n}", "marca": m} for n, m in
+                                          enumerate(("Em andamento", "Próxima: começa após seu merge", "Na fila"), 1)]},
             "fila": [{"id": str(n), "texto": f"Pedido de exemplo na fila {n}"} for n in (1, 2)], "permissoes": [{"id": "exemplo", "quem": "Construtor", "acao": "rodar um comando",
                                               "exato": "Bash\n[command]\ncomando de exemplo",
                                               "motivo": "Motivo de exemplo."}]}
