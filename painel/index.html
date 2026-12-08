@@ -55,12 +55,14 @@ summary{cursor:pointer;color:var(--sub)}
 .marca.feita{color:var(--ok)}.marca.andamento,.marca.proxima{color:var(--run)}
 .marca a{color:var(--run);text-decoration:underline}
 button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:inherit}
+button:disabled{opacity:.45;cursor:default}
 .recolhivel{cursor:pointer}.recolhivel button{color:inherit;font-weight:inherit;text-align:left}
 .seta{display:inline-block;width:18px;font-family:ui-monospace,monospace}
 .copiar{border:1px solid var(--run);border-radius:8px;padding:6px 12px;margin-top:6px;font-weight:600}
 .comando{display:block;user-select:all}
 .comecar{margin-right:8px}
-#listas .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
+.item .comecar{margin:0}.item>span:first-child{margin-right:auto}
+#backlog .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
 .minha{margin-left:auto;width:fit-content;max-width:85%;border:1px solid var(--run);border-radius:12px;padding:8px 12px;white-space:pre-wrap}
 #novo .acao.cheio{background:var(--run);color:var(--card)}
 #novo label{display:block;font-weight:600;margin-bottom:6px}
@@ -276,9 +278,23 @@ function desenharTarefas(){
     d.append(c);
   }
 }
+// Por que Começar não vale agora; vazio se vale. Esperar só o merge não ocupa o terminal.
+function impedimento(){
+  if(!doPainel)return '';
+  if(doPainel.situacao!=='livre')return SEM_COMECAR;
+  const t=doTerminal();
+  if(t===null)return '';
+  if((t.vez&&!SO_O_MERGE.includes(t.vez))||estado.planejando||Object.keys(NOMES).some(id=>agentesRodando(agente(id))))
+    return SEM_COMECAR;
+  return doPainel.na_branch?NA_BRANCH:'';
+}
+let comecarAntes='';
 function desenhar(){
   desenharEntrega();
   desenharAgora();
+  // Backlog e ideias só são redesenhados quando Começar muda.
+  const agora=[!!doPainel,impedimento()].join();
+  if(agora!==comecarAntes){comecarAntes=agora;semComecar=null;redesenharIdeias()}
 }
 const MARCAS={feita:'[Feita]',andamento:'[Em andamento]',proxima:'[Próxima]',pendente:'[Pendente]'};
 function titulo(tag,nome,marca,cls){
@@ -303,24 +319,26 @@ function desenharCopiar(bloco,chave,comando){
     p.append(el('code','comando',comando));bloco.append(p);
   }
 }
-// Começar pede o plano da próxima entrega; a recusa aparece junto do botão.
+// Começar pede o plano (da próxima entrega ou de um item); a recusa aparece junto do botão.
 let semComecar=null;
 // Sem resposta ainda (undefined) é diferente de erro (null).
 function redesenharIdeias(){
-  desenharBacklog();
-  desenharConstruidos(desenharIdeias(ultimasIdeias&&JSON.parse(ultimasIdeias)||(ultimasIdeias===null?null:[])));
+  const concluidas=desenharIdeias(ultimasIdeias&&JSON.parse(ultimasIdeias)||(ultimasIdeias===null?null:[]));
+  desenharBacklog();  // depois das ideias: o aviso do topo depende de haver algum Começar
+  desenharConstruidos(concluidas);
 }
-function desenharComecar(bloco,lista){
-  if(!senha)return;
+function desenharComecar(bloco,chave,acao,dados){
+  if(!senha||!doPainel)return;
   const b=el('button','copiar comecar','Começar');
+  b.disabled=!!impedimento();
   b.onclick=async()=>{
     b.disabled=true;semComecar=null;
-    const motivo=await postar('comecar',{lista});
-    if(motivo)semComecar={lista,motivo};else scrollTo(0,0);
+    const motivo=await postar(acao,dados);
+    if(motivo)semComecar={chave,motivo};else scrollTo(0,0);
     redesenharIdeias();
   };
   bloco.append(b);
-  if(semComecar&&semComecar.lista===lista)bloco.append(el('p','alerta',semComecar.motivo));
+  if(semComecar&&semComecar.chave===chave)bloco.append(el('p','alerta',semComecar.motivo));
 }
 // Listas concluídas que a pessoa abriu; recarregar a página volta a recolher.
 const listasAbertas=new Set();
@@ -363,7 +381,7 @@ function desenharIdeias(listas){
         if(!texto)continue;
         const p=el('p');p.append(el('strong','',rotulo),texto);bloco.append(p);
       }
-      if(e.situacao==='proxima')desenharComecar(bloco,lista.id);
+      if(e.situacao==='proxima')desenharComecar(bloco,lista.id,'comecar',{lista:lista.id});
       desenharCopiar(bloco,lista.id+'/'+e.numero,e.comando);
       corpo.append(bloco);
     }
@@ -377,11 +395,18 @@ function desenharBacklog(){
   const d=document.getElementById('pendentes'),itens=marcos&&marcos.backlog;
   d.replaceChildren();
   document.getElementById('ver-backlog').textContent='Backlog'+(itens?' ('+itens.length+')':'');
+  if(senha&&doPainel&&(itens&&itens.length||document.querySelector('#listas .comecar')))
+    d.append(el('p','alerta',impedimento()||PERMISSAO));
   if(marcos===undefined)return;
   if(!itens){d.append(el('p','','Não foi possível ler os marcos agora.'));return}
   if(!itens.length)d.append(el('p','','Nada pendente nos marcos.'));
   for(const x of itens){
     const l=el('div','item');l.append(el('span','',x.nome),el('span','sub',x.marco.split('.')[0]));d.append(l);
+    // A recusa fica logo abaixo do item.
+    const acoes=el('div');desenharComecar(acoes,'item/'+x.nome,'comecar-item',{nome:x.nome});
+    const [botao,motivo]=acoes.children;
+    if(botao)l.append(botao);
+    if(motivo)d.append(motivo);
   }
 }
 // Só o que teve merge, do mais recente ao mais antigo; a ideia concluída entra na altura do último merge dela.
@@ -572,6 +597,9 @@ function desenharObra(d,p){
   d.append(botoes);
 }
 const PERMISSAO='Permissão total: os agentes não vão pedir sua aprovação.';
+const SEM_COMECAR='Começar indisponível: já há uma demanda em andamento. Termine ou descarte antes.';
+const NA_BRANCH='Começar indisponível: o projeto está numa branch do terminal. Se o pedido de lá já terminou, volte para a main (git switch main).';
+const SO_O_MERGE=[VEZ_DO_MERGE,'fazer o merge da PR da lista'];
 // Caixa de pedido: só é redesenhada quando algo muda, para não apagar o que se digita.
 let doPainel=null,ultimoDoPainel,rascunho='',recusa='',ajuste='',ajusteDe='',copiado;
 function desenharNovo(){
@@ -585,7 +613,7 @@ function desenharNovo(){
     b.onclick=()=>{b.disabled=true;enviar('pedir',{texto:rascunho})};
     d.append(rotulo,caixa);
     if(recusa)d.append(el('p','alerta',recusa));
-    d.append(b);
+    d.append(el('p','alerta',PERMISSAO),b);
     const m=typeof p.entregue==='string'&&p.entregue.match(PR);
     if(m)d.prepend(el('p','','Versão nova no ar. PR #'+m[1]+' entregue.'));
     return;
@@ -667,16 +695,13 @@ function desenharNovo(){
     const rotulo=el('label','','Ajuste:'),caixa=el('textarea');
     caixa.id=rotulo.htmlFor='ajuste';caixa.maxLength=4000;caixa.value=ajuste;
     caixa.oninput=()=>{ajuste=caixa.value};
-    d.append(rotulo,caixa);
+    d.append(rotulo,caixa,el('p','alerta',PERMISSAO));
     if(lista){
       if(!senha&&!p.entrega)d.append(el('p','alerta',SEM_SENHA));
       descartar('Cancelar');
       botao('Fazer de uma vez',()=>enviar('ajustar',{id:p.id,texto:DE_UMA_VEZ}));
       botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
-      if(senha&&!p.entrega){
-        d.append(el('p','alerta',PERMISSAO));
-        botao('Aprovar lista',()=>enviar('guardar-lista',{id:p.id}),true);
-      }
+      if(senha&&!p.entrega)botao('Aprovar lista',()=>enviar('guardar-lista',{id:p.id}),true);
     }else{
       botao(p.correcao?'Ok, é correção: o placar zera':'Ok',()=>enviar('aprovar',{id:p.id}),true);
       botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));

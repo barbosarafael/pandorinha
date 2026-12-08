@@ -209,9 +209,61 @@ class Senha(test_pedido.SoOPainel):
         comecar.assert_called_once_with("x", True)
 
 
+class Backlog(test_pedido.SoOPainel):
+    def comecar(self, nome="Item do backlog", caminho="/comecar-item"):
+        return self.chamar("POST", caminho, json.dumps({"nome": nome, "lista": "x"}), **self.certos(),
+                           **{"X-Senha": servidor.SENHA})
+
+    def test_comecar_item_so_pede_o_plano(self):
+        self.falso(servidor.ideias, "backlog", return_value=[{"marco": "M4", "nome": "Item do backlog"}])
+        self.falso(servidor.ciclo, "esquecer")
+        pedir = self.falso(pedido, "pedir")
+        self.assertEqual(self.chamar("POST", "/comecar-item", '{"nome": "Item do backlog"}', **self.certos())[0], 403)
+        self.assertEqual(self.comecar("outro")[0], 409)
+        pedir.assert_not_called()
+        self.assertEqual(self.comecar()[0], 200)
+        pedir.assert_called_once_with("Item do backlog", True)
+
+    def test_ocupado_pelo_terminal_recusa_todo_comecar_ate_liberar(self):
+        self.falso(servidor.ideias, "backlog", return_value=[{"marco": "M4", "nome": "Item do backlog"}])
+        self.falso(servidor.ciclo, "esquecer")
+        na_branch = self.falso(servidor, "na_branch_do_terminal", return_value=False)
+        pedir, lista = self.falso(pedido, "pedir"), self.falso(obra, "comecar")
+        rodando = estado.vazio("x")
+        rodando["agentes"]["construtor"]["desde"] = 1
+        for e, branch in ((rodando, False), ({**estado.vazio("x"), "aguardando": "aprovar o plano no terminal"}, False),
+                          (estado.vazio("x"), True)):
+            estado.ARQUIVO.write_text(json.dumps(e))
+            na_branch.return_value = branch
+            for caminho in ("/comecar-item", "/comecar"):
+                self.assertEqual(self.comecar(caminho=caminho)[0], 409)
+        pedir.assert_not_called()
+        lista.assert_not_called()
+        na_branch.return_value = False
+        self.assertEqual(self.comecar()[0], 200)
+
+    def test_pedido_do_terminal_terminado_comecar_volta(self):
+        self.falso(servidor.ideias, "backlog", return_value=[{"marco": "M4", "nome": "Item do backlog"}])
+        self.falso(servidor.ciclo, "esquecer")
+        na_branch = self.falso(servidor, "na_branch_do_terminal", return_value=False)
+        self.falso(pedido, "pedir")
+        self.falso(obra, "comecar")
+        for vez in (obra.VEZ_DO_MERGE, obra.VEZ_AO_GUARDAR["lista"]):
+            estado.ARQUIVO.write_text(json.dumps({**estado.vazio("x"), "aguardando": vez}))
+            for caminho in ("/comecar-item", "/comecar"):
+                na_branch.return_value = False
+                self.assertEqual(self.comecar(caminho=caminho)[0], 200)
+                # Ainda na branch do terminal: recusa dizendo o que fazer.
+                na_branch.return_value = True
+                resposta = self.comecar(caminho=caminho)
+                self.assertEqual(resposta[0], 409)
+                self.assertIn("git switch main", str(resposta[1:]))
+
+
 # Só os testes desta classe: os herdados já rodam em test_pedido.
 for _nome in [n for n in dir(test_pedido.SoOPainel) if n.startswith("test_")]:
     setattr(Senha, _nome, None)
+    setattr(Backlog, _nome, None)
 
 
 if __name__ == "__main__":
