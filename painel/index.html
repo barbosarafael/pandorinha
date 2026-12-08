@@ -7,9 +7,11 @@
 <style>
 :root{--bg:#f6f6f4;--card:#fff;--tx:#191919;--sub:#666;--bd:#ddd;--ok:#2f7d32;--run:#1c6ec4;--wbg:#faeeda;--wtx:#633806}
 @media(prefers-color-scheme:dark){:root{--bg:#191919;--card:#232323;--tx:#eee;--sub:#aaa;--bd:#3a3a3a;--ok:#7cc47f;--run:#6cb2f0;--wbg:#633806;--wtx:#faeeda}}
-body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px}
-#aviso{background:var(--wbg);color:var(--wtx);padding:12px 16px;border-radius:10px;font-weight:600;margin-bottom:12px}
-#entrega{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;margin-bottom:12px;overflow-wrap:anywhere}
+body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-width:720px;margin:24px auto;padding:0 16px}
+.caixa{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;margin-bottom:12px;overflow-wrap:anywhere}
+.caixa>h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin:0 0 10px}
+[hidden]{display:none!important}
+#entrega{border-top:1px solid var(--bd);margin-top:12px}
 #entrega a{display:inline-block;background:var(--run);color:var(--card);padding:8px 14px;border-radius:8px;font-weight:600;text-decoration:none}
 #entrega .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
 #entrega .parecer{font-size:20px;font-weight:700;margin:4px 0;color:var(--ok)}
@@ -21,35 +23,46 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 #ampliada{position:fixed;inset:0;background:rgba(0,0,0,.85);overflow:auto;padding:24px;cursor:zoom-out;z-index:1}
 #ampliada[hidden]{display:none}
 #ampliada img{display:block;max-width:100%;margin:0 auto}
-#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
-.card{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px;display:flex;flex-direction:column}
-.card.ativo{border-color:var(--run)}
-.topo{display:flex;justify-content:space-between;font-weight:600;padding-bottom:8px;border-bottom:1px solid var(--bd)}
-.linha{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:38px}
+.passos{display:flex;margin:4px 0 12px}.passo{flex:1;text-align:center;font-size:12px;color:var(--sub);position:relative}
+.passo:before{content:'';position:absolute;top:8px;left:-50%;width:100%;height:2px;background:var(--bd)}.passo:first-child:before{display:none}
+.passo i{display:block;box-sizing:border-box;width:18px;height:18px;margin:0 auto 5px;border-radius:50%;background:var(--card);border:2px solid var(--bd);position:relative;z-index:1;font:700 11px/14px system-ui}
+.passo.ok i{border-color:var(--ok);color:var(--ok)}.passo.ok:before{background:var(--ok)}
+.passo.run{color:var(--tx);font-weight:600}.passo.run i{border-color:var(--run);border-top-color:transparent;animation:g 1s linear infinite}
+.passo.vez{color:var(--tx);font-weight:600}.passo.vez i{border-color:var(--run);background:var(--run)}
+.passo.erro{color:var(--tx);font-weight:600}.passo.erro i{border-color:var(--wtx);background:var(--wbg);color:var(--wtx)}
+.vez-sua{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
+summary{cursor:pointer;color:var(--sub)}
+.agente{margin-top:10px}
+.topo{display:flex;justify-content:space-between;font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--bd)}
+.linha{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:30px}
 .tempo{font:12px ui-monospace,monospace;color:var(--sub)}
-.casas{font-family:ui-monospace,monospace;white-space:pre;margin-left:12px;display:inline-block}
 .ic{width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px dashed var(--sub)}
 .ic.run{border:2px solid var(--run);border-top-color:transparent;animation:g 1s linear infinite}
 .ic.stop{border:2px solid var(--sub);border-radius:2px;background:var(--sub)}
 .ic.ok{border:0;color:var(--ok);font-weight:700;line-height:14px}
 @keyframes g{to{transform:rotate(360deg)}}
-#ideias{margin-top:24px;overflow-wrap:anywhere}
-#ideias h2{font-size:18px}#ideias h3{font-size:16px;margin:0}#ideias h4{font-size:14px;margin:12px 0 0}#ideias p{margin:4px 0}
-.ideia{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;margin-bottom:12px}
+#listas{overflow-wrap:anywhere}
+#listas h3,#construidos h3{font-size:16px;margin:0}#listas h4,#construidos h4{font-size:14px;margin:12px 0 0}#listas p,#construidos p{margin:4px 0}
+.ideia{border-top:1px solid var(--bd);padding:12px 0}
+.alterna{display:inline-flex;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:6px}
+.alterna button{padding:6px 14px;border-radius:8px;color:var(--sub);font-weight:600}
+.alterna button[aria-pressed=true]{background:var(--card);color:var(--tx);box-shadow:0 0 0 1px var(--bd)}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--bd)}
+.sub{color:var(--sub);font-size:12px;white-space:nowrap}.item a{color:var(--run)}
 .titulo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
-#ideias .titulo h4{margin:0}div.titulo+p{margin-top:4px}.entrega{margin-top:12px}
+#listas .titulo h4,#construidos .titulo h4{margin:0}div.titulo+p{margin-top:4px}.entrega{margin-top:12px}
 .marca{font-weight:600;color:var(--sub);white-space:nowrap}
 .marca.feita{color:var(--ok)}.marca.andamento,.marca.proxima{color:var(--run)}
 .marca a{color:var(--run);text-decoration:underline}
-.rodape{margin-top:auto;border-top:1px solid var(--bd);padding-top:10px;color:var(--sub)}
 button{background:none;border:0;padding:0;color:var(--run);cursor:pointer;font:inherit}
 .recolhivel{cursor:pointer}.recolhivel button{color:inherit;font-weight:inherit;text-align:left}
 .seta{display:inline-block;width:18px;font-family:ui-monospace,monospace}
 .copiar{border:1px solid var(--run);border-radius:8px;padding:6px 12px;margin-top:6px;font-weight:600}
 .comando{display:block;user-select:all}
 .comecar{margin-right:8px}
-#ideias .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
-#novo{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px 16px;overflow-wrap:anywhere}
+#listas .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
+.minha{margin-left:auto;width:fit-content;max-width:85%;border:1px solid var(--run);border-radius:12px;padding:8px 12px;white-space:pre-wrap}
+#novo .acao.cheio{background:var(--run);color:var(--card)}
 #novo label{display:block;font-weight:600;margin-bottom:6px}
 #novo textarea{box-sizing:border-box;width:100%;min-height:64px;resize:vertical;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit}
 #novo .botoes{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
@@ -64,14 +77,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 </style>
 </head>
 <body>
-<div id="novo" hidden></div>
-<p id="pedido">Nenhum pedido ainda.</p>
-<p id="placar"></p>
-<p id="total" hidden></p>
-<div id="aviso" hidden></div>
-<div id="entrega" hidden></div>
-<div id="cards"></div>
-<section id="ideias" hidden><h2>Ideias grandes</h2><div id="listas"></div></section>
+<main>
+<section class="caixa" id="chat"><h2>Chat</h2><div id="terminal" hidden></div><div id="novo" hidden></div><div id="entrega" hidden></div></section>
+<section class="caixa" id="agora" hidden><h2>Agora</h2><div id="momento"></div>
+<details id="detalhes"><summary>Ver tarefas, tempos e resultados</summary><div id="tarefas"></div></details></section>
+<section class="caixa" id="trabalho">
+<div class="alterna"><button id="ver-backlog" aria-pressed="true">Backlog</button><button id="ver-construidos" aria-pressed="false">Construídos</button></div>
+<div id="backlog"><div id="pendentes"></div><div id="listas"></div></div>
+<div id="construidos" hidden></div>
+</section>
+</main>
 <div id="ampliada" hidden><img alt="Imagem ampliada"></div>
 <script>
 const NOMES={planejador:'Planejador',construtor:'Construtor',revisor:'Revisor',seguranca:'Segurança'};
@@ -154,45 +169,116 @@ function desenharEntrega(){
     el('p','',acompanhada?'Faça o merge no GitHub: o painel percebe sozinho, se atualiza e religa.':
       'O painel não está acompanhando o merge desta PR. Depois de fazê-lo, atualize o projeto e religue o painel.'));
 }
-function desenharPlacar(){
-  const n=Math.min(5,Math.max(0,Math.floor(Number(estado&&estado.placar&&estado.placar.seguidos)||0)));
-  document.getElementById('placar').replaceChildren(
-    'M1: '+n+' de 5 pedidos seguidos sem retrabalho',el('span','casas','[x]'.repeat(n)+'[ ]'.repeat(5-n)));
+const PASSOS=['Plano','Construção','Revisão','Segurança','Merge'];
+const NA_ETAPA=['no plano','na construção','na revisão','na segurança','no merge'];
+const INDICE={planejador:0,construtor:1,revisor:2,seguranca:3,pr:4};
+// Tudo antes da etapa atual está feito; ela leva a marca: run, vez, erro ou ok.
+const ate=(n,marca)=>PASSOS.map((_,i)=>i<n?'ok':i===n?marca:'');
+const agentesRodando=a=>a.desde||a.tarefas.some(rodandoT);
+// O que o agente está fazendo, com o tempo dele.
+function frase(id){
+  const a=agente(id),t=a.tarefas.find(rodandoT),s=medido(a);
+  return NOMES[id]+': '+(t?t.nome:'trabalhando')+(s===null?'':' · '+fmt(s));
 }
-function desenhar(){
-  desenharPlacar();
-  desenharEntrega();
-  const tg=document.getElementById('total');
-  tg.hidden=!estado||!estado.pedido;
-  if(tg.hidden)return;
+// Pedido do terminal, que o painel só acompanha; null quando não há nada em andamento.
+function doTerminal(){
+  if(!estado||!estado.pedido||(doPainel&&doPainel.situacao!=='livre'))return null;
+  const vez=estado.aguardando,ids=Object.keys(NOMES);
+  const rodando=ids.find(id=>agentesRodando(agente(id)));
+  if(!vez&&!rodando&&!estado.planejando&&!(doPainel&&doPainel.na_branch))return null;
+  if(vez){
+    const [n,marca]=vez===VEZ_DA_REVISAO?[2,'erro']:vez===VEZ_DA_SEGURANCA?[3,'erro']:/merge/.test(vez)?[4,'vez']:[0,'vez'];
+    return {passos:ate(n,marca),vez};
+  }
+  if(rodando)return {passos:ate(INDICE[rodando],'run'),texto:frase(rodando)};
+  if(estado.planejando)return {passos:ate(0,'run'),texto:'Planejando no terminal'};
+  const parado=ids.find(id=>agente(id).interrompido);
+  if(parado)return {passos:ate(INDICE[parado],'erro'),texto:'Parou '+NA_ETAPA[INDICE[parado]]};
+  const feitos=ids.filter(id=>agente(id).tarefas.some(t=>t.inicio)||agente(id).resultado).map(id=>INDICE[id]);
+  const n=feitos.length?Math.max(...feitos)+1:1;
+  return {passos:ate(n,''),texto:'Entre uma etapa e outra, no terminal'};
+}
+// Situação da demanda em andamento: marcas das etapas, a frase do momento ou de quem é a vez.
+function momento(){
+  const p=doPainel;
+  if(!p||p.situacao==='livre')return doTerminal();
+  if(p.situacao in OBRA&&'etapa' in p){
+    if(p.situacao==='construindo'||p.situacao==='cancelando'){
+      const n=INDICE[p.etapa]||1;
+      return {passos:ate(n,'run'),detalhar:true,texto:p.situacao==='cancelando'?'Cancelando...':
+        p.etapa==='pr'?'Abrindo a PR':estado&&NOMES[p.etapa]?frase(p.etapa):'Começando'};
+    }
+    if(p.situacao==='entregue'){
+      const fase=(p.merge||{}).fase;
+      if(fase==='atualizando')return {passos:ate(5,''),detalhar:true,texto:'Merge confirmado: atualizando o painel'};
+      if(fase==='falhou')return {passos:ate(4,'erro'),detalhar:true,vez:'resolver a atualização do painel'};
+      if(fase==='fechada')return {passos:ate(4,'erro'),detalhar:true,vez:'encerrar: PR fechada sem merge'};
+      return {passos:ate(4,'vez'),detalhar:true,vez:'fazer o merge'};
+    }
+    const n=p.situacao==='bloqueado'?3:p.situacao==='reprovado'?2:
+      p.etapa==='construtor'&&p.passo==='revisor'?2:INDICE[p.etapa]||1;
+    return {passos:ate(n,'erro'),detalhar:true,texto:'Parou '+NA_ETAPA[n],vez:'decidir no Chat'};
+  }
+  if(p.situacao==='planejando')return {passos:ate(0,'run'),texto:p.texto?'Ajustando o plano':'Planejando'};
+  if(p.situacao==='aprovado')return {passos:ate(1,''),texto:'Plano aprovado, nada começou',vez:'construir'};
+  if(p.situacao==='pronto'){
+    if(p.preparando)return {passos:ate(0,'run'),texto:'Começando a guardar em "Depois"'};
+    return {passos:ate(0,'vez'),vez:p.tipo==='fora'?'decidir sobre a ideia fora do marco':
+      p.tipo==='lista'?'decidir a lista':'aprovar o plano'};
+  }
+  if(p.situacao==='terminal'){
+    const vez=estado&&estado.aguardando;
+    return vez?{passos:ate(0,'vez'),vez}:{passos:ate(0,'run'),texto:'Planejando no terminal'};
+  }
+  return {passos:ate(0,'erro'),texto:'Parou no plano',vez:'decidir no Chat'};
+}
+function desenharAgora(){
+  const m=momento(),caixa=document.getElementById('agora');
+  // O pedido do terminal também aparece no Chat.
+  const t=document.getElementById('terminal'),terminal=doTerminal();
+  t.replaceChildren();t.hidden=!terminal;
+  if(terminal){
+    t.append(el('p','minha','Pedido: '+estado.pedido),el('p','',terminal.vez?
+      'Pedido feito pelo terminal. Sua vez: '+terminal.vez+'.':'Pedido feito pelo terminal, em andamento.'));
+  }
+  caixa.hidden=!m;
+  if(!m)return;
+  const d=document.getElementById('momento');d.replaceChildren();
+  const linha=el('div','passos');
+  PASSOS.forEach((nome,i)=>{
+    const marca=m.passos[i],x=el('div','passo '+marca);
+    x.title=nome+': '+({ok:'feita',run:'em andamento',vez:'sua vez',erro:'parou aqui'}[marca]||'na fila');
+    x.append(el('i','',marca==='ok'?'✓':marca==='erro'?'!':''),nome);linha.append(x);
+  });
+  d.append(linha);
+  if(m.texto)d.append(el('p','',m.texto));
+  if(m.vez)d.append(el('p','vez-sua','Sua vez: '+m.vez));
+  // Durante o planejamento pelo painel, o que há guardado é do pedido anterior.
+  const detalhes=document.getElementById('detalhes');
+  detalhes.hidden=!estado||!(m.detalhar||terminal||(doPainel&&doPainel.situacao==='terminal'));
+  if(!detalhes.hidden)desenharTarefas();
+}
+function desenharTarefas(){
+  const d=document.getElementById('tarefas');d.replaceChildren();
   const tempos=Object.keys(NOMES).map(id=>medido(agente(id))).filter(s=>s!==null);
-  tg.textContent='Tempo dos agentes: '+fmt(tempos.length?tempos.reduce((x,y)=>x+y):null);
-  document.getElementById('pedido').textContent='Pedido: '+estado.pedido;
-  const av=document.getElementById('aviso');
-  av.hidden=!estado.aguardando;av.textContent='Sua vez: '+estado.aguardando;
-  const cards=document.getElementById('cards');cards.replaceChildren();
+  d.append(el('p','','Tempo dos agentes: '+fmt(tempos.length?tempos.reduce((x,y)=>x+y):null)));
   for(const [id,nome] of Object.entries(NOMES)){
-    const a=agente(id),ts=a.tarefas;
-    const ativo=ts.some(rodandoT);
-    const total=medido(a);
-    const c=el('div','card'+(ativo?' ativo':''));
-    const topo=el('div','topo');topo.append(el('span','',nome),el('span','tempo',fmt(total)));c.append(topo);
-    for(const t of ts){
+    const a=agente(id),c=el('div','agente');
+    const topo=el('div','topo');topo.append(el('span','',nome),el('span','tempo',fmt(medido(a))));c.append(topo);
+    for(const t of a.tarefas){
       const st=t.fim?'ok':t.parada?'stop':t.inicio?'run':'';
       const ic=el('span','ic '+st,st==='ok'?'✓':'');
       ic.title=st==='ok'?'concluída':st==='stop'?'interrompida':st==='run'?'em andamento':'na fila';
       const l=el('div','linha');l.append(ic,el('span','',t.nome),el('span','tempo',fmt(dur(t))));c.append(l);
     }
-    const r=el('div','rodape');
-    if(a.interrompido)r.append(el('div','','Interrompido'));
-    if(a.resultado){
-      const b=el('button','',abertos.has(id)?'Ocultar resultado':'Ver resultado');
-      b.onclick=()=>{abertos.has(id)?abertos.delete(id):abertos.add(id);desenhar()};
-      r.append(b);
-      if(abertos.has(id))r.append(el('pre','',a.resultado));
-    }else if(!a.interrompido)r.textContent=ativo?'Trabalhando':ts.some(t=>t.inicio)?'Em andamento':'Na fila';
-    c.append(r);cards.append(c);
+    if(a.interrompido)c.append(el('p','','Interrompido'));
+    if(a.resultado)c.append(el('pre','',a.resultado));
+    d.append(c);
   }
+}
+function desenhar(){
+  desenharEntrega();
+  desenharAgora();
 }
 const MARCAS={feita:'[Feita]',andamento:'[Em andamento]',proxima:'[Próxima]',pendente:'[Pendente]'};
 function titulo(tag,nome,marca,cls){
@@ -219,7 +305,11 @@ function desenharCopiar(bloco,chave,comando){
 }
 // Começar pede o plano da próxima entrega; a recusa aparece junto do botão.
 let semComecar=null;
-const redesenharIdeias=()=>desenharIdeias(ultimasIdeias&&JSON.parse(ultimasIdeias));
+// Sem resposta ainda (undefined) é diferente de erro (null).
+function redesenharIdeias(){
+  desenharBacklog();
+  desenharConstruidos(desenharIdeias(ultimasIdeias&&JSON.parse(ultimasIdeias)||(ultimasIdeias===null?null:[])));
+}
 function desenharComecar(bloco,lista){
   if(!senha)return;
   const b=el('button','copiar comecar','Começar');
@@ -246,12 +336,12 @@ function recolher(cabecalho,corpo,id){
   cabecalho.onclick=()=>{listasAbertas.has(id)?listasAbertas.delete(id):listasAbertas.add(id);mostrar()};
   mostrar();
 }
+// Devolve os cartões das concluídas, que vão para Construídos; os outros ficam no Backlog.
 function desenharIdeias(listas){
   const d=document.getElementById('listas');d.replaceChildren();
-  document.getElementById('ideias').hidden=false;
-  if(!listas){d.append(el('p','','Não foi possível ler as ideias grandes agora.'));return}
-  if(!listas.length){d.append(el('p','','Nenhuma ideia grande aprovada ainda.'));return}
-  for(const lista of listas){
+  const concluidas=[];
+  if(listas===null)d.append(el('p','','Não foi possível ler as ideias grandes agora.'));
+  for(const lista of listas||[]){
     const c=el('div','ideia');
     const tempo=lista.concluida?' · '+(lista.duracao?'levou '+lista.duracao:'tempo indisponível'):'';
     const resumo=lista.feitas===undefined?'':(lista.concluida?'[Concluída] ':'')+lista.feitas+' de '+lista.entregas.length+' feitas'+tempo;
@@ -277,17 +367,60 @@ function desenharIdeias(listas){
       desenharCopiar(bloco,lista.id+'/'+e.numero,e.comando);
       corpo.append(bloco);
     }
-    d.append(c);
+    if(lista.concluida)concluidas.push({cartao:c,prs:lista.entregas.map(e=>e.pr)});
+    else d.append(c);
+  }
+  return concluidas;
+}
+let marcos;
+function desenharBacklog(){
+  const d=document.getElementById('pendentes'),itens=marcos&&marcos.backlog;
+  d.replaceChildren();
+  document.getElementById('ver-backlog').textContent='Backlog'+(itens?' ('+itens.length+')':'');
+  if(marcos===undefined)return;
+  if(!itens){d.append(el('p','','Não foi possível ler os marcos agora.'));return}
+  if(!itens.length)d.append(el('p','','Nada pendente nos marcos.'));
+  for(const x of itens){
+    const l=el('div','item');l.append(el('span','',x.nome),el('span','sub',x.marco.split('.')[0]));d.append(l);
   }
 }
-let ultimasIdeias;
-async function atualizarIdeias(){
-  let txt=null;
+// Só o que teve merge, do mais recente ao mais antigo; a ideia concluída entra na altura do último merge dela.
+function desenharConstruidos(concluidas){
+  const d=document.getElementById('construidos'),feitos=marcos&&marcos.construidos;
+  d.replaceChildren();
+  let resto=concluidas;
+  for(const x of feitos||[]){
+    const url='https://github.com/barbosarafael/pandorinha/pull/'+x.numero;
+    for(const c of resto.filter(c=>c.prs.includes(url)))d.append(c.cartao);
+    resto=resto.filter(c=>!c.prs.includes(url));
+    const l=el('div','item'),a=el('a','','PR #'+x.numero),fim=el('span','sub');
+    a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+    fim.append(a,' · '+(x.data||'data indisponível'));
+    l.append(el('span','','✓ '+x.titulo),fim);d.append(l);
+  }
+  for(const c of resto)d.append(c.cartao);
+  if(marcos&&!feitos)d.append(el('p','','Não foi possível ler o que foi construído agora.'));
+  else if(feitos&&!feitos.length&&!concluidas.length)d.append(el('p','','Nada construído ainda.'));
+}
+for(const aba of ['backlog','construidos'])document.getElementById('ver-'+aba).onclick=()=>{
+  for(const x of ['backlog','construidos']){
+    document.getElementById(x).hidden=x!==aba;
+    document.getElementById('ver-'+x).setAttribute('aria-pressed',x===aba);
+  }
+};
+let ultimasIdeias,ultimosMarcos;
+async function ler(caminho){
   try{
-    const r=await fetch('ideias.json',{cache:'no-store'});
-    if(r.ok)txt=await r.text();
+    const r=await fetch(caminho,{cache:'no-store'});
+    if(r.ok)return await r.text();
   }catch(e){}
-  if(txt!==ultimasIdeias){ultimasIdeias=txt;desenharIdeias(txt&&JSON.parse(txt))}
+  return null;
+}
+async function atualizarIdeias(){
+  const [ideias,m]=await Promise.all([ler('ideias.json'),ler('marcos.json')]);
+  if(ideias!==ultimasIdeias||m!==ultimosMarcos){
+    ultimasIdeias=ideias;ultimosMarcos=m;marcos=m&&JSON.parse(m);redesenharIdeias();
+  }
   setTimeout(atualizarIdeias,10000);
 }
 async function atualizar(){
@@ -296,7 +429,7 @@ async function atualizar(){
     if(r.ok){
       const txt=await r.text();
       const rodando=estado&&Object.values(estado.agentes).some(a=>a.desde||a.tarefas.some(rodandoT));
-      if(txt!==ultimo||rodando){ultimo=txt;estado=JSON.parse(txt);desenhar();desenharEtapas()}
+      if(txt!==ultimo||rodando){ultimo=txt;estado=JSON.parse(txt);desenhar()}
     }
   }catch(e){}
   setTimeout(atualizar,1000);
@@ -380,26 +513,14 @@ function ondeParou(p){
   return ['Planejador ok','Construtor '+construtor,'Revisor '+revisor,'Segurança '+seguranca,
     ...(p.etapa==='pr'?['Abertura da PR '+parou]:[])].join(' | ');
 }
-function desenharEtapas(){
-  const x=document.getElementById('etapas'),p=doPainel;
-  if(!x||!p||!estado)return;
-  const ordem={'':0,construtor:1,revisor:2,seguranca:3,pr:4}[p.etapa];
-  const parte=(id,n)=>{
-    const t=medido(agente(id));
-    const s=p.etapa===id?'em andamento':ordem>n?'ok':'na fila';
-    return NOMES[id]+' '+s+(t===null?'':' '+fmt(t));
-  };
-  x.textContent=['Planejador ok',parte('construtor',1),parte('revisor',2),parte('seguranca',3),
-    ...(p.etapa==='pr'?['Abrindo a PR']:[])].join(' | ');
-}
 function desenharObra(d,p){
   const botoes=el('div','botoes');
   const botao=(onde,nome,acao,dados)=>{
-    const b=el('button','acao',nome);
+    const b=el('button',acao==='tentar'?'acao cheio':'acao',nome);
     b.onclick=()=>{for(const x of onde.children)x.disabled=true;enviar(acao,dados)};
     onde.append(b);
   };
-  d.append(el('p','','Pedido: '+p.pedido));
+  d.append(el('p','minha','Pedido: '+p.pedido));
   if(p.tipo==='depois')d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
   // Com merge ou fechamento, "PR aberta" já não vale: o aviso do merge fala sozinho.
   const decidida=p.situacao==='entregue'&&['atualizando','falhou','fechada'].includes((p.merge||{}).fase);
@@ -409,8 +530,7 @@ function desenharObra(d,p){
   if(p.nao_desfeito)d.append(el('p','alerta','ATENÇÃO: a branch já tinha sido enviada ao GitHub, então os commits barrados pela Segurança não foram desfeitos. Confira a branch lá.'));
   const rodando=p.situacao==='construindo'||p.situacao==='cancelando';
   if(rodando){
-    d.append(el('p','alerta','Permissão total: os agentes não vão pedir sua aprovação.'));
-    const x=el('p');x.id='etapas';d.append(x);
+    d.append(el('p','alerta',PERMISSAO));
     if(p.silencio)d.append(el('p','alerta','! '+p.silencio.quem+' sem dar sinal há '+p.silencio.minutos+' min.'));
   }else if(p.situacao==='entregue'){
     desenharMerge(d,p);
@@ -444,11 +564,14 @@ function desenharObra(d,p){
   }else if(!rodando){
     botao(botoes,p.situacao==='bloqueado'?'Encerrar':'Cancelar','encerrar',{id:p.id});
     // Reprovação ao guardar não tem nova tentativa: mostra o motivo e a branch.
-    if(senha&&p.id!=='ilegivel'&&!(p.tipo&&p.situacao==='reprovado'))botao(botoes,'Tentar de novo','tentar',{id:p.id});
+    if(senha&&p.id!=='ilegivel'&&!(p.tipo&&p.situacao==='reprovado')){
+      d.append(el('p','alerta',PERMISSAO));
+      botao(botoes,'Tentar de novo','tentar',{id:p.id});
+    }
   }
   d.append(botoes);
-  desenharEtapas();
 }
+const PERMISSAO='Permissão total: os agentes não vão pedir sua aprovação.';
 // Caixa de pedido: só é redesenhada quando algo muda, para não apagar o que se digita.
 let doPainel=null,ultimoDoPainel,rascunho='',recusa='',ajuste='',ajusteDe='',copiado;
 function desenharNovo(){
@@ -456,7 +579,7 @@ function desenharNovo(){
   d.hidden=false;d.replaceChildren();
   if(!p){d.append(el('p','','Não consigo receber pedidos agora. Desligue o painel (Ctrl+C) e ligue de novo.'));return}
   if(p.situacao==='livre'){
-    const rotulo=el('label','','O que você quer?'),caixa=el('textarea'),b=el('button','acao','Pedir');
+    const rotulo=el('label','','O que você quer?'),caixa=el('textarea'),b=el('button','acao cheio','Pedir');
     caixa.id=rotulo.htmlFor='caixa';caixa.maxLength=4000;caixa.value=rascunho;
     caixa.oninput=()=>{rascunho=caixa.value};
     b.onclick=()=>{b.disabled=true;enviar('pedir',{texto:rascunho})};
@@ -468,16 +591,18 @@ function desenharNovo(){
     return;
   }
   if(p.situacao in OBRA&&'etapa' in p){desenharObra(d,p);return}
-  if(p.pedido)d.append(el('p','','Pedido: '+p.pedido));
+  if(p.pedido)d.append(el('p','minha','Pedido: '+p.pedido));
   const botoes=el('div','botoes');
-  const botao=(nome,acao)=>{
-    const b=el('button','acao',nome);
+  const botao=(nome,acao,cheio)=>{
+    const b=el('button',cheio?'acao cheio':'acao',nome);
     b.onclick=()=>{for(const x of botoes.children)x.disabled=true;acao()};
     botoes.append(b);
   };
   const descartar=nome=>botao(nome,()=>enviar('descartar',{id:p.id}));
   if(p.entrega)d.append(el('p','','Entrega '+p.entrega.numero+' da lista '+p.entrega.lista));
-  if(p.aviso)d.append(el('p','motivo',p.aviso));
+  // O placar não aparece na tela; os outros avisos ficam.
+  const aviso=(p.aviso||'').split('\n').filter(x=>!x.startsWith('Placar M1:')).join('\n');
+  if(aviso)d.append(el('p','motivo',aviso));
   if(p.situacao==='aprovado'){
     d.append(el('strong','','PLANO APROVADO, nada começou'),el('pre','',p.texto));
     // A marca vem desmarcada e vale uma só.
@@ -499,10 +624,11 @@ function desenharNovo(){
     botoes.append(c);
     if(recusa)d.append(el('p','alerta',recusa));
     descartar('Cancelar');
+    if(senha)d.append(el('p','alerta',PERMISSAO));
     if(senha)botao('Construir',()=>{
       const x=(p.entregas||[]).find(x=>p.id+'/'+x.lista+'/'+x.numero===marcada);
       enviar('construir',{id:p.id,lista:x?{lista:x.lista,numero:x.numero}:null});
-    });
+    },true);
     d.append(botoes);return;
   }
   copiado=undefined;
@@ -517,7 +643,10 @@ function desenharNovo(){
     }
     if(recusa)d.append(el('p','alerta',recusa));
     descartar('Cancelar');
-    if(senha&&!p.preparando)botao('Guardar em "Depois"',()=>enviar('guardar-depois',{id:p.id}));
+    if(senha&&!p.preparando){
+      d.append(el('p','alerta',PERMISSAO));
+      botao('Guardar em "Depois"',()=>enviar('guardar-depois',{id:p.id}),true);
+    }
     d.append(botoes);return;
   }
   const lista=p.tipo==='lista';
@@ -544,9 +673,12 @@ function desenharNovo(){
       descartar('Cancelar');
       botao('Fazer de uma vez',()=>enviar('ajustar',{id:p.id,texto:DE_UMA_VEZ}));
       botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
-      if(senha&&!p.entrega)botao('Aprovar lista',()=>enviar('guardar-lista',{id:p.id}));
+      if(senha&&!p.entrega){
+        d.append(el('p','alerta',PERMISSAO));
+        botao('Aprovar lista',()=>enviar('guardar-lista',{id:p.id}),true);
+      }
     }else{
-      botao(p.correcao?'Ok, é correção: o placar zera':'Ok',()=>enviar('aprovar',{id:p.id}));
+      botao(p.correcao?'Ok, é correção: o placar zera':'Ok',()=>enviar('aprovar',{id:p.id}),true);
       botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
     }
   }
@@ -571,7 +703,7 @@ async function lerPedido(){
       if(versao&&p.versao!==versao){location.reload();return}
       versao=p.versao;
     }
-    ultimoDoPainel=txt;doPainel=p;desenharNovo();desenharEntrega();
+    ultimoDoPainel=txt;doPainel=p;desenharNovo();desenhar();
   }
   if(doPainel&&doPainel.merge&&doPainel.merge.fase==='atualizando')atualizando=Date.now();
   else if(txt!==null)atualizando=0;
@@ -598,7 +730,6 @@ async function atualizarPedido(){
   await lerPedido();
   setTimeout(atualizarPedido,1000);
 }
-desenharPlacar();
 atualizar();
 atualizarIdeias();
 atualizarPedido();

@@ -1,4 +1,4 @@
-"""Ideias grandes: as listas de entregas que já tiveram o merge da pessoa. Só lê o Git."""
+"""O que já teve o merge da pessoa: listas de entregas, backlog dos marcos e construídos. Só lê o Git."""
 import re, subprocess
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +40,31 @@ def listas():
     return [{"id": Path(a).stem, "nome": Path(a).stem.replace("-", " ").capitalize(),
              "entregas": entregas(git("show", f"{MERGEADO}:{a}"))}
             for a in sorted(arquivos) if a.endswith(".md")]
+
+
+def backlog():
+    """Os itens sem marca de feito nas seções de marco (M1, M2...). A seção Depois fica de fora."""
+    marco, saida = "", []
+    for linha in git("show", f"{MERGEADO}:marcos.md").splitlines():
+        if linha.startswith("## "):
+            marco = linha[3:].strip() if re.match(r"## M\d", linha) else ""
+        item = re.match(r"- \[ \]\s+(.+)", linha)
+        if marco and item:
+            saida.append({"marco": marco, "nome": item[1].strip()})
+    return saida
+
+
+def construidos():
+    """As PRs com merge, da mais recente à mais antiga. O que só guardou lista ou ideia não construiu nada."""
+    saida = []
+    for registro in git("log", "--first-parent", "--merges", "--format=%s%x1f%cI%x1f%b%x1e", MERGEADO).split("\x1e"):
+        partes = registro.strip().split("\x1f")
+        pr = re.match(r"Merge pull request #(\d+) from [^/]+/(\S+)", partes[0])
+        if not pr or pr[2].startswith(("pandorinha/lista-", "pandorinha/depois-")):
+            continue
+        titulo = next((x.strip() for x in partes[2].splitlines() if x.strip()), pr[2])
+        saida.append({"numero": int(pr[1]), "titulo": titulo, "data": data_do_merge(partes[1])})
+    return saida
 
 
 def momento(merge):

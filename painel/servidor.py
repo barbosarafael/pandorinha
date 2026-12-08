@@ -31,6 +31,15 @@ def listas_com_avanco():
     return listas
 
 
+def na_branch_do_terminal():
+    """O terminal está numa construção: entre um agente e outro, só a branch mostra isso."""
+    try:
+        branch = ideias.git("branch", "--show-current").strip()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return branch.startswith("pandorinha/") and not branch.startswith("pandorinha/painel-")
+
+
 class Quieto(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -76,6 +85,7 @@ class Quieto(SimpleHTTPRequestHandler):
                 s["merge"] = ciclo.visao(s)
             if s["situacao"] == "livre":
                 s["entregue"] = ciclo.no_ar()
+                s["na_branch"] = na_branch_do_terminal()
             return self.responder({**s, "chave": CHAVE, "versao": VERSAO})
         if caminho in ("/", "/index.html"):
             return self.enviar_bytes(TELA, "text/html; charset=utf-8")
@@ -86,14 +96,15 @@ class Quieto(SimpleHTTPRequestHandler):
             except OSError:
                 return self.send_error(404)
             return self.enviar_bytes(corpo, "image/png" if caminho in FOTOS else "application/json; charset=utf-8")
-        if caminho != "/ideias.json":
+        if caminho not in ("/ideias.json", "/marcos.json"):
             return self.send_error(404)
         try:
-            listas = listas_com_avanco()
+            dados = listas_com_avanco() if caminho == "/ideias.json" else \
+                {"backlog": ideias.backlog(), "construidos": ideias.construidos()}
         except (OSError, ValueError, subprocess.SubprocessError):
             # Erro não pode parecer "nenhuma lista".
             return self.send_error(500)
-        self.responder(listas)
+        self.responder(dados)
 
     def do_POST(self):
         if not (self.endereco_do_painel()
