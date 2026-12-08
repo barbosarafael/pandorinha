@@ -20,9 +20,7 @@ class Decisoes(test_obra.Projeto):
         super().setUp()
         self.falso(pedido, "atual", new=None)
         self.addCleanup(pedido.encerrar)
-        e = estado.vazio()
-        e["placar"]["seguidos"] = 3
-        estado.ARQUIVO.write_text(json.dumps(e))
+        estado.ARQUIVO.write_text(json.dumps(estado.vazio()))
 
     def planejar(self, texto, com_senha=False):
         (self.pasta / "plano").write_text(texto)
@@ -32,9 +30,6 @@ class Decisoes(test_obra.Projeto):
 
     def branches(self):
         return self.git("branch", "--list", "pandorinha/*")
-
-    def placar_intacto(self):
-        self.assertEqual((self.estado()["placar"]["seguidos"], self.estado()["placar"]["pendentes"]), (3, []))
 
     def test_aprovar_lista_guarda_identica_revisa_e_abre_pr(self):
         s = self.planejar(LISTA)
@@ -51,7 +46,6 @@ class Decisoes(test_obra.Projeto):
         self.assertEqual((e["aguardando"], e.get("entrega"), e["avanco"].get("nova")),
                          ("fazer o merge da PR da lista", None, None))
         self.assertIsNone(pedido.do_terminal())
-        self.placar_intacto()
         self.assertFalse([x for x in self.linhas("gh") if '"merge"' in x])
         obra.encerrar(o["id"])
         self.assertEqual((obra.situacao(), self.estado()["aguardando"]), (None, ""))
@@ -84,7 +78,6 @@ class Decisoes(test_obra.Projeto):
                 self.assertEqual((self.prs(), self.enviadas()), ([], ""))
                 with self.assertRaises(pedido.Recusado):
                     obra.tentar(o["id"])
-                self.placar_intacto()
                 obra.encerrar(o["id"])
 
     def test_falha_ao_guardar_permite_tentar_de_novo(self):
@@ -96,7 +89,6 @@ class Decisoes(test_obra.Projeto):
         obra.tentar(o["id"])
         o = self.ate_o_fim()
         self.assertEqual((o["situacao"], o["tipo"], len(self.prs())), ("entregue", "lista", 1), o["motivo"])
-        self.placar_intacto()
 
     def guardar(self, texto="Uma ideia\n  em   duas linhas"):
         obra.guardar_ideia(texto)
@@ -131,7 +123,6 @@ class Decisoes(test_obra.Projeto):
         self.assertEqual(obra.ideias.backlog(), [])  # sem merge não aparece
         e = self.estado()
         self.assertEqual((e["aguardando"], e.get("entrega")), (obra.VEZ_AO_GUARDAR["ideia"], None))
-        self.placar_intacto()
         self.git("push", "-q", "origin", f"{o['branch']}:main")  # como o merge da pessoa
         self.git("fetch", "-q")
         self.assertEqual(obra.ideias.backlog(), [{"marco": "Ideias", "nome": "Uma ideia em duas linhas"}])
@@ -184,11 +175,10 @@ class Decisoes(test_obra.Projeto):
         return pedido.situacao()
 
     def test_comecar_leva_ao_plano_e_so_construir_marca(self):
-        self.falso(estado, "print", new=print, create=True)
         s = self.comecar()
         self.assertEqual((s["entrega"], s["pedido"]), ({"lista": "coisas", "numero": 1},
                                                        "Coisas, entrega 1: Primeira"))
-        self.assertIn("Placar M1: 3 de 5", s["aviso"])
+        self.assertEqual(s["aviso"], "")
         self.assertIn("sem lista", self.linhas("planejamentos")[0])
         self.assertNotIn("coisas", self.estado()["avanco"])
         with self.assertRaisesRegex(pedido.Recusado, "Já há um pedido"):

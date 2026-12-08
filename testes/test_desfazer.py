@@ -57,7 +57,6 @@ class Desfazer(Projeto):
         self.assertEqual([c["papel"] for c in self.chamadas()], ["revisor", "seguranca"])
         self.assertEqual(self.git("diff", "--name-status", f"main..{s['branch']}"), "D\tnovo.txt")
         self.assertEqual(self.git("rev-parse", "origin/main"), antes)  # nada muda sem o merge
-        self.assertEqual(self.estado()["placar"]["pendentes"], [])
         self.assertIn("parecer", obra.conversa.ler()["mensagens"][-1])
 
         self.no_github(100, s["branch"], s["pedido"])
@@ -66,7 +65,7 @@ class Desfazer(Projeto):
         self.assertFalse((self.repo / "novo.txt").exists())
         self.assertEqual([(x["numero"], x["desfeita"]["pr"]) for x in ideias.construidos()], [(99, 100)])
         e = self.estado()
-        self.assertEqual((e["avanco"]["coisas"], e["placar"]["seguidos"], e["placar"]["contadas"]), ({}, 0, []))
+        self.assertEqual(e["avanco"]["coisas"], {})
         lista = servidor.listas_com_avanco()[0]
         self.assertEqual((lista["entregas"][0]["situacao"], lista["concluida"]), ("proxima", False))
         ciclo.ao_ligar()

@@ -9,7 +9,7 @@ from test_formatado import PAGINA
 
 TELA = RAIZ / "painel" / "index.html"
 NODE = shutil.which("node")
-CORRECAO = "**Correção de algo já entregue:** o placar do M1 zera."
+CORRECAO = "**Correção de algo já entregue:** ao aprovar, você confirma."
 PLANO = """- **Problema:** exemplo
 - **Precisa de você:**
   1. Vale para listas? **Se aprovar assim:** sim, vale.
@@ -44,6 +44,8 @@ class Quadro(unittest.TestCase):
         saida = self.quadro(texto, correcao=True)
         self.assertIn("(3)", saida)
         self.assertIn("é correção", saida)
+        self.assertIn("teste da falha", saida)
+        self.assertNotIn("placar", saida)
 
     def test_nada_pendente(self):
         texto = "- **Problema:** exemplo\n- **Precisa de você:** nada"

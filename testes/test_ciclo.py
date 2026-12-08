@@ -1,6 +1,6 @@
 """Depois do merge: o painel percebe, atualiza e religa. Claude, gh e GitHub são falsos e o projeto
 é uma cópia temporária: nenhum merge real acontece."""
-import json, os, subprocess, sys, unittest
+import os, subprocess, sys, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -42,9 +42,8 @@ class Ciclo(Projeto):
     def fase(self):
         return ciclo.visao(obra.situacao())["fase"]
 
-    def nada_contado(self):
-        e = self.estado()
-        self.assertEqual((e["placar"]["seguidos"], e["placar"]["contadas"]), (0, []))
+    def nada_registrado(self):
+        self.assertNotIn("placar", self.estado())
         self.religar.assert_not_called()
 
     def test_dois_pedidos_seguidos_ate_o_merge(self):
@@ -68,31 +67,27 @@ class Ciclo(Projeto):
             ciclo.esquecer()
             self.assertEqual(ciclo.no_ar(), "")
             self.merge = ("OPEN", "")
-            # O gh falso repete o mesmo endereço; no GitHub cada pedido tem a sua PR.
-            e["placar"]["contadas"] = []
-            estado.ARQUIVO.write_text(json.dumps(e))
             self.git("push", "-q", "origin", "--delete", self.git("branch", "-r", "--list", "origin/pandorinha/*")
                      .split()[0].removeprefix("origin/"))
-        self.assertEqual(self.estado()["placar"]["seguidos"], 2)
+        self.assertNotIn("placar", self.estado())
 
-    def test_pr_aberta_ou_sem_internet_nao_conta(self):
+    def test_pr_aberta_ou_sem_internet_nao_registra(self):
         s = self.entregar()
         for merge, fase in ((("OPEN", ""), "esperando"), (None, "sem_conferir")):
             with self.subTest(fase=fase):
                 self.merge = merge
                 ciclo.passo()
                 self.assertEqual((self.fase(), obra.situacao()["id"]), (fase, s["id"]))
-                self.nada_contado()
-                self.assertEqual(len(self.estado()["placar"]["pendentes"]), 1)
+                self.nada_registrado()
 
-    def test_fechada_sem_merge_avisa_sem_contar(self):
+    def test_fechada_sem_merge_avisa_sem_registrar(self):
         self.entregar({"lista": "coisas", "numero": 1})
         self.merge = ("CLOSED", "")
         ciclo.passo()
         self.assertEqual(self.fase(), "fechada")
-        self.nada_contado()
+        self.nada_registrado()
         e = self.estado()
-        self.assertEqual((e["placar"]["pendentes"], e["avanco"]["coisas"], e["aguardando"]), ([], {}, ""))
+        self.assertEqual((e["avanco"]["coisas"], e["aguardando"]), ({}, ""))
         obra.encerrar(obra.situacao()["id"])
         self.assertEqual((obra.situacao(), ciclo.no_ar()), (None, ""))
 
@@ -114,7 +109,6 @@ class Ciclo(Projeto):
         ciclo.tentar(s["id"])
         self.esperar(lambda: self.religar.called)
         self.assertTrue((self.repo / "versao-1").exists())
-        self.assertEqual(self.estado()["placar"]["seguidos"], 1)
 
     def test_falha_ao_baixar_ou_versao_quebrada_nao_religa(self):
         s = self.entregar()
@@ -132,7 +126,7 @@ class Ciclo(Projeto):
         self.religar.assert_not_called()
         self.assertEqual((obra.situacao()["id"], ciclo.no_ar()), (s["id"], ""))
 
-    def test_lista_guardada_atualiza_sem_mexer_no_placar(self):
+    def test_lista_guardada_atualiza_o_projeto(self):
         (self.pasta / "plano").write_text("**Ideia grande:** muito.\n1. a\n2. b")
         pedido.pedir("ideia grande")
         self.addCleanup(pedido.encerrar)
@@ -142,7 +136,6 @@ class Ciclo(Projeto):
         self.mergear("versao-1")
         ciclo.passo()
         self.assertTrue((self.repo / "entregas" / "nova.md").exists())
-        self.assertEqual(self.estado()["placar"]["seguidos"], 0)
         self.religar.assert_called_once_with()
 
 

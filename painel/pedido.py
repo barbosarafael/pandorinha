@@ -21,7 +21,7 @@ Nada será construído nem aprovado agora. Responda apenas com o plano (ou a lis
 
 trava = threading.Lock()
 atual = None  # o pedido do painel ainda não aprovado; None quando não há
-# entrega: a próxima entrega de uma lista. aviso: o placar ao começar uma entrega.
+# entrega: a próxima entrega de uma lista. aviso: o que a conferência dos merges disse ao começar uma entrega.
 # item: o item do Backlog de onde o pedido veio.
 # registro: liga o gasto (gasto.py) ao pedido; não muda com os ajustes.
 # imagens: nomes das imagens anexadas (anexos.py); a lista nunca é alterada no lugar.
@@ -255,7 +255,7 @@ def ajustar(ident, texto, com_senha=False, imagens=None):
 
 
 def aprovar(ident):
-    """Só registra o ok do plano exibido: não inicia nada nem mexe no placar."""
+    """Só registra o ok do plano exibido: não inicia nada."""
     global atual
     with trava:
         item = na_tela(ident)

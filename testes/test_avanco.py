@@ -2,7 +2,7 @@
 import copy, unittest
 
 from test_estado import PR, Base, estado
-import test_placar
+import test_merges
 
 LISTAS = [{"id": "exemplo", "nome": "Exemplo", "entregas": [
     {"numero": n, "nome": f"Parte {n}", "ganha": "g", "pronta": "p"} for n in (1, 2, 3)]}]
@@ -10,8 +10,8 @@ OUTRA_LISTA = {"id": "outra", "nome": "Outra", "entregas": copy.deepcopy(LISTAS[
 
 
 class Avanco(Base):
-    # Reaproveita o GitHub falso do placar sem repetir os testes dele.
-    rodar, entregar, proximo = test_placar.Placar.rodar, test_placar.Placar.entregar, test_placar.Placar.proximo
+    # Reaproveita o GitHub falso dos merges sem repetir os testes dele.
+    rodar, entregar, proximo = test_merges.Merges.rodar, test_merges.Merges.entregar, test_merges.Merges.proximo
 
     def setUp(self):
         super().setUp()

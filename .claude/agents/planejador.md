@@ -30,7 +30,7 @@ Sem nada pendente, escreva só `- **Precisa de você:** nada`.
 A confirmação de correção não entra como ponto: o painel já a mostra a partir da linha de **Correção de algo já entregue**.
 
 
-Se o pedido corrige algo já entregue (com merge), o plano traz, antes do **Problema**, a linha `**Correção de algo já entregue:** o placar do M1 zera e este pedido não conta. Ao aprovar, você confirma.` e o **Pronto quando** exige um teste que reproduza a falha. Ajuste em algo que ainda não teve merge não é correção.
+Se o pedido corrige algo já entregue (com merge), o plano traz, antes do **Problema**, a linha `**Correção de algo já entregue:** ao aprovar, você confirma.` e o **Pronto quando** exige um teste que reproduza a falha. Ajuste em algo que ainda não teve merge não é correção.
 ## Ideia grande
 Você decide se a ideia é grande: não cabe em um pedido só, fácil de aprovar e revisar. Se for, em vez do plano entregue uma lista de entregas (os limites do plano não valem):
 - A primeira linha é `**Ideia grande:**` e o motivo em uma frase.

@@ -1,13 +1,13 @@
 """Fecha o ciclo: percebe o merge da PR aberta pelo painel, atualiza o projeto e pede para religar.
 Só consulta o GitHub e traz a main (sem descartar nada): nunca faz merge nem envia nada.
-Na dúvida, nada é contado nem atualizado."""
+Na dúvida, nada é registrado nem atualizado."""
 import json, os, subprocess, sys, threading, time
 
 import anexos, conversa, estado, obra
 
 INTERVALO = 15  # segundos entre as consultas ao GitHub
 PAUSA = 3       # segundos para a tela mostrar o merge antes de o painel sair do ar
-SEM_CONFERIR = "Não consegui conferir o merge no GitHub agora. Tento de novo sozinho; nada é contado até confirmar."
+SEM_CONFERIR = "Não consegui conferir o merge no GitHub agora. Tento de novo sozinho; nada muda até confirmar."
 
 um_por_vez = threading.Lock()
 memo = {"id": "", "fase": "esperando", "motivo": ""}  # da construção entregue que está no painel
@@ -61,11 +61,9 @@ def entregue(ident=None):
 
 
 def registrar(pr):
-    """Leva o merge (ou o fechamento) ao placar e ao avanço; False se ainda não deu para confirmar."""
+    """Leva o merge (ou o fechamento) ao avanço; False se ainda não deu para confirmar."""
     estado.gravar("conferir-merges", [])
     e = json.loads(estado.ARQUIVO.read_text())
-    if any(p["pr"] == pr for p in e["placar"]["pendentes"]):
-        return False
     if any(r["pr"] == pr for _, _, r in estado.em_andamento(e.get("avanco", {}))):
         return False
     if e.get("aguardando") in obra.VEZES:
@@ -109,7 +107,7 @@ def passo():
                 return marcar(o["id"], "sem_conferir", SEM_CONFERIR)
             anexos.apagar(o["imagens"])  # com merge ou PR fechada, o pedido terminou
             if merge[0] == "CLOSED":
-                conversa.dizer("pandorinha", f"PR{numero(o['pr'])} fechada sem merge. Nada foi contado.")
+                conversa.dizer("pandorinha", f"PR{numero(o['pr'])} fechada sem merge. Nada mudou.")
                 return marcar(o["id"], "fechada")
             conversa.dizer("pandorinha", "MERGE CONFIRMADO. Atualizando o painel...")
             marcar(o["id"], "atualizando")

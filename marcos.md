@@ -27,7 +27,7 @@ Marco atual: M5.
 - [x] Placar dos pedidos seguidos sem retrabalho
 - [x] 5 pedidos seguidos com merge e sem precisar voltar para corrigir (5 de 5)
 
-Se um pedido precisar de correção depois do merge, a contagem zera e a falha vira um teste.
+A contagem foi encerrada com o marco concluído. Correção depois do merge continua virando teste.
 
 ## M2. Demandas grandes (concluído)
 

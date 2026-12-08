@@ -18,7 +18,7 @@ SO_DO_PAINEL = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(python3 painel
 VEZ_DO_MERGE = "revisar e fazer o merge da PR"
 VEZ_DA_REVISAO = "decidir sobre a revisão"
 # O que só guarda texto (tipo "lista" ou "ideia"), o que remove uma tarefa do Backlog ("remover") e o que
-# desfaz uma entrega ("desfazer") não são entrega: não mexem no placar.
+# desfaz uma entrega ("desfazer") não são entrega.
 VEZ_AO_GUARDAR = {"lista": "fazer o merge da PR da lista",
                   "ideia": "fazer o merge da PR da ideia",
                   "desfazer": "fazer o merge da PR que desfaz a entrega",
@@ -759,7 +759,7 @@ def abrir_pr(o, commit):
         if r.returncode or not achado:
             raise Falhou(f"A branch foi enviada, mas a PR não foi aberta: {(r.stderr or r.stdout).strip()[-300:]}")
         o["pr"] = achado[0]
-    if o["tipo"]:  # sem registrar entrega: o placar não soma nem zera
+    if o["tipo"]:  # não é entrega
         o["fabrica"] = estado.arquivos_da_fabrica(commit)
         return
     estado.gravar("entrega", [o["pr"], commit])
@@ -949,11 +949,10 @@ def registrar(o):
     estado.gravar("novo", [" ".join(o["pedido"].split())])
     with contextlib.suppress(OSError, ValueError, KeyError):
         conversa.andamento(json.loads(estado.ARQUIVO.read_text())["pedido"])
-    if o["tipo"]:  # sem correção nem entrega de lista
-        estado.gravar("liberar", [])
+    estado.gravar("liberar", [])  # o plano já chegou à pessoa
+    if o["tipo"]:  # sem entrega de lista
         estado.gravar("resultado", ["planejador", o["texto"]])
         return
-    estado.gravar("correcao", ["sim" if pedido.traz(o["texto"], pedido.CORRECAO) else "nao"])
     if o["lista"]:
         estado.gravar("proxima", [o["lista"]["lista"]])
         alvo = json.loads(estado.ARQUIVO.read_text()).get("alvo")
@@ -1288,7 +1287,7 @@ def comecar(lista_id):
                     "É uma entrega já dividida de uma lista: responda com o plano normal, sem lista.")
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
-            estado.gravar("novo", [titulo])  # confere os merges e atualiza o placar
+            estado.gravar("novo", [titulo])  # confere os merges
         estado.gravar("liberar", [])  # quem planeja agora é o painel, não o terminal
         pedido.criar(titulo, "Pedido da pessoa:\n" + contexto, contexto=contexto,
                      entrega={"lista": lista["id"], "numero": item["numero"]}, aviso=saida.getvalue().strip())

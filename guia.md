@@ -65,10 +65,10 @@ No pedido ou no ajuste, clique em **Anexar imagem** ou cole na caixa do Chat. A 
 
 O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na tela") e até 3 dúvidas de produto. As decisões técnicas são dos agentes.
 
-- **Aprovar**: só guarda o plano. Nada começa e o placar não muda.
+- **Aprovar**: só guarda o plano. Nada começa.
 - **Ajustar**: escreva na caixa do Chat o que mudar, envie e receba um novo plano, quantas vezes quiser. Escrever "aprovado" não aprova. Se o ajuste falhar, o plano anterior continua.
 - **Cancelar**: apaga o pedido; nada é criado.
-- Correção de algo já entregue aparece em destaque e o botão vira **Aprovar: é correção, o placar zera**. Se não for correção, escreva isso na caixa.
+- Correção de algo já entregue aparece em destaque e o botão vira **Aprovar: é correção**. Se não for correção, escreva isso na caixa.
 - Com o **plano aprovado**, nada começou: você pode copiar, **Cancelar** ou **Construir**.
 
 ## 4. Construir
@@ -121,17 +121,17 @@ Os botões só abrem a PR no GitHub: **o merge é seu, lá**. Os agentes nunca f
 
 Não faça nada: o painel consulta o GitHub a cada poucos segundos.
 
-1. Mostra **MERGE CONFIRMADO. Atualizando o painel...** e atualiza o placar e o avanço da lista.
+1. Mostra **MERGE CONFIRMADO. Atualizando o painel...** e atualiza o avanço da lista.
 2. Atualiza o projeto e religa sozinho, no mesmo terminal.
 3. A mesma aba recarrega e mostra **Versão nova no ar. PR #N entregue.**, pronta para o próximo pedido.
 
 Se algo não for como esperado:
 
-- **PR ainda aberta:** o painel continua esperando. Nada é contado.
-- **PR fechada sem merge:** o painel avisa, não conta nada, e a entrega de lista volta ao que era. Use **Encerrar**.
+- **PR ainda aberta:** o painel continua esperando. Nada muda.
+- **PR fechada sem merge:** o painel avisa, e a entrega de lista volta ao que era. Use **Encerrar**.
 - **Sem internet ou GitHub fora:** o painel avisa que não conseguiu conferir e tenta de novo sozinho.
-- **Não deu para atualizar** (mudanças não salvas, trabalho em curso no terminal, falha ao baixar a versão nova ou versão que não liga): o merge já conta, mas o painel mostra o motivo e não descarta nada. Resolva e use **Tentar atualizar**.
-- **Encerrar** antes do merge para de acompanhar aquela PR: o placar conta no próximo pedido e você precisa religar o painel para ver a versão nova.
+- **Não deu para atualizar** (mudanças não salvas, trabalho em curso no terminal, falha ao baixar a versão nova ou versão que não liga): o merge já vale, mas o painel mostra o motivo e não descarta nada. Resolva e use **Tentar atualizar**.
+- **Encerrar** antes do merge para de acompanhar aquela PR: o avanço da lista é conferido no próximo pedido e você precisa religar o painel para ver a versão nova.
 - Se a tela disser que não consegue receber pedidos, desligue o painel (Ctrl+C), ligue de novo e abra o novo endereço.
 
 O painel só acompanha PRs abertas por ele.
@@ -141,7 +141,7 @@ O painel só acompanha PRs abertas por ele.
 Em **Construídos**, toda entrega ainda não desfeita tem o botão **Desfazer**, tenha a PR vindo do painel ou de fora dele (painel livre e aberto com a senha). Ele pede **Confirmar** ou **Voltar**. Sai só aquela entrega: as posteriores ficam.
 
 - Ao confirmar, o painel prepara a volta, o Revisor (com permissão total) e a Segurança conferem e a PR é aberta. **Nada muda até o seu merge.** PR fechada sem merge mantém a entrega como feita.
-- Depois do merge, a entrega aparece como **Desfeita**; se era de uma lista, volta a ser a **Próxima**; item do Backlog marcado por ela volta para lá. O que entrou depois (listas e ideias guardadas) é mantido. O placar não muda.
+- Depois do merge, a entrega aparece como **Desfeita**; se era de uma lista, volta a ser a **Próxima**; item do Backlog marcado por ela volta para lá. O que entrou depois (listas e ideias guardadas) é mantido.
 - Se mudanças posteriores mexeram nos mesmos trechos, o painel recusa, explica e não cria nada. Marcar outros itens como feitos não conta.
 - Também não abre PR se a volta mudaria os ajustes ou travas em `.claude`, ou se a revisão ou a Segurança barrar. O painel explica o motivo.
 - Não dá para refazer com um clique, desfazer várias de uma vez, resolver conflitos, desfazer o que não aparece em **Construídos**, nem reverter o que foi feito fora do projeto ou os dados só do seu computador.
@@ -151,7 +151,7 @@ Em **Construídos**, toda entrega ainda não desfeita tem o botão **Desfazer**,
 Escreva a ideia no Chat e clique em **Guardar no Backlog** (painel livre e aberto com a senha). Nada é planejado nem construído.
 
 - A ideia entra com o seu texto, em uma linha, na seção **Ideias**, no fim do Backlog. Editar, apagar ou reordenar não dá pelo painel.
-- O painel anota a ideia, o Revisor (com permissão total) e a Segurança conferem e a PR é aberta. **Ela só aparece no Backlog depois do seu merge**, já com o botão **Começar**. O placar não muda.
+- O painel anota a ideia, o Revisor (com permissão total) e a Segurança conferem e a PR é aberta. **Ela só aparece no Backlog depois do seu merge**, já com o botão **Começar**.
 - Se a Segurança bloquear (um segredo no texto, por exemplo), não há nova tentativa: use **Encerrar** e escreva de novo.
 - Não guarda texto igual a um item que já está no Backlog ou já foi feito.
 
@@ -159,7 +159,7 @@ Escreva a ideia no Chat e clique em **Guardar no Backlog** (painel livre e abert
 
 Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, ela propõe de 2 a 7 entregas pequenas, numeradas na ordem de construção, cada uma com o que você ganha e como saber que ficou pronta. Escolha:
 
-- **Aprovar lista**: só guarda a lista, revisa e abre a PR. Nenhuma entrega é construída e o placar não muda. A lista **só vale depois do seu merge**.
+- **Aprovar lista**: só guarda a lista, revisa e abre a PR. Nenhuma entrega é construída. A lista **só vale depois do seu merge**.
 - **Ajustar**: escreva na caixa do Chat o que juntar, dividir, tirar ou reordenar.
 - **Fazer de uma vez**: vira um plano normal.
 - **Cancelar**: nada é criado.
@@ -172,19 +172,11 @@ No fim do painel, em **Backlog** (ou em **Construídos**, quando concluída) apa
 - A entrega fica **Em andamento** ao **Construir** e vira **Feita** quando o painel percebe o seu merge. A lista com todas feitas aparece como **Concluída**.
 - Cancelar, ou fechar a PR sem merge, faz a entrega voltar ao que era.
 
-O avanço fica só no seu computador (`painel/dados/`), como o placar.
+O avanço fica só no seu computador (`painel/dados/`).
 
-## Placar do M1
+## Contagem do M1
 
-A fábrica conta quantos pedidos seguidos saíram sem retrabalho, de 0 a 5. A contagem não aparece mais na tela do painel.
-
-- **Soma 1:** o pedido entregue teve merge. O painel atualiza ao perceber o merge. Cada PR conta uma vez só.
-- **Zera:** o pedido corrige algo já entregue. O plano avisa, você confirma ao aprovar, e ele não conta. O placar zera quando a correção tem merge, e a falha corrigida vira um teste.
-- **Não soma nem zera:** PR sem merge, pedido cancelado, ideia guardada no Backlog, lista de entregas e correções feitas antes do merge.
-- Se não der para confirmar o merge (sem internet, por exemplo), nada se perde: conta depois.
-- Correção feita por fora da fábrica não é percebida.
-
-O placar fica guardado só no seu computador (`painel/dados/`): se essa pasta for apagada, ele volta a 0.
+Foi encerrada com o M1 concluído: a fábrica não conta mais pedidos seguidos sem retrabalho, nem no painel nem no terminal. Pedido que corrige algo já entregue continua avisado no plano e exige um teste que reproduza a falha.
 
 ## M3 concluído
 
