@@ -11,12 +11,21 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 .caixa{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;margin-bottom:12px;overflow-wrap:anywhere}
 .caixa>h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin:0 0 10px}
 [hidden]{display:none!important}
-#entrega{border-top:1px solid var(--bd);margin-top:12px}
-#entrega a{display:inline-block;background:var(--run);color:var(--card);padding:8px 14px;border-radius:8px;font-weight:600;text-decoration:none}
-#entrega .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
-#entrega .parecer{font-size:20px;font-weight:700;margin:4px 0;color:var(--ok)}
-#entrega .parecer.nao{color:var(--wtx);background:var(--wbg);padding:8px 12px;border-radius:8px}
-#entrega .mudou{white-space:pre-wrap}
+#msgs{display:flex;flex-direction:column;gap:10px;max-height:340px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--bd) transparent}
+#entrega{margin-top:10px}
+.msg{box-sizing:border-box;max-width:85%;flex:none;align-self:flex-start;background:var(--bg);border-radius:12px;padding:10px 12px}
+.msg.eu{align-self:flex-end;border:1px solid var(--run);white-space:pre-wrap}
+.msg.larga{width:85%}.msg>:first-child,#atual>div:first-child>:first-child{margin-top:0}.msg p,.msg pre{margin:6px 0}
+.msg .motivo,.msg .texto{white-space:pre-wrap}
+.escrever{display:flex;gap:8px;align-items:flex-end;margin-top:12px}
+.escrever textarea{flex:1;min-width:0;box-sizing:border-box;resize:vertical;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:9px;font:inherit}
+.escrever textarea:disabled{opacity:.6}
+.escrever button{border:1px solid var(--run);border-radius:8px;padding:8px 14px;font-weight:600}
+#atual a.pr{display:inline-block;background:var(--run);color:var(--card);padding:8px 14px;border-radius:8px;font-weight:600;text-decoration:none}
+.msg .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
+.msg .parecer{font-size:20px;font-weight:700;margin:4px 0;color:var(--ok)}
+.msg .parecer.nao{color:var(--wtx);background:var(--wbg);padding:8px 12px;border-radius:8px}
+.msg .mudou{white-space:pre-wrap}
 .fotos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
 .fotos figure{margin:0}.fotos figcaption{font-weight:600;margin-bottom:4px}
 .fotos img{width:100%;border:1px solid var(--bd);border-radius:8px;cursor:zoom-in}
@@ -63,16 +72,10 @@ button:disabled{opacity:.45;cursor:default}
 .comecar{margin-right:8px}
 .item .comecar{margin:0}.item>span:first-child{margin-right:auto}
 #backlog .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
-.minha{margin-left:auto;width:fit-content;max-width:85%;border:1px solid var(--run);border-radius:12px;padding:8px 12px;white-space:pre-wrap}
 #novo .acao.cheio{background:var(--run);color:var(--card)}
-#novo label{display:block;font-weight:600;margin-bottom:6px}
-#novo textarea{box-sizing:border-box;width:100%;min-height:64px;resize:vertical;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit}
-#novo .botoes{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
-#novo .acao{display:block;margin:8px 0 0 auto;border:1px solid var(--run);border-radius:8px;padding:6px 14px;font-weight:600}
-#novo .botoes .acao{margin:8px 0 0}
-#novo .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
-#novo .marcar{font-weight:400;margin-top:8px}
-#novo .motivo{white-space:pre-wrap}
+#novo .botoes{display:flex;flex-wrap:wrap;gap:8px}
+#novo .acao{display:block;margin:8px 0 0;border:1px solid var(--run);border-radius:8px;padding:6px 14px;font-weight:600}
+#novo .marcar{display:block;margin-top:8px}
 #novo a.acao{display:inline-block;margin:0 0 0 8px;color:var(--run);text-decoration:none}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
 #novo pre.resposta{max-height:320px;overflow:auto;border-left:3px solid currentColor;padding:4px 10px}
@@ -80,7 +83,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 </head>
 <body>
 <main>
-<section class="caixa" id="chat"><h2>Chat</h2><div id="terminal" hidden></div><div id="novo" hidden></div><div id="entrega" hidden></div></section>
+<section class="caixa" id="chat"><h2>Chat</h2>
+<div id="msgs"><div id="atual" class="msg" hidden><div id="terminal" hidden></div><div id="novo" hidden></div><div id="entrega" hidden></div></div></div>
+<div class="escrever"><textarea id="in" rows="1" maxlength="4000" aria-label="Mensagem" disabled></textarea><button id="enviar" disabled>Enviar</button></div></section>
 <section class="caixa" id="agora" hidden><h2>Agora</h2><div id="momento"></div>
 <details id="detalhes"><summary>Ver tarefas, tempos e resultados</summary><div id="tarefas"></div></details></section>
 <section class="caixa" id="trabalho">
@@ -108,9 +113,9 @@ const VEZ_DA_REVISAO='decidir sobre a revisão';
 const PR=/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/([1-9][0-9]*)$/;
 const ampliada=document.getElementById('ampliada');
 ampliada.onclick=()=>{ampliada.hidden=true};
-function desenharVisual(d){
-  const v=estado.visual||{};
-  if(!v.commit||v.commit!==estado.parecer.commit){
+function desenharVisual(d,parecer,visual){
+  const v=visual||{};
+  if(!v.commit||v.commit!==parecer.commit){
     d.append(el('p','alerta','Sem imagem deste commit. O visual não foi conferido.'));return;
   }
   if(v.situacao==='nada'){d.append(el('p','','Nada muda na tela.'));return}
@@ -122,6 +127,7 @@ function desenharVisual(d){
     const f=el('figure'),i=el('img');
     i.src='dados/fotos/'+arq+'.png?c='+encodeURIComponent(v.commit||'');i.alt=titulo;
     i.onclick=()=>{ampliada.firstElementChild.src=i.src;ampliada.hidden=false};
+    i.onload=()=>{mensagens.scrollTop=mensagens.scrollHeight};
     f.append(el('figcaption','',titulo),i);fotos.append(f);
   }
   d.append(fotos);
@@ -136,6 +142,14 @@ function desenharAvisos(d,s){
   const x=el('div','alerta');x.append(el('p','','ATENÇÃO: avisos de segurança'));
   desenharAchados(x,s);d.append(x);
 }
+function desenharParecer(d,p,visual){
+  d.append(el('p','parecer'+(p.pode?'':' nao'),p.pode?'PODE APROVAR':'NÃO APROVE, porque '+p.motivo),
+    el('strong','','O que mudou'),el('p','mudou',p.mudou));
+  // As imagens no computador são só as da última revisão: as de outro commit já não existem.
+  const agora=estado&&estado.visual;
+  if(visual&&visual.situacao==='ok'&&(!agora||agora.commit!==visual.commit))d.append(el('p','','As imagens desta revisão já não estão guardadas.'));
+  else desenharVisual(d,p,visual);
+}
 function desenharEntrega(){
   const d=document.getElementById('entrega');
   const vez=estado&&estado.pedido?estado.aguardando:'';
@@ -149,11 +163,10 @@ function desenharEntrega(){
     d.append(el('p','','Responda no terminal: tentar de novo ou cancelar.'));return;
   }
   const p=estado.parecer;
-  if(p){
-    d.append(el('p','parecer'+(p.pode?'':' nao'),p.pode?'PODE APROVAR':'NÃO APROVE, porque '+p.motivo),
-      el('strong','','O que mudou'),el('p','mudou',p.mudou));
-    desenharVisual(d);
-  }else d.append(el('p','alerta','Parecer indisponível. O visual não foi conferido.'));
+  // Na demanda do painel o parecer já está na conversa, logo acima.
+  const jaDito=p&&conversa().some(m=>m.parecer&&m.parecer.commit===p.commit);
+  if(p){if(!jaDito)desenharParecer(d,p,estado.visual)}
+  else d.append(el('p','alerta','Parecer indisponível. O visual não foi conferido.'));
   if(vez!==VEZ_DO_MERGE||!p||p.pode!==true)return;
   desenharAvisos(d,estado.seguranca);
   const {pr,commit,fabrica}=estado.entrega||{};
@@ -163,7 +176,7 @@ function desenharEntrega(){
   }
   if(!Array.isArray(fabrica))d.append(el('p','alerta','ATENÇÃO: não foi possível conferir se esta PR altera a própria fábrica. Confira os arquivos no GitHub.'));
   else if(fabrica.length)d.append(el('p','alerta','ATENÇÃO: esta PR altera a própria fábrica: '+fabrica.join(', ')));
-  const a=el('a','','Abrir PR #'+m[1]+' para mergear');
+  const a=el('a','pr','Abrir PR #'+m[1]+' para mergear');
   a.href=pr;a.target='_blank';a.rel='noopener noreferrer';
   // Só a PR da construção que está no painel é acompanhada.
   const acompanhada=doPainel&&doPainel.situacao==='entregue'&&doPainel.pr===pr;
@@ -240,7 +253,7 @@ function desenharAgora(){
   const t=document.getElementById('terminal'),terminal=doTerminal();
   t.replaceChildren();t.hidden=!terminal;
   if(terminal){
-    t.append(el('p','minha','Pedido: '+estado.pedido),el('p','',terminal.vez?
+    t.append(el('p','texto','Pedido: '+estado.pedido),el('p','',terminal.vez?
       'Pedido feito pelo terminal. Sua vez: '+terminal.vez+'.':'Pedido feito pelo terminal, em andamento.'));
   }
   caixa.hidden=!m;
@@ -289,9 +302,72 @@ function impedimento(){
   return doPainel.na_branch?NA_BRANCH:'';
 }
 let comecarAntes='';
+// A conversa: o que já foi dito e, junto da mensagem mais recente, o que vale agora.
+const conversa=()=>doPainel&&doPainel.conversa||[];
+const dito=t=>!!t&&conversa().some(m=>m.texto===t);
+const caixa=document.getElementById('in'),botaoEnviar=document.getElementById('enviar');
+const mensagens=document.getElementById('msgs'),atual=document.getElementById('atual');
+let historicoAntes='',alturaAntes='';
+function desenharMensagem(m){
+  const x=el('div','msg '+(m.quem==='eu'?'eu':m.visual||m.titulo?'larga':''));
+  if(m.obra)x.append(el('strong','',tituloDaObra(m.obra)));
+  if(m.titulo)x.append(el('strong','',m.titulo),el('pre','',m.texto));
+  else if(m.texto)x.append(el('p','texto',m.texto));
+  if(m.parecer)desenharParecer(x,m.parecer,m.visual);
+  return x;
+}
+function desenharChat(){
+  const lista=conversa();
+  // As mensagens antigas só mudam quando a conversa (ou a imagem guardada) muda.
+  const agora=JSON.stringify([lista,estado&&estado.visual&&estado.visual.commit]);
+  if(agora!==historicoAntes){
+    historicoAntes=agora;
+    mensagens.replaceChildren(...lista.map(desenharMensagem),atual);
+  }
+  const ultima=atual.parentNode===mensagens?atual.previousElementSibling:atual.parentNode;
+  const partes=[...atual.children].filter(x=>!x.hidden&&x.childNodes.length);
+  atual.hidden=!partes.length;
+  // O que vale agora entra no balão da última mensagem, se ela for da Pandorinha.
+  const dentro=lista.length&&lista[lista.length-1].quem!=='eu'&&ultima;
+  atual.className=dentro?'':'msg';
+  if(dentro){ultima.append(atual);ultima.classList.add('larga')}
+  else mensagens.append(atual);
+  // Só rola para o fim quando chega algo novo: quem está relendo não é puxado.
+  const altura=historicoAntes+atual.textContent;
+  if(altura!==alturaAntes){alturaAntes=altura;mensagens.scrollTop=mensagens.scrollHeight}
+  desenharCaixa();
+}
+// Uma só caixa: pede quando está livre e ajusta o plano ou a lista. Nunca aprova.
+function modoDaCaixa(){
+  const p=doPainel;
+  if(!p)return '';
+  if(p.situacao==='livre')return impedimento()?'':'pedir';
+  return p.situacao==='pronto'&&p.tipo!=='fora'?'ajustar':'';
+}
+let enviando=false;
+function desenharCaixa(){
+  const modo=modoDaCaixa(),p=doPainel;
+  caixa.disabled=!modo;botaoEnviar.disabled=!modo||enviando;
+  caixa.placeholder=modo==='pedir'?'O que você quer?':
+    modo==='ajustar'?'Escreva o que ajustar '+(p.tipo==='lista'?'na lista':'no plano')+'...':
+    !p?'Painel sem resposta':p.situacao==='livre'?'Há um pedido pelo terminal':
+    p.situacao==='planejando'?'Aguarde o plano...':p.situacao==='construindo'||p.situacao==='cancelando'?'Aguarde a construção...':
+    'Aguardando sua escolha...';
+}
+async function enviarTexto(){
+  const modo=modoDaCaixa();
+  if(!modo||enviando)return;
+  enviando=true;desenharCaixa();
+  const texto=caixa.value;
+  await enviar(modo,modo==='pedir'?{texto}:{id:doPainel.id,texto});
+  enviando=false;desenharCaixa();
+}
+botaoEnviar.onclick=enviarTexto;
+caixa.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();enviarTexto()}};
 function desenhar(){
   desenharEntrega();
   desenharAgora();
+  desenharChat();
   // Backlog e ideias só são redesenhados quando Começar muda.
   const agora=[!!doPainel,impedimento()].join();
   if(agora!==comecarAntes){comecarAntes=agora;semComecar=null;redesenharIdeias()}
@@ -467,7 +543,7 @@ function lerSenha(){
   else try{senha=sessionStorage.getItem('senha')||''}catch(e){}
 }
 lerSenha();
-addEventListener('hashchange',()=>{lerSenha();desenharNovo();redesenharIdeias()});
+addEventListener('hashchange',()=>{lerSenha();desenharNovo();desenharChat();redesenharIdeias()});
 const SEM_SENHA='Para construir, guardar, começar uma entrega ou tentar de novo, abra o painel pelo endereço com senha mostrado no terminal que o ligou.';
 let marcada='';
 const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Construção terminada: PR aberta',
@@ -504,16 +580,17 @@ function desenharGuardada(d,p){
 }
 // O que o painel sabe do merge. Enquanto a PR está aberta, tudo o que a entrega mostra continua.
 function desenharMerge(d,p){
+  const uma=(cls,t)=>{if(!dito(t))d.append(el('p',cls,t))};
   const {fase,motivo}=p.merge||{fase:'esperando'};
   const m=typeof p.pr==='string'&&p.pr.match(PR),numero=m?' #'+m[1]:'';
-  if(fase==='atualizando'){d.append(el('p','alerta','MERGE CONFIRMADO. Atualizando o painel...'));return}
+  if(fase==='atualizando'){uma('alerta','MERGE CONFIRMADO. Atualizando o painel...');return}
   if(fase==='falhou'){
-    d.append(el('p','alerta motivo','MERGE CONFIRMADO, mas o painel não se atualizou. Motivo: '+motivo),
-      el('p','','Nada foi descartado. Resolva o motivo e use Tentar atualizar. Encerrar libera o painel sem atualizar.'));
+    uma('alerta motivo','MERGE CONFIRMADO, mas o painel não se atualizou. Motivo: '+motivo);
+    d.append(el('p','','Nada foi descartado. Resolva o motivo e use Tentar atualizar. Encerrar libera o painel sem atualizar.'));
     if(!senha)d.append(el('p','alerta',SEM_SENHA));
     return;
   }
-  if(fase==='fechada'){d.append(el('p','alerta','PR'+numero+' fechada sem merge. Nada foi contado.'));return}
+  if(fase==='fechada'){uma('alerta','PR'+numero+' fechada sem merge. Nada foi contado.');return}
   if(p.motivo)d.append(el('p','alerta motivo',p.motivo));
   const linha=el('p','','Esperando o seu merge');
   if(m){
@@ -523,7 +600,7 @@ function desenharMerge(d,p){
   d.append(linha);
   if(fase==='sem_conferir')d.append(el('p','alerta motivo',motivo));
   if(p.tipo)desenharGuardada(d,p);
-  else d.append(el('p','','Antes do merge, leia o parecer, o antes e depois e os avisos logo abaixo.'));
+  else d.append(el('p','','Antes do merge, leia o parecer, o antes e depois e os avisos desta mensagem.'));
   d.append(el('p','','Encerrar para de acompanhar este merge.'));
 }
 function ondeParou(p){
@@ -545,12 +622,14 @@ function desenharObra(d,p){
     b.onclick=()=>{for(const x of onde.children)x.disabled=true;enviar(acao,dados)};
     onde.append(b);
   };
-  d.append(el('p','minha','Pedido: '+p.pedido));
-  if(p.tipo==='depois')d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
+  const lista=conversa(),fim=lista.length?lista[lista.length-1].obra:null;
+  if(!lista.length)d.append(el('p','texto','Pedido: '+p.pedido));
+  if(p.tipo==='depois'&&!dito('FORA DO MARCO: '+p.fora))d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
   // Com merge ou fechamento, "PR aberta" já não vale: o aviso do merge fala sozinho.
   const decidida=p.situacao==='entregue'&&['atualizando','falhou','fechada'].includes((p.merge||{}).fase);
   const quem=p.situacao==='construindo'&&NOMES[p.etapa]?' · '+NOMES[p.etapa]+' trabalhando':'';
-  if(!decidida)d.append(el('strong','',tituloDaObra(p)+quem));
+  // O título do fim já é o da última mensagem.
+  if(!decidida&&!(fim&&fim.situacao===p.situacao))d.append(el('strong','',tituloDaObra(p)+quem));
   if(p.lista)d.append(el('p','','Entrega '+p.lista.numero+' da lista '+p.lista.lista));
   if(p.nao_desfeito)d.append(el('p','alerta','ATENÇÃO: a branch já tinha sido enviada ao GitHub, então os commits barrados pela Segurança não foram desfeitos. Confira a branch lá.'));
   const rodando=p.situacao==='construindo'||p.situacao==='cancelando';
@@ -566,7 +645,7 @@ function desenharObra(d,p){
       // Avisos do fim (andamento, branch), sem repetir o que já está acima.
       for(const aviso of p.motivo.split('\n'))
         if(/^(Há mudanças não salvas:|Não consegui )/.test(aviso))d.append(el('p','alerta',aviso));
-    }else d.append(el('p','alerta motivo','! Motivo: '+p.motivo));
+    }else if(!dito(p.motivo))d.append(el('p','alerta motivo','! Motivo: '+p.motivo));
     // Só quando o painel parou sem confirmar a aprovação; sempre como texto.
     if(typeof p.resposta==='string'){
       if(p.resposta)d.append(el('p','','O que o Revisor respondeu:'),el('pre','resposta',p.resposta));
@@ -600,26 +679,23 @@ const PERMISSAO='Permissão total: os agentes não vão pedir sua aprovação.';
 const SEM_COMECAR='Começar indisponível: já há uma demanda em andamento. Termine ou descarte antes.';
 const NA_BRANCH='Começar indisponível: o projeto está numa branch do terminal. Se o pedido de lá já terminou, volte para a main (git switch main).';
 const SO_O_MERGE=[VEZ_DO_MERGE,'fazer o merge da PR da lista'];
-// Caixa de pedido: só é redesenhada quando algo muda, para não apagar o que se digita.
-let doPainel=null,ultimoDoPainel,rascunho='',recusa='',ajuste='',ajusteDe='',copiado;
+// O que vale agora: avisos e botões. A caixa de texto fica fora e não é redesenhada.
+let doPainel=null,ultimoDoPainel,recusa='',copiado;
 function desenharNovo(){
   const d=document.getElementById('novo'),p=doPainel;
   d.hidden=false;d.replaceChildren();
   if(!p){d.append(el('p','','Não consigo receber pedidos agora. Desligue o painel (Ctrl+C) e ligue de novo.'));return}
   if(p.situacao==='livre'){
-    const rotulo=el('label','','O que você quer?'),caixa=el('textarea'),b=el('button','acao cheio','Pedir');
-    caixa.id=rotulo.htmlFor='caixa';caixa.maxLength=4000;caixa.value=rascunho;
-    caixa.oninput=()=>{rascunho=caixa.value};
-    b.onclick=()=>{b.disabled=true;enviar('pedir',{texto:rascunho})};
-    d.append(rotulo,caixa);
-    if(recusa)d.append(el('p','alerta',recusa));
-    d.append(el('p','alerta',PERMISSAO),b);
     const m=typeof p.entregue==='string'&&p.entregue.match(PR);
-    if(m)d.prepend(el('p','','Versão nova no ar. PR #'+m[1]+' entregue.'));
+    const nova=m&&'Versão nova no ar. PR #'+m[1]+' entregue.';
+    if(nova&&!dito(nova))d.append(el('p','',nova));
+    if(!conversa().length)d.append(el('p','','O que você quer construir?'));
+    if(recusa)d.append(el('p','alerta',recusa));
+    d.append(el('p','alerta',PERMISSAO));
     return;
   }
   if(p.situacao in OBRA&&'etapa' in p){desenharObra(d,p);return}
-  if(p.pedido)d.append(el('p','minha','Pedido: '+p.pedido));
+  if(p.pedido&&!conversa().length)d.append(el('p','texto','Pedido: '+p.pedido));
   const botoes=el('div','botoes');
   const botao=(nome,acao,cheio)=>{
     const b=el('button',cheio?'acao cheio':'acao',nome);
@@ -632,7 +708,8 @@ function desenharNovo(){
   const aviso=(p.aviso||'').split('\n').filter(x=>!x.startsWith('Placar M1:')).join('\n');
   if(aviso)d.append(el('p','motivo',aviso));
   if(p.situacao==='aprovado'){
-    d.append(el('strong','','PLANO APROVADO, nada começou'),el('pre','',p.texto));
+    d.append(el('strong','','PLANO APROVADO, nada começou'));
+    if(!dito(p.texto))d.append(el('pre','',p.texto));
     // A marca vem desmarcada e vale uma só.
     const caixas=[];
     for(const x of p.entrega?[]:p.entregas||[]){
@@ -647,7 +724,7 @@ function desenharNovo(){
     c.onclick=async()=>{
       try{await navigator.clipboard.writeText(p.texto);copiado=true}
       catch(e){copiado=false}
-      desenharNovo();
+      desenharNovo();desenharChat();
     };
     botoes.append(c);
     if(recusa)d.append(el('p','alerta',recusa));
@@ -662,11 +739,11 @@ function desenharNovo(){
   copiado=undefined;
   // Fora do marco: o plano só aparece para decisão depois do Construir mesmo assim.
   if(p.situacao==='pronto'&&p.tipo==='fora'){
-    d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
+    if(!dito('FORA DO MARCO: '+p.fora))d.append(el('p','alerta','FORA DO MARCO: '+p.fora));
     if(p.preparando)d.append(el('p','','Começando a guardar em "Depois"...'));
     else{
       d.append(el('p','','A ideia ainda não foi guardada em "Depois". Nada foi construído.'));
-      if(p.motivo)d.append(el('p','alerta',p.motivo));
+      if(p.motivo&&!dito(p.motivo))d.append(el('p','alerta',p.motivo));
       if(!senha)d.append(el('p','alerta',SEM_SENHA));
     }
     if(recusa)d.append(el('p','alerta',recusa));
@@ -680,31 +757,24 @@ function desenharNovo(){
   const lista=p.tipo==='lista';
   // Com texto, há um plano na tela: pronto ou sendo ajustado.
   if(p.texto){
-    d.append(el('strong','',lista?'LISTA (ideia grande)':'PLANO'),el('pre','',p.texto));
-    if(p.correcao)d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera. Se não for correção, use Ajustar.'));
+    if(!dito(p.texto))d.append(el('strong','',lista?'LISTA (ideia grande)':'PLANO'),el('pre','',p.texto));
+    if(p.correcao)d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera. Se não for correção, escreva isso na caixa abaixo.'));
     if(lista&&p.entrega)d.append(el('p','alerta','Uma entrega de lista pede o plano normal: use Fazer de uma vez.'));
     else if(lista&&p.situacao==='pronto')d.append(el('p','','Aprovar a lista só a guarda, revisa e abre a PR. Nenhuma entrega é construída.'));
-    if(p.motivo)d.append(el('p','alerta',p.motivo));
+    if(p.motivo&&!dito(p.motivo))d.append(el('p','alerta',p.motivo));
   }
   if(p.situacao==='planejando')d.append(el('p','',p.texto?'Ajustando...':'Planejando...'));
-  else if(p.situacao!=='pronto')d.append(el('p','alerta',p.motivo));
+  else if(p.situacao!=='pronto'&&!dito(p.motivo))d.append(el('p','alerta',p.motivo));
   if(p.situacao==='terminal')d.append(el('p','','Descartar só libera o painel: não encerra a sessão aberta no terminal.'));
   if(p.situacao==='pronto'){
-    // O ajuste digitado só se apaga quando chega outro plano.
-    if(ajusteDe!==p.id){ajusteDe=p.id;ajuste=''}
-    const rotulo=el('label','','Ajuste:'),caixa=el('textarea');
-    caixa.id=rotulo.htmlFor='ajuste';caixa.maxLength=4000;caixa.value=ajuste;
-    caixa.oninput=()=>{ajuste=caixa.value};
-    d.append(rotulo,caixa,el('p','alerta',PERMISSAO));
+    d.append(el('p','alerta',PERMISSAO));
     if(lista){
       if(!senha&&!p.entrega)d.append(el('p','alerta',SEM_SENHA));
       descartar('Cancelar');
       botao('Fazer de uma vez',()=>enviar('ajustar',{id:p.id,texto:DE_UMA_VEZ}));
-      botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
       if(senha&&!p.entrega)botao('Aprovar lista',()=>enviar('guardar-lista',{id:p.id}),true);
     }else{
-      botao(p.correcao?'Ok, é correção: o placar zera':'Ok',()=>enviar('aprovar',{id:p.id}),true);
-      botao('Ajustar',()=>enviar('ajustar',{id:p.id,texto:ajuste}));
+      botao(p.correcao?'Aprovar: é correção, o placar zera':'Aprovar',()=>enviar('aprovar',{id:p.id}),true);
     }
   }
   if(recusa)d.append(el('p','alerta',recusa));
@@ -748,8 +818,9 @@ async function postar(acao,dados){
 async function enviar(acao,dados){
   recusa='';
   const motivo=await postar(acao,dados);
-  if(!motivo&&acao==='pedir')rascunho='';
-  if(motivo){recusa=motivo;desenharNovo()}
+  // Só o que foi aceito sai da caixa; ao descartar, o ajuste digitado não vira pedido novo.
+  if(!motivo&&['pedir','ajustar','descartar','encerrar'].includes(acao))caixa.value='';
+  if(motivo){recusa=motivo;desenharNovo();desenharChat()}
 }
 async function atualizarPedido(){
   await lerPedido();

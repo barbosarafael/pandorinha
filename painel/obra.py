@@ -6,7 +6,7 @@ A situação fica em painel/dados/obra.json (fora do Git)."""
 import contextlib, importlib.util, io, json, os, queue, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 from pathlib import Path
 
-import conferencia, estado, ideias, pedido
+import conferencia, conversa, estado, ideias, pedido
 
 GH = "gh"
 HOOK = ".claude/hooks/bloquear_merge.py"
@@ -775,6 +775,21 @@ def finalizar(o, fim, motivo):
             o.update(situacao="interrompida", motivo="O painel foi desligado durante a construção. Nada do que foi "
                                                      "feito foi apagado e nada será retomado sozinho.")
         guardar(o)
+        contar_o_fim(o)
+
+
+def contar_o_fim(o):
+    """Como terminou, na conversa: o parecer (com antes e depois) ou o motivo da parada."""
+    extra = {"obra": {k: o[k] for k in ("situacao", "tipo", "tentativas", "seguranca", "pr")}}
+    if not o["tipo"] and o["situacao"] in ("entregue", "reprovado"):
+        try:
+            e = json.loads(estado.ARQUIVO.read_text())
+            if e.get("parecer"):
+                extra.update(parecer=e["parecer"], visual=e.get("visual"))
+        except (OSError, ValueError):
+            pass
+    # Na entrega e no bloqueio os detalhes ficam no que a tela mostra junto dos botões.
+    conversa.dizer("pandorinha", "" if o["situacao"] in ("entregue", "bloqueado") else o["motivo"], **extra)
 
 
 # --- ações da pessoa ---
@@ -810,6 +825,8 @@ def conferir_entrega(lista):
 def registrar(o):
     """Os mesmos registros que o terminal faz antes de construir."""
     estado.gravar("novo", [" ".join(o["pedido"].split())])
+    with contextlib.suppress(OSError, ValueError, KeyError):
+        conversa.andamento(json.loads(estado.ARQUIVO.read_text())["pedido"])
     if o["tipo"]:  # sem correção nem entrega de lista
         estado.gravar("liberar", [])
         estado.gravar("resultado", ["planejador", o["texto"]])
@@ -885,6 +902,7 @@ def construir(ident, lista=None):
                 raise Recusado("Esse plano já não é o que está no painel.")
             guardar(o)
             pedido.arquivo_aprovado().unlink()
+        conversa.dizer("eu", "Construir.")
         comecar_a_trabalhar(o)
     finally:
         preparo.release()
@@ -895,7 +913,7 @@ def nome_curto(texto):
     return "-".join(re.findall("[a-z0-9]+", simples)[:4])[:30] or "ideia"
 
 
-def guardar_texto(ident, tipo):
+def guardar_texto(ident, tipo, sozinho=False):
     """Começa o que só guarda: a lista aprovada ("lista") ou a ideia fora do marco ("depois")."""
     if not preparo.acquire(blocking=False):
         raise Recusado("Já estou preparando uma construção.")
@@ -926,6 +944,11 @@ def guardar_texto(ident, tipo):
                 raise Recusado("Esse plano já não é o que está no painel.")
             guardar(o)
             pedido.atual = None
+            pedido.guardar_aberto()
+        if sozinho:
+            conversa.dizer("pandorinha", 'Vou guardar a ideia em "Depois".')
+        else:
+            conversa.dizer("eu", "Aprovo a lista." if tipo == "lista" else 'Guardar em "Depois".')
         comecar_a_trabalhar(o)
     finally:
         preparo.release()
@@ -934,10 +957,13 @@ def guardar_texto(ident, tipo):
 def depois_sozinho(item):
     """Chamado quando o plano chega fora do marco. Se não der para começar, a tela diz por quê."""
     try:
-        guardar_texto(item["id"], "depois")
+        guardar_texto(item["id"], "depois", sozinho=True)
     except Exception as erro:
         with pedido.trava:
             item.update(preparando=False, motivo=f'Ainda não guardei em "Depois". {erro}')
+            if pedido.atual is item:
+                pedido.guardar_aberto()
+                conversa.dizer("pandorinha", item["motivo"])
 
 
 pedido.ao_sair_do_marco = depois_sozinho
@@ -955,6 +981,9 @@ def mesmo_assim(ident):
             pedido.atual = pedido.novo_item(o["pedido"], situacao="pronto", texto=o["texto"], liberado=True,
                                             entrega=o["lista"])
             arquivo().unlink()
+            pedido.guardar_aberto()
+            conversa.dizer("eu", "Construir mesmo assim.")
+            pedido.contar_o_plano(pedido.atual)
         estado.gravar("liberar", [])
 
 
@@ -1079,6 +1108,7 @@ def tentar(ident):
         with trava:
             guardar(o)
             atual = o
+            conversa.dizer("eu", "Tentar de novo.")
             o["thread"].start()
     finally:
         preparo.release()
@@ -1092,6 +1122,7 @@ def cancelar(ident):
         if o["etapa"] == "pr":
             raise Recusado("A PR já está sendo aberta: espere terminar.")
         o.update(parar="cancelada", situacao="cancelando")
+        conversa.dizer("eu", "Cancelar a construção.")
         matar_tudo(o["processo"])
 
 
@@ -1111,6 +1142,7 @@ def encerrar(ident):
             if e.get("aguardando") in VEZES:
                 estado.gravar("liberar", [])
         arquivo().unlink()
+        conversa.limpar()
 
 
 def desligar():

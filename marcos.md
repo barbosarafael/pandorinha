@@ -41,11 +41,11 @@ Nesta ordem:
 
 - [x] Agente de segurança que confere se está tudo certo no que vai ser entregue
 - [x] Menos aprovações enquanto o Construtor trabalha
-- [ ] Tela minimalista
+- [x] Tela minimalista
 - [ ] Aviso no computador quando a fábrica precisar da pessoa
 - [ ] Fila de pedidos
-- [ ] Backlog na tela
-- [ ] Ajustar o plano conversando
+- [x] Backlog na tela
+- [x] Ajustar o plano conversando
 - [ ] Anexar print no pedido
 - [ ] Desfazer uma entrega (o merge segue sendo da pessoa)
 

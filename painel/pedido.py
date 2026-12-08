@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Pedido feito pelo painel: aciona o Claude só para planejar, sem poder alterar o projeto.
-O pedido e o plano ficam só na memória do painel: descartar ou desligar o painel apaga.
-Só o plano aprovado é guardado em painel/dados/ (fora do Git). Só obra.py aciona quem altera o projeto."""
+O pedido e o plano em aberto são guardados em painel/dados/ (fora do Git): sobrevivem a desligar o painel,
+sem retomar nada sozinho; descartar apaga. Só obra.py aciona quem altera o projeto."""
 import json, os, secrets, signal, subprocess, threading
 from pathlib import Path
 
-import estado
+import conversa, estado
 
 CLAUDE = "claude"
 LIMITE = 600  # segundos de planejamento antes de desistir
@@ -101,6 +101,57 @@ def aprovado():
                 "motivo": "Não consegui ler o plano aprovado guardado."}
 
 
+def arquivo_aberto():
+    """O pedido ainda não aprovado, para sobreviver a desligar o painel."""
+    return estado.DADOS / "aberto.json"
+
+
+def guardar_aberto():
+    """Espelha o pedido em memória; chamado com a trava a cada mudança."""
+    arquivo = arquivo_aberto()
+    try:
+        if not atual:
+            arquivo.unlink(missing_ok=True)
+            return
+        arquivo.parent.mkdir(exist_ok=True)
+        tmp = arquivo.with_suffix(".tmp")
+        tmp.write_text(json.dumps({k: atual[k] for k in (*CAMPOS, "contexto")}, ensure_ascii=False))
+        os.replace(tmp, arquivo)
+    except OSError:
+        pass
+
+
+def restaurar():
+    """Ao ligar o painel: o pedido em aberto volta parado. Nada é retomado nem começa sozinho."""
+    global atual
+    with trava:
+        if atual or arquivo_obra().exists() or aprovado():
+            return
+        try:
+            d = json.loads(arquivo_aberto().read_text())
+            item = novo_item(str(d["pedido"]), **{k: d[k] for k in (*CAMPOS, "contexto") if k != "pedido"})
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, KeyError, TypeError):
+            item = novo_item("", situacao="falhou", motivo="Não consegui ler o plano em aberto guardado.")
+        aviso = ""
+        if item["situacao"] == "planejando":
+            if item["texto"]:
+                aviso = "Ajuste não aplicado, o plano anterior continua. O painel foi desligado durante o ajuste."
+                item.update(situacao="pronto", motivo=aviso)
+            else:
+                aviso = "Sem plano: o painel foi desligado durante o planejamento."
+                item.update(situacao="falhou", motivo=aviso)
+        elif item["preparando"]:
+            aviso = 'Ainda não guardei em "Depois". O painel foi desligado.'
+            item["motivo"] = aviso
+        item["preparando"] = False
+        atual = item
+        guardar_aberto()
+    if aviso:
+        conversa.dizer("pandorinha", aviso)
+
+
 def situacao():
     with trava:
         s = {k: atual[k] for k in CAMPOS} if atual else aprovado()
@@ -152,6 +203,8 @@ def criar(texto, entrada, com_senha, **extras):
     with trava:
         conferir_livre()
         atual = item = novo_item(texto, senha=com_senha, **extras)
+        conversa.nova(texto)
+        guardar_aberto()
     iniciar(item, entrada)
 
 
@@ -171,6 +224,8 @@ def ajustar(ident, texto, com_senha=False):
     with trava:
         item = na_tela(ident)
         item.update(situacao="planejando", motivo="", processo=None, senha=com_senha, preparando=False)
+        conversa.dizer("eu", texto)
+        guardar_aberto()
         entrada = (f"Pedido da pessoa:\n{item['contexto'] or item['pedido']}\n\nPlano atual:\n{item['texto']}\n\n"
                    f"Ajuste pedido:\n{texto}\n\nResponda com o plano (ou a lista) inteiro, já ajustado.")
     iniciar(item, entrada)
@@ -191,6 +246,8 @@ def aprovar(ident):
                                   ensure_ascii=False))
         os.replace(tmp, arquivo)
         atual = None
+        guardar_aberto()
+        conversa.dizer("eu", "Aprovo o plano.")
 
 
 def descartar(ident):
@@ -200,10 +257,13 @@ def descartar(ident):
         if atual and atual["id"] == ident:
             matar(atual["processo"])
             atual = None
+            guardar_aberto()
+            conversa.limpar()
             return
         guardado = None if atual else aprovado()
         if guardado and guardado["id"] == ident:
             arquivo_aprovado().unlink()
+            conversa.limpar()
             return
         if atual or guardado or ident != "terminal":
             raise Recusado("Esse pedido já não está mais no painel.")
@@ -300,6 +360,18 @@ def plano_da_resposta(saida, erros, codigo):
     raise Recusado("o Claude não entregou o plano: " + detalhe)
 
 
+def contar_o_plano(item):
+    """O que chegou do planejamento: o erro, o motivo de ficar fora do marco, o plano ou a lista."""
+    if item["motivo"]:
+        conversa.dizer("pandorinha", item["motivo"])
+        return
+    tipo = tipo_de(item["texto"], item["liberado"])
+    if tipo == "fora":
+        conversa.dizer("pandorinha", "FORA DO MARCO: " + motivo_fora(item["texto"]))
+    else:
+        conversa.dizer("pandorinha", item["texto"], titulo="LISTA (ideia grande)" if tipo == "lista" else "PLANO")
+
+
 def planejar(item, entrada):
     try:
         conferir_assinatura()
@@ -328,9 +400,13 @@ def planejar(item, entrada):
             else:
                 fim = {"situacao": "pronto", "motivo": f"Ajuste não aplicado, o plano anterior continua. {fim['motivo']}"}
         item.update(fim)
+        na_conversa = atual is item  # desligado ou descartado: nada mais é registrado
         # Como no terminal, guardar em "Depois" começa sozinho; só para quem pediu com a senha.
         sozinho = bool(ao_sair_do_marco and atual is item and item["senha"] and fim["situacao"] == "pronto"
                        and not fim.get("motivo") and tipo_de(item["texto"], item["liberado"]) == "fora")
         item["preparando"] = sozinho
+        if na_conversa:
+            guardar_aberto()
+            contar_o_plano(item)
     if sozinho:
         ao_sair_do_marco(item)

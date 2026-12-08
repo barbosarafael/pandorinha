@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "painel"))
-import estado, pedido, servidor
+import conversa, estado, pedido, servidor
 
 CONTA = {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "pro"}
 FALSO = """#!{python}
@@ -252,6 +252,69 @@ class Decidir(Base):
         raiz = Path(__file__).resolve().parent.parent
         self.assertIn("painel/dados/", (raiz / ".gitignore").read_text().splitlines())
         self.assertEqual(pedido.arquivo_aprovado().parent, estado.DADOS)
+
+
+class Conversa(Base):
+    def falas(self):
+        return [(m["quem"], m["texto"]) for m in conversa.ler()["mensagens"]]
+
+    def religar(self):
+        pedido.encerrar()
+        pedido.restaurar()
+        return pedido.situacao()
+
+    def test_pedido_ajustes_e_aprovacao_em_ordem_apos_religar(self):
+        pedido.pedir("quero um botão")
+        s = self.terminar()
+        for ajuste in ("azul", "aprovado"):
+            pedido.ajustar(s["id"], ajuste)
+            s = self.terminar()
+        self.assertFalse(pedido.arquivo_aprovado().exists())  # escrever "aprovado" não aprova
+        antes = self.falas()
+        depois = self.religar()
+        self.assertEqual((depois["situacao"], depois["texto"], depois["id"]), ("pronto", s["texto"], s["id"]))
+        self.assertEqual(self.falas(), antes)
+        pedido.aprovar(s["id"])
+        plano = ("pandorinha", "PLANO completo")
+        self.assertEqual(self.falas(), [("eu", "quero um botão"), plano, ("eu", "azul"), plano, ("eu", "aprovado"),
+                                        plano, ("eu", "Aprovo o plano.")])
+        self.assertFalse(pedido.arquivo_aberto().exists())
+
+    def test_ajuste_que_falha_mostra_o_erro_e_mantem_o_plano(self):
+        pedido.pedir("um")
+        s = self.terminar()
+        self.modo("falha")
+        pedido.ajustar(s["id"], "x")
+        self.assertEqual(self.terminar()["texto"], s["texto"])
+        self.assertIn("Ajuste não aplicado", self.falas()[-1][1])
+
+    def test_desligar_planejando_nao_retoma(self):
+        self.modo("demora")
+        pedido.pedir("um")
+        self.esperar(self.chamada)
+        (self.pasta / "chamada.json").unlink()
+        s = self.religar()
+        self.assertEqual(s["situacao"], "falhou")
+        self.assertIn("desligado", self.falas()[-1][1])
+        self.assertIsNone(self.chamada())
+
+    def test_cancelar_limpa_e_nova_demanda_comeca_vazia(self):
+        pedido.pedir("um")
+        pedido.descartar(self.terminar()["id"])
+        self.assertEqual(self.falas(), [])
+        conversa.dizer("pandorinha", "sobra da anterior")
+        pedido.pedir("dois")
+        self.terminar()
+        self.assertEqual(self.falas()[0], ("eu", "dois"))
+        self.assertNotIn(("pandorinha", "sobra da anterior"), self.falas())
+
+    def test_livre_so_mostra_a_conversa_da_ultima_demanda(self):
+        conversa.nova("um")
+        conversa.andamento("um")
+        for registrado, quantas in (("um", 1), ("do terminal", 0)):
+            estado.ARQUIVO.write_text(json.dumps({**estado.vazio(), "pedido": registrado}))
+            self.assertEqual(len(servidor.mensagens("livre")), quantas)
+        self.assertEqual(servidor.mensagens("terminal"), [])
 
 
 class Assinatura(Base):

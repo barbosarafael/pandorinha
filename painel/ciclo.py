@@ -3,7 +3,7 @@ Só consulta o GitHub e traz a main (sem descartar nada): nunca faz merge nem en
 Na dúvida, nada é contado nem atualizado."""
 import json, os, subprocess, sys, threading, time
 
-import estado, obra
+import conversa, estado, obra
 
 INTERVALO = 15  # segundos entre as consultas ao GitHub
 PAUSA = 3       # segundos para a tela mostrar o merge antes de o painel sair do ar
@@ -37,6 +37,11 @@ def guardar(dados):
 def marcar(ident, fase, motivo=""):
     global memo
     memo = {"id": ident, "fase": fase, "motivo": motivo}
+
+
+def numero(pr):
+    fim = str(pr).rsplit("/", 1)[-1]
+    return f" #{fim}" if fim.isdigit() else ""
 
 
 def visao(o):
@@ -103,13 +108,16 @@ def passo():
             if not registrar(o["pr"]):
                 return marcar(o["id"], "sem_conferir", SEM_CONFERIR)
             if merge[0] == "CLOSED":
+                conversa.dizer("pandorinha", f"PR{numero(o['pr'])} fechada sem merge. Nada foi contado.")
                 return marcar(o["id"], "fechada")
+            conversa.dizer("pandorinha", "MERGE CONFIRMADO. Atualizando o painel...")
             marcar(o["id"], "atualizando")
             time.sleep(PAUSA)
             try:
                 atualizar_projeto()
                 guardar({"situacao": "religando", "obra": o["id"], "pr": o["pr"]})
             except (obra.Falhou, obra.Recusado, OSError, subprocess.SubprocessError) as erro:
+                conversa.dizer("pandorinha", f"MERGE CONFIRMADO, mas o painel não se atualizou. Motivo: {erro}")
                 return marcar(o["id"], "falhou", str(erro))
             marcar(o["id"], "religando")
             if ao_religar:
@@ -137,6 +145,7 @@ def tentar(ident):
     if memo["id"] != ident or memo["fase"] != "falhou" or not entregue(ident):
         raise obra.Recusado("Não há atualização esperando uma nova tentativa.")
     marcar(ident, "atualizando")
+    conversa.dizer("eu", "Tentar atualizar.")
     threading.Thread(target=conferir, daemon=True).start()
 
 
@@ -149,6 +158,7 @@ def ao_ligar():
     if o and o["id"] == d.get("obra"):
         obra.arquivo().unlink()
     guardar({"situacao": "no_ar", "pr": d.get("pr", "")})
+    conversa.dizer("pandorinha", f"Versão nova no ar. PR{numero(d.get('pr', ''))} entregue.")
 
 
 def no_ar():

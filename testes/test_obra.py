@@ -284,6 +284,17 @@ class Obra(Projeto):
         self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
         self.assertEqual(self.linhas("respostas"), ["deny", "deny", "allow"])
 
+    def test_a_conversa_guarda_a_decisao_e_o_parecer(self):
+        self.aprovado()
+        obra.construir("p1")
+        o = self.ate_o_fim()
+        falas = obra.conversa.ler()["mensagens"]
+        self.assertEqual([m["quem"] for m in falas[-2:]], ["eu", "pandorinha"])
+        self.assertEqual((falas[-1]["parecer"]["mudou"], falas[-1]["obra"]["pr"]), ("Mudou.", PR))
+        self.assertEqual(len(servidor.mensagens("livre")), len(falas))
+        obra.encerrar(o["id"])
+        self.assertEqual(obra.conversa.ler()["mensagens"], [])
+
     def test_a_tela_avisa_a_permissao_total_e_nao_pergunta(self):
         tela = (RAIZ / "painel" / "index.html").read_text()
         self.assertIn("Permissão total: os agentes não vão pedir sua aprovação.", tela)
