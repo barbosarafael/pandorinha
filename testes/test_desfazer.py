@@ -1,4 +1,4 @@
-"""Desfazer a entrega mais recente. Claude, gh e GitHub são falsos e o projeto é uma cópia temporária:
+"""Desfazer uma entrega.Claude, gh e GitHub são falsos e o projeto é uma cópia temporária:
 nenhum merge real acontece."""
 import subprocess, sys, unittest
 from pathlib import Path
@@ -71,7 +71,7 @@ class Desfazer(Projeto):
         self.assertEqual((lista["entregas"][0]["situacao"], lista["concluida"]), ("proxima", False))
         ciclo.ao_ligar()
         obra.atual = None
-        with self.assertRaisesRegex(pedido.Recusado, "mais recente"):
+        with self.assertRaisesRegex(pedido.Recusado, "já foi desfeita"):
             obra.desfazer(99)
 
     def test_pr_fechada_mantem_a_entrega(self):
@@ -82,12 +82,54 @@ class Desfazer(Projeto):
         ciclo.passo()
         self.assertIsNone(ideias.construidos()[0]["desfeita"])
 
-    def test_so_a_mais_recente(self):
+    def test_entrega_antiga_sai_e_as_posteriores_ficam(self):
         self.entrega(98, "a.txt")
         self.entrega(99, "b.txt")
-        with self.assertRaisesRegex(pedido.Recusado, "mais recente"):
-            obra.desfazer(98)
+        obra.desfazer(98)
+        s = self.ate_o_fim()
+        self.assertEqual(s["situacao"], "entregue", s["motivo"])
+        self.assertEqual(self.git("diff", "--name-status", f"main..{s['branch']}"), "D\ta.txt")
+        self.no_github(100, s["branch"], s["pedido"])
+        self.git("pull", "-q", "--ff-only")
+        self.assertEqual([(x["numero"], bool(x["desfeita"])) for x in ideias.construidos()],
+                         [(99, False), (98, True)])
+
+    def test_fora_de_construidos_nao_comeca(self):
+        self.entrega()
+        with self.assertRaisesRegex(pedido.Recusado, "não está em Construídos"):
+            obra.desfazer(7)
         self.assertEqual((obra.situacao(), self.branches_da_volta()), (None, ""))
+
+    def backlog(self, antes, da_entrega, depois):
+        """O marcos.md antes da entrega 98, com ela e com o que entrou depois."""
+        self.entrega(97, "marcos.md", antes)
+        self.entrega(98, "marcos.md", da_entrega)
+        self.entrega(99, "marcos.md", depois)
+
+    def marcos_da_volta(self):
+        obra.desfazer(98)
+        s = self.ate_o_fim()
+        self.assertEqual(s["situacao"], "entregue", s["motivo"])
+        self.assertEqual(self.git("diff", "--name-only", f"main..{s['branch']}"), "marcos.md")
+        return self.git("show", f"{s['branch']}:marcos.md")
+
+    def test_marcar_outros_itens_nao_impede(self):
+        self.backlog("## Ideias\n\n- [ ] um\n- [ ] dois\n", "## Ideias\n\n- [x] um\n- [ ] dois\n",
+                     "## Ideias\n\n- [x] um\n- [x] dois\n- [ ] três\n")
+        self.assertEqual(self.marcos_da_volta(), "## Ideias\n\n- [ ] um\n- [x] dois\n- [ ] três")
+
+    def test_marca_alheia_nao_impede_entrega_que_mudou_mais_que_marcas(self):
+        self.backlog("texto\n\n## Ideias\n\n- [ ] um\n- [ ] dois\n",
+                     "texto novo\n\n## Ideias\n\n- [x] um\n- [ ] dois\n",
+                     "texto novo\n\n## Ideias\n\n- [x] um\n- [x] dois\n")
+        self.assertEqual(self.marcos_da_volta(), "texto\n\n## Ideias\n\n- [ ] um\n- [x] dois")
+
+    def test_item_reescrito_depois_e_conflito(self):
+        self.backlog("## Ideias\n\n- [ ] um\n", "## Ideias\n\n- [x] um\n", "## Ideias\n\n- [x] outro nome\n")
+        with self.assertRaisesRegex(pedido.Recusado, "mesmos trechos.*marcos.md"):
+            obra.desfazer(98)
+        self.assertEqual((obra.situacao(), self.branches_da_volta(), self.git("status", "--porcelain"),
+                          self.git("branch", "--show-current")), (None, "", "", "main"))
 
     def test_conflito_explica_e_nao_cria_nada(self):
         self.entrega()

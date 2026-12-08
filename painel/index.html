@@ -602,7 +602,6 @@ function desenharDesfazer(d,linha,x){
     b.disabled=!!impedido;
     b.onclick=()=>{desfazendo=x.numero;semDesfazer='';redesenharIdeias()};
     linha.append(b);
-    if(impedido)d.append(el('p','sub',SEM_DESFAZER));
     return;
   }
   const c=el('div'),sim=el('button','copiar comecar','Confirmar'),nao=el('button','copiar comecar','Voltar');
@@ -623,6 +622,8 @@ function desenharConstruidos(concluidas){
   const d=document.getElementById('construidos'),feitos=marcos&&marcos.construidos;
   d.replaceChildren();
   let resto=concluidas;
+  // O motivo de os botões estarem apagados aparece uma vez só, no topo.
+  if(senha&&doPainel&&impedimento()&&(feitos||[]).some(x=>!x.desfeita))d.append(el('p','sub',SEM_DESFAZER));
   for(const x of feitos||[]){
     const url='https://github.com/barbosarafael/pandorinha/pull/'+x.numero;
     for(const c of resto.filter(c=>c.prs.includes(url)))d.append(c.cartao);
@@ -633,7 +634,7 @@ function desenharConstruidos(concluidas){
     a.href='https://github.com/barbosarafael/pandorinha/pull/'+n;a.target='_blank';a.rel='noopener noreferrer';
     fim.append(volta?'Desfeita · ':'',a,' · '+((volta||x).data||'data indisponível'));
     l.append(el('span','',(volta?'↩ ':'✓ ')+x.titulo),fim);d.append(l);
-    if(x===feitos[0]&&!volta&&senha&&doPainel)desenharDesfazer(d,l,x);
+    if(!volta&&senha&&doPainel)desenharDesfazer(d,l,x);
   }
   for(const c of resto)d.append(c.cartao);
   if(marcos&&!feitos)d.append(el('p','','Não foi possível ler o que foi construído agora.'));

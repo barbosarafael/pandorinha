@@ -61,6 +61,20 @@ def backlog():
     return [{"marco": secao, "nome": nome} for _, secao, feito, nome in itens(linhas) if not feito]
 
 
+def marcas(linhas):
+    """{nome: feito} dos itens do Backlog."""
+    return {nome: feito for *_, feito, nome in itens(linhas)}
+
+
+def com_marcas(linhas, novas):
+    """As linhas com a marca de feito pedida nos itens citados; o resto fica igual."""
+    saida = list(linhas)
+    for n, _, feito, nome in itens(linhas):
+        if novas.get(nome, feito) != feito:
+            saida[n] = f"- [{'x' if novas[nome] else ' '}]{linhas[n][5:]}"
+    return saida
+
+
 def com_ideia(texto, ideia):
     """O marcos.md com a ideia no fim da seção Ideias, criada no fim do arquivo se não houver."""
     linhas = texto.rstrip("\n").split("\n")
