@@ -591,7 +591,30 @@ function desenharBacklog(){
     const [botao,motivo]=acoes.children;
     if(botao)l.append(botao);
     if(motivo)d.append(motivo);
+    if(botao)desenharRemover(d,l,x);
   }
+}
+// Remover pede confirmação: a tarefa que a pessoa está confirmando e a recusa do painel.
+let removendo='',semRemover='';
+function desenharRemover(d,linha,x){
+  const chave=x.marco+'/'+x.nome,impedido=impedimento();
+  const b=el('button','copiar comecar','Remover');
+  b.disabled=!!impedido;
+  b.onclick=()=>{removendo=chave;semRemover='';redesenharIdeias()};
+  linha.append(b);
+  if(removendo!==chave)return;
+  const c=el('div'),sim=el('button','copiar comecar','Confirmar'),nao=el('button','copiar comecar','Voltar');
+  sim.disabled=!!impedido;
+  sim.onclick=async()=>{
+    sim.disabled=nao.disabled=true;semRemover='';
+    const motivo=await postar('remover-item',{marco:x.marco,nome:x.nome});
+    if(motivo)semRemover=motivo;else{removendo='';scrollTo(0,0)}
+    redesenharIdeias();
+  };
+  nao.onclick=()=>{removendo='';semRemover='';redesenharIdeias()};
+  c.append(el('p','','Remover "'+x.nome+'"? Só vale após o seu merge.'),sim,nao);
+  if(semRemover)c.append(el('p','alerta',semRemover));
+  c.style.paddingBottom='10px';d.append(c);
 }
 // Desfazer pede confirmação: a PR da entrega que a pessoa está confirmando e a recusa do painel.
 let desfazendo=0,semDesfazer='';
@@ -690,6 +713,7 @@ const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Const
 // O que só guarda texto tem outros títulos.
 const GUARDA={lista:{nome:'LISTA',construindo:'Guardando a lista',entregue:'LISTA GUARDADA: PR aberta'},
   ideia:{nome:'IDEIA',construindo:'Guardando no Backlog',entregue:'IDEIA GUARDADA: PR aberta'},
+  remover:{construindo:'Removendo do Backlog',entregue:'REMOÇÃO PRONTA: PR aberta',reprovado:'TAREFA NÃO REMOVIDA: reprovada na revisão'},
   desfazer:{construindo:'Desfazendo a entrega',entregue:'VOLTA PRONTA: PR aberta',reprovado:'ENTREGA NÃO DESFEITA: reprovada na revisão'}};
 function tituloDaObra(p){
   if(p.situacao==='bloqueado')return BLOQUEIO[(p.seguranca||{}).situacao]||BLOQUEIO.incompleta;
@@ -703,7 +727,7 @@ function tituloDaObra(p){
 }
 // A PR do que só guarda texto: o link, o aviso de fábrica alterada e de quem é o merge.
 function desenharGuardada(d,p){
-  const linha=el('p','',p.tipo==='lista'?'Lista guardada:':p.tipo==='desfazer'?'Volta preparada:':'Ideia guardada:');
+  const linha=el('p','',p.tipo==='lista'?'Lista guardada:':p.tipo==='desfazer'?'Volta preparada:':p.tipo==='remover'?'Remoção preparada:':'Ideia guardada:');
   const m=typeof p.pr==='string'&&p.pr.match(PR);
   if(m){
     const a=el('a','acao','Abrir PR #'+m[1]);
@@ -714,6 +738,7 @@ function desenharGuardada(d,p){
   desenharAvisos(d,p.seguranca);
   d.append(linha,el('p','',p.tipo==='desfazer'?'A entrega só é desfeita com o seu merge, no GitHub. Antes, leia o parecer, o antes e depois e os avisos desta mensagem.':
     p.tipo==='lista'?'A lista só vale depois do seu merge, no GitHub. Nada foi construído.':
+    p.tipo==='remover'?'A tarefa só some do Backlog depois do seu merge, no GitHub. Nada foi construído.':
     'A ideia só aparece no Backlog depois do seu merge, no GitHub. Nada foi construído.'));
 }
 // O que o painel sabe do merge. Enquanto a PR está aberta, tudo o que a entrega mostra continua.
@@ -750,8 +775,9 @@ function ondeParou(p){
   const s=(p.seguranca||{}).situacao;
   const seguranca=p.situacao==='bloqueado'?(s==='bloqueado'?'bloqueou':s==='mudou'?'perdeu a validade':'não terminou'):
     p.etapa==='pr'||LIBERAM.includes(s)?'ok':p.etapa==='seguranca'?parou:'não começou';
-  // No desfazer e na ideia quem prepara é o painel: não há Planejador nem Construtor.
+  // No desfazer, na ideia e na remoção quem prepara é o painel: não há Planejador nem Construtor.
   return [...(p.tipo==='desfazer'?['Volta preparada']:p.tipo==='ideia'?[p.etapa||p.passo==='revisor'?'Ideia anotada':'Ideia não anotada']:
+    p.tipo==='remover'?[p.etapa||p.passo==='revisor'?'Remoção anotada':'Remoção não anotada']:
     ['Planejador ok','Construtor '+construtor]),'Revisor '+revisor,'Segurança '+seguranca,
     ...(p.etapa==='pr'?['Abertura da PR '+parou]:[])].join(' | ');
 }
@@ -806,7 +832,7 @@ function desenharObra(d,p){
   }else if(!rodando){
     botao(botoes,p.situacao==='bloqueado'?'Encerrar':'Cancelar','encerrar',{id:p.id});
     // Reprovação ao guardar não tem nova tentativa: mostra o motivo e a branch.
-    const barrada=(p.tipo==='desfazer'||p.tipo==='ideia')&&(p.seguranca||{}).situacao==='bloqueado';
+    const barrada=['desfazer','ideia','remover'].includes(p.tipo)&&(p.seguranca||{}).situacao==='bloqueado';
     if(senha&&p.id!=='ilegivel'&&!barrada&&!(p.tipo&&p.situacao==='reprovado')){
       d.append(el('p','alerta',PERMISSAO));
       botao(botoes,'Tentar de novo','tentar',{id:p.id});
@@ -817,7 +843,7 @@ function desenharObra(d,p){
 const PERMISSAO='Permissão total: os agentes não vão pedir sua aprovação.';
 const SEM_COMECAR='Começar indisponível: já há uma demanda em andamento. Termine ou descarte antes.';
 const NA_BRANCH='Começar indisponível: o projeto está numa branch do terminal. Se o pedido de lá já terminou, volte para a main (git switch main).';
-const SO_O_MERGE=[VEZ_DO_MERGE,'fazer o merge da PR da lista','fazer o merge da PR da ideia'];
+const SO_O_MERGE=[VEZ_DO_MERGE,'fazer o merge da PR da lista','fazer o merge da PR da ideia','fazer o merge da PR que remove a tarefa'];
 const SEM_DESFAZER='Desfazer indisponível: o painel precisa estar livre.';
 // O que vale agora: avisos e botões. A caixa de texto fica fora e não é redesenhada.
 let doPainel=null,ultimoDoPainel,recusa='',copiado;

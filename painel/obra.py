@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Construção pelo painel: do Construir até a PR, o que só guarda uma lista ou uma ideia, e o desfazer de uma entrega. O painel é o coordenador: aciona um agente por vez.
+"""Construção pelo painel: do Construir até a PR, o que só guarda uma lista ou uma ideia, a remoção de uma tarefa do Backlog e o desfazer de uma entrega. O painel é o coordenador: aciona um agente por vez.
 Quem constrói e quem revisa roda com permissão total, sem perguntar nada; a Segurança só lê.
 Nunca faz merge. Na dúvida, não começa.
 A situação fica em painel/dados/obra.json (fora do Git)."""
@@ -17,11 +17,12 @@ CARREGADOS = (".claude/settings.json", ".claude/hooks", ".claude/rules", ".claud
 SO_DO_PAINEL = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(python3 painel/rotina.py pr *)"]
 VEZ_DO_MERGE = "revisar e fazer o merge da PR"
 VEZ_DA_REVISAO = "decidir sobre a revisão"
-# O que só guarda texto (tipo "lista" ou "ideia") e o que desfaz uma entrega ("desfazer") não são entrega:
-# não mexem no placar.
+# O que só guarda texto (tipo "lista" ou "ideia"), o que remove uma tarefa do Backlog ("remover") e o que
+# desfaz uma entrega ("desfazer") não são entrega: não mexem no placar.
 VEZ_AO_GUARDAR = {"lista": "fazer o merge da PR da lista",
                   "ideia": "fazer o merge da PR da ideia",
-                  "desfazer": "fazer o merge da PR que desfaz a entrega"}
+                  "desfazer": "fazer o merge da PR que desfaz a entrega",
+                  "remover": "fazer o merge da PR que remove a tarefa"}
 VEZ_DA_RECUSA = "ver no painel por que a revisão não passou"
 VEZ_DO_BLOQUEIO = "ver no painel por que a Segurança não liberou a PR"
 VEZES = (VEZ_DO_MERGE, VEZ_DA_REVISAO, VEZ_DA_RECUSA, VEZ_DO_BLOQUEIO, *VEZ_AO_GUARDAR.values())
@@ -34,6 +35,7 @@ BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
          "pr_tentada": False, "tipo": "", "fabrica": [],
          "item": "",  # o item do Backlog que o painel marca como feito dentro da PR
+         "marco": "",  # a seção do Backlog da tarefa que está sendo removida
          "imagens": [],  # anexadas ao pedido: o Construtor e o Revisor as recebem
          "resposta": None,  # o que o Revisor respondeu, quando o painel parou na revisão
          "seguranca": None,  # o que a conferência de segurança decidiu (nunca o texto do agente)
@@ -516,6 +518,23 @@ def anotar_ideia(o):
     anotar(o, passo="revisor")
 
 
+def anotar_remocao(o):
+    """Tira do marcos.md só a tarefa escolhida: quem escreve é o painel, não um agente.
+    Repetir não muda nada."""
+    arquivo = estado.RAIZ / "marcos.md"
+    texto = arquivo.read_bytes().decode()
+    # Só tira com o arquivo ainda como na main: repetir não leva outra tarefa de mesmo nome.
+    if texto.strip() == git("show", f"{git('merge-base', 'main', 'HEAD')}:marcos.md"):
+        novo = ideias.sem_item(texto, o["marco"], o["texto"])
+        if novo == texto:
+            raise Falhou(f"Não achei a tarefa \"{o['texto']}\" no marcos.md para remover.")
+        arquivo.write_bytes(novo.encode())
+    if git("status", "--porcelain", "--", "marcos.md"):
+        git("commit", "-m", f"Remove do Backlog: {o['texto'][:60]}", "--", "marcos.md")
+    conferir_branch(o)
+    anotar(o, passo="revisor")
+
+
 def primeira_linha(texto):
     return next((x for x in texto.splitlines() if x.strip()), "").strip(" #*`_>")
 
@@ -571,6 +590,11 @@ def conferir_guardado(o, commit):
             return "A mudança não é só um arquivo novo de lista em entregas/."
         if git("show", f"{commit}:{mudancas[0][1]}").strip() != o["texto"].strip():
             return "A lista guardada não é idêntica à aprovada."
+    elif o["tipo"] == "remover":
+        antes = git("show", f"{git('merge-base', 'main', commit)}:marcos.md")
+        if (mudancas != [["M", "marcos.md"]]
+                or git("show", f"{commit}:marcos.md") != ideias.sem_item(antes, o["marco"], o["texto"]).strip()):
+            return "A mudança não é só a retirada da tarefa escolhida do Backlog."
     else:
         antes = git("show", f"{git('merge-base', 'main', commit)}:marcos.md")
         if (mudancas != [["M", "marcos.md"]]
@@ -643,6 +667,9 @@ def descricao_da_pr(o):
                                     f"\n\n{o['texto']}")
     if o["tipo"] == "ideia":
         return f"Ideia: {resumo}", f"Só guarda a ideia no Backlog. Nada foi construído.\n\n{o['texto']}"
+    if o["tipo"] == "remover":
+        return (f"Remover do Backlog: {resumo}",
+                f"Só tira esta tarefa do Backlog. Nada foi construído.\n\n{o['texto']}")
     mudou = json.loads(estado.ARQUIVO.read_text())["parecer"]["mudou"]
     return (o["pedido"].strip().splitlines()[0][:70],
             f"## O que mudou\n{mudou}\n\n## Plano aprovado no painel\n{o['texto']}")
@@ -719,6 +746,9 @@ def pedidos_aos_agentes(o):
                 f"Confira a lista guardada na branch atual ({o['branch']}).\n\nLista aprovada:\n{o['texto']}")
     if o["tipo"] == "ideia":  # quem escreve é o painel: o Construtor não é acionado
         return "", f"Confira a ideia guardada no Backlog na branch atual ({o['branch']}).\n\nIdeia:\n{o['pedido']}"
+    if o["tipo"] == "remover":  # quem escreve é o painel: o Construtor não é acionado
+        return "", (f"Confira a tarefa removida do Backlog na branch atual ({o['branch']}).\n\n"
+                    f"Seção: {o['marco']}\nTarefa:\n{o['texto']}")
     plano = f"Plano aprovado:\n{o['texto']}\n\nPedido:\n{o['pedido']}"
     construir = (f"{plano}\n\nImplemente o plano na branch atual ({o['branch']}) e faça commit. "
                  "Não envie e não abra PR: o painel faz isso depois da revisão.")
@@ -746,6 +776,8 @@ def trabalhar(o):
         while True:
             if o["tipo"] == "ideia":
                 anotar_ideia(o)
+            elif o["tipo"] == "remover":
+                anotar_remocao(o)
             elif o["passo"] == "construtor":
                 correcao = f"\n\nA revisão reprovou. Corrija estes apontamentos:\n{o['parecer']}" if o["parecer"] else ""
                 if (o["seguranca"] or {}).get("situacao") == "bloqueado":
@@ -760,7 +792,7 @@ def trabalhar(o):
             if o["tipo"] == "desfazer" and conferir_branch(o) != o["base"]:
                 raise Falhou("A branch já não é só a volta preparada pelo painel.")
             marcar_item(o)
-            so_texto = o["tipo"] in ("lista", "ideia")
+            so_texto = o["tipo"] in ("lista", "ideia", "remover")
             aprovado, commit, parecer = (revisar_guardado if so_texto else revisar)(o, revisao + anterior)
             if aprovado:
                 break
@@ -780,7 +812,7 @@ def trabalhar(o):
                  passo="construtor" if r["situacao"] == "bloqueado" else "revisor")
         fim, motivo = "bloqueado", conferencia.resumo(r)
     except Reprovada as erro:
-        vezes = "a volta da entrega" if o["tipo"] == "desfazer" else "a ideia guardada" if o["tipo"] else "de novo" if o["tentativas"] else "duas vezes"
+        vezes = "a volta da entrega" if o["tipo"] == "desfazer" else "a remoção da tarefa" if o["tipo"] == "remover" else "a ideia guardada" if o["tipo"] else "de novo" if o["tentativas"] else "duas vezes"
         sobre_a_pr = ("A abertura da PR já foi tentada antes: confira no GitHub se ela existe."
                       if o["pr_tentada"] else "Nenhuma PR foi aberta.")
         fim, motivo = "reprovado", f"O Revisor reprovou {vezes}. {sobre_a_pr}\n{erro}"
@@ -1144,6 +1176,37 @@ def guardar_ideia(texto):
         preparo.release()
 
 
+def remover_item(marco, nome):
+    """Tira uma tarefa pendente do Backlog: segue para a revisão, a Segurança e a PR.
+    Ela só some do Backlog depois do merge da pessoa."""
+    if not preparo.acquire(blocking=False):
+        raise Recusado("Já estou preparando uma construção.")
+    try:
+        with pedido.trava:
+            pedido.conferir_livre()
+        preparar_projeto()
+        try:
+            marcos = (estado.RAIZ / "marcos.md").read_bytes().decode()
+            if not any((secao, x) == (marco, nome) and not feito
+                       for _, secao, feito, x in ideias.itens(marcos.split("\n"))):
+                raise Recusado("Não removi: esse item já não está no Backlog. Recarregue o painel.")
+            agentes, copia, modulo = equipe()
+        except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
+            raise Recusado(f"Não comecei: {erro}")
+        o = nova({**NOVOS, "tipo": "remover", "correcoes": 0, "marco": marco, "pedido": nome, "texto": nome,
+                  "etapa": "", "pr": "", "lista": None,
+                  "branch": f"pandorinha/retira-tarefa-{nome_curto(nome)}-{secrets.token_hex(2)}"},
+                 agentes, copia, modulo)
+        with pedido.trava:
+            pedido.conferir_livre()
+            guardar(o)
+        conversa.nova(nome)
+        conversa.dizer("eu", "Remover do Backlog.")
+        comecar_a_trabalhar(o)
+    finally:
+        preparo.release()
+
+
 def comecar(lista_id):
     """Pede o plano da próxima entrega de uma lista. Não marca nada: isso só ao construir."""
     if not preparo.acquire(blocking=False):
@@ -1227,8 +1290,8 @@ def tentar(ident):
         s = situacao()
         if (not s or s["id"] != ident or s["situacao"] not in PARADAS or ident == "ilegivel"
                 or (s["tipo"] and s["situacao"] == "reprovado")
-                # A volta e a ideia barradas não são "corrigidas": seriam outra coisa que não o confirmado.
-                or (s["tipo"] in ("desfazer", "ideia") and (s["seguranca"] or {}).get("situacao") == "bloqueado")):
+                # A volta, a ideia e a remoção barradas não são "corrigidas": seriam outra coisa que não o confirmado.
+                or (s["tipo"] in ("desfazer", "ideia", "remover") and (s["seguranca"] or {}).get("situacao") == "bloqueado")):
             raise Recusado("Essa construção não pode ser tentada de novo.")
         g = guardada()
         try:

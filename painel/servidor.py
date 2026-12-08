@@ -15,7 +15,7 @@ VERSAO = secrets.token_hex(8)
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
 COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-ideia",
-             "/comecar", "/comecar-item", "/atualizar", "/desfazer")
+             "/comecar", "/comecar-item", "/remover-item", "/atualizar", "/desfazer")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -47,7 +47,8 @@ OCUPADO = "Começar indisponível: já há uma demanda em andamento. Termine ou 
 NA_BRANCH = ("Começar indisponível: o projeto está numa branch do terminal. "
              "Se o pedido de lá já terminou, volte para a main (git switch main).")
 # Só falta o merge, que é da pessoa: o pedido do terminal já terminou.
-SO_O_MERGE = (obra.VEZ_DO_MERGE, obra.VEZ_AO_GUARDAR["lista"], obra.VEZ_AO_GUARDAR["ideia"])
+SO_O_MERGE = (obra.VEZ_DO_MERGE, obra.VEZ_AO_GUARDAR["lista"], obra.VEZ_AO_GUARDAR["ideia"],
+              obra.VEZ_AO_GUARDAR["remover"])
 
 
 def conferir_terminal_livre():
@@ -214,6 +215,10 @@ class Quieto(SimpleHTTPRequestHandler):
             elif self.path == "/comecar-item":
                 conferir_terminal_livre()
                 comecar_item(dados.get("nome"), com_senha)
+                ciclo.esquecer()
+            elif self.path == "/remover-item":
+                conferir_terminal_livre()
+                obra.remover_item(dados.get("marco"), dados.get("nome"))
                 ciclo.esquecer()
             elif self.path == "/comecar":
                 conferir_terminal_livre()
