@@ -16,7 +16,7 @@ VERSAO = secrets.token_hex(8)
 SENHA = secrets.token_urlsafe(16)
 COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-ideia",
              "/comecar", "/comecar-item", "/remover-item", "/atualizar", "/desfazer",
-             "/fila", "/fila-continuar", "/fila-pular", "/fila-encerrar")
+             "/fila", "/fila-continuar", "/fila-pular", "/fila-tirar", "/fila-encerrar")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -235,6 +235,8 @@ class Quieto(SimpleHTTPRequestHandler):
                 fila.continuar(dados.get("id"), conferir_terminal_livre)
             elif self.path == "/fila-pular":
                 fila.pular(dados.get("id"), conferir_terminal_livre)
+            elif self.path == "/fila-tirar":
+                fila.tirar(dados.get("id"), dados.get("nome"))
             elif self.path == "/fila-encerrar":
                 fila.encerrar(dados.get("id"))
             elif self.path == "/comecar":

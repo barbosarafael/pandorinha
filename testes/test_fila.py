@@ -115,12 +115,41 @@ class Fila(test_obra.Projeto):
         self.planejado()
         self.assertEqual(pedido.situacao()["item"], "B")
 
-    def test_encerrar_mantem_o_backlog_e_o_que_esta_no_painel(self):
+    def test_cancelar_mantem_o_backlog_e_o_que_esta_no_painel(self):
         self.comecar()
         fila.encerrar(fila.visao()["id"])
         self.assertIsNone(fila.visao())
         self.assertEqual(pedido.situacao()["item"], "A")
         self.assertEqual((self.repo / "marcos.md").read_text(), MARCOS)
+        self.ligar(self.entrou())  # o merge da que estava em andamento não puxa outra
+        self.assertEqual((pedido.situacao()["situacao"], len(self.linhas("planejamentos"))), ("livre", 1))
+
+    def test_tirar_uma_esperando_mantem_as_outras_e_nunca_a_planeja(self):
+        self.comecar()
+        fila.tirar(fila.visao()["id"], "B")
+        v = fila.visao()
+        self.assertEqual(([x["nome"] for x in v["itens"]], v["posicao"], v["total"]), (["A", "C"], 1, 2))
+        self.assertEqual((self.repo / "marcos.md").read_text(), MARCOS)
+        self.ligar(self.entrou())
+        self.planejado()
+        self.assertEqual((pedido.situacao()["item"], len(self.linhas("planejamentos"))), ("C", 2))
+
+    def test_tirar_com_a_fila_pausada_nao_comeca_nada(self):
+        self.comecar()
+        self.ligar(None, sozinho=False)
+        fila.tirar(fila.visao()["id"], "C")
+        self.assertEqual((fila.visao()["pausa"], self.marcas()), (fila.RELIGADA, ["Pausada", "Na fila"]))
+        self.assertEqual(len(self.linhas("planejamentos")), 1)
+
+    def test_a_da_vez_a_ja_feita_e_a_tela_antiga_nao_saem_por_tirar(self):
+        self.comecar()
+        ident = fila.visao()["id"]
+        self.ligar(self.entrou())
+        self.planejado()
+        for args in ((ident, "A"), (ident, "B"), (ident, "outra"), ("antiga", "C")):
+            with self.assertRaises(fila.Recusado):
+                fila.tirar(*args)
+        self.assertEqual([x["nome"] for x in fila.visao()["itens"]], ["A", "B", "C"])
 
     def test_a_ultima_conclui_a_fila(self):
         fila.comecar([TRES[0]], servidor.conferir_terminal_livre)
@@ -129,7 +158,7 @@ class Fila(test_obra.Projeto):
         self.assertIsNone(fila.visao())
 
     def test_as_rotas_exigem_senha(self):
-        for rota in ("/fila", "/fila-continuar", "/fila-pular", "/fila-encerrar"):
+        for rota in ("/fila", "/fila-continuar", "/fila-pular", "/fila-tirar", "/fila-encerrar"):
             self.assertIn(rota, servidor.COM_SENHA)
 
 

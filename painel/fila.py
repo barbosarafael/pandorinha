@@ -24,7 +24,7 @@ def arquivo():
 
 
 def ler():
-    """A fila guardada; None se não houver. Ilegível aparece pausada e sem tarefas: só dá para encerrar."""
+    """A fila guardada; None se não houver. Ilegível aparece pausada e sem tarefas: só dá para cancelar."""
     try:
         f = json.loads(arquivo().read_text())
         itens = [{"nome": str(x["nome"]), "situacao": str(x["situacao"]), "pr": str(x["pr"])} for x in f["itens"]]
@@ -114,7 +114,7 @@ def comecar(escolhidas, conferir):
         raise Recusado("Não comecei: não entendi o que pôr na fila. Recarregue o painel.")
     with trava:
         if arquivo().exists():
-            raise Recusado("Já há uma fila. Encerre antes de começar outra.")
+            raise Recusado("Já há uma fila. Cancele antes de começar outra.")
         conferir()
         try:
             backlog = ideias.backlog()
@@ -180,7 +180,7 @@ def pausada(passo):
     f = ler()
     item = da_vez(f)
     if not item:
-        raise Recusado("A fila não tem como seguir: use Encerrar fila.")
+        raise Recusado("A fila não tem como seguir: use Cancelar fila.")
     return f, item
 
 
@@ -238,6 +238,19 @@ def pular(passo, conferir):
         seguir(f, conferir, preparar=True)
     finally:
         trava.release()
+
+
+def tirar(ident, nome):
+    """Uma tarefa que está esperando sai da fila e continua no Backlog. A da vez só sai por Pular."""
+    with trava:
+        f = ler()
+        item = f and da_vez(f)
+        esperando = f["itens"][f["itens"].index(item) + 1:] if f and f["id"] == ident and item else []
+        saindo = next((x for x in esperando if x["nome"] == nome), None)
+        if not saindo:
+            raise Recusado("A fila mudou. Recarregue o painel.")
+        f["itens"].remove(saindo)
+        guardar(f)
 
 
 def encerrar(ident):
