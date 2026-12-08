@@ -5,7 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import anexos, ciclo, conversa, estado, ideias, obra, pedido
+import anexos, ciclo, consumo, conversa, estado, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
@@ -167,6 +167,12 @@ class Quieto(SimpleHTTPRequestHandler):
             except OSError:
                 return self.send_error(404)
             return self.enviar_bytes(corpo, "image/png" if caminho in FOTOS else "application/json; charset=utf-8")
+        if caminho == "/consumo.json":
+            try:
+                dados = consumo.visao()
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                return self.send_error(500)  # erro não pode parecer "sem consumo"
+            return self.responder(dados)
         if caminho not in ("/ideias.json", "/marcos.json"):
             return self.send_error(404)
         try:

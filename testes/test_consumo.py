@@ -181,6 +181,49 @@ class Consumo(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
         self.assertIn('"m1"', (copia / "dados" / "consumo.jsonl").read_text())
 
+    def test_visao_da_tela_junta_painel_e_terminal_e_as_somas_fecham(self):
+        self.exemplo()
+        self.conversa("s2", resposta("velha", 50), cwd="/home/x/orca/workspaces/pandorinha/trout")
+        m = gasto.Medidor("p1", "um botão\nSEGREDO na segunda linha", "construtor")
+        m.ler({"type": "result", "session_id": "do-painel",
+               "usage": {"input_tokens": 5, "output_tokens": 2, "cache_read_input_tokens": 100}})
+        m.terminar()
+        gasto.Medidor("p1", "um botão", "revisor")  # começou e não terminou
+        self.conversa("do-painel", resposta("repetida"))
+        consumo.registrar()
+        v = consumo.visao()
+
+        def vale(x):
+            return x["novos"] + x["reaproveitados"]
+
+        total = vale(v["total"])
+        self.assertEqual((total, v["total"]["reaproveitados"], v["total"]["nao_medidos"]), (565, 100, 1))
+        self.assertEqual({k: vale(x) for k, x in v["origens"].items()}, {"painel": 107, "terminal": 458})
+        self.assertEqual(vale(v["antigas"]), 51)
+        for grupo in (v["dias"], v["pedidos"]):
+            self.assertEqual(sum(map(vale, grupo)), total)
+        for p in v["pedidos"]:
+            self.assertEqual(sum(map(vale, p["agentes"])), vale(p))
+            for a in p["agentes"]:
+                self.assertEqual(sum(map(vale, a["tarefas"])), vale(a))
+        self.assertEqual([x["dia"] for x in v["dias"]], sorted((x["dia"] for x in v["dias"]), reverse=True))
+        self.assertEqual(v["pedidos"][-1]["nome"], "Sem pedido")
+        nomes = {p["nome"]: p for p in v["pedidos"]}
+        self.assertEqual(nomes["um botão"]["origem"], "painel")
+        revisor = next(a for a in nomes["um botão"]["agentes"] if a["nome"] == "Revisor")
+        self.assertEqual((revisor["medidos"], revisor["nao_medidos"]), (0, 1))
+        self.assertTrue(any(n.startswith("Pedido do terminal de ") and n.endswith("(botao)") for n in nomes))
+        self.assertNotIn("SEGREDO", json.dumps(v, ensure_ascii=False))
+
+    def test_visao_sem_dados_e_incompleto(self):
+        v = consumo.visao()
+        self.assertEqual((v["desde"], v["dias"], v["pedidos"], v["total"]["medidos"]), ("", [], [], 0))
+        cortada = resposta("m1")
+        del cortada["message"]["stop_reason"]
+        self.conversa("s1", cortada)
+        consumo.registrar()
+        self.assertEqual(consumo.visao()["total"]["incompletos"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

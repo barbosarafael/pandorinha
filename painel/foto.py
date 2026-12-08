@@ -54,6 +54,19 @@ def exemplo_marcos():
             "construidos": [{"numero": 1, "titulo": "Entrega de exemplo", "data": "15/01/2026"}]}
 
 
+def exemplo_consumo():
+    def no(milhares, **extra):
+        return {**extra, "novos": milhares * 100, "reaproveitados": milhares * 900, "medidos": 1,
+                "nao_medidos": 0, "incompletos": 0}
+    tarefas = [no(100, nome="Tarefa de exemplo"), no(900, nome="sem tarefa")]
+    return {"desde": "2026-01-14", "total": no(3000), "origens": {"painel": no(1000), "terminal": no(2000)},
+            "antigas": no(500), "dias": [no(2000, dia="2026-01-15"), no(1000, dia="2026-01-14")],
+            "pedidos": [no(1000, chave="a", nome="Pedido de exemplo", origem="painel",
+                           agentes=[no(1000, nome="Construtor", tarefas=tarefas)]),
+                        {**no(2000, chave="sem pedido", nome="Sem pedido", origem="terminal", agentes=[]),
+                         "nao_medidos": 1}]}
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=estado.RAIZ, capture_output=True, check=True, timeout=30).stdout
 
@@ -67,8 +80,10 @@ def fotografar(html, destino):
     with tempfile.TemporaryDirectory() as tmp:
         site = Path(tmp) / "site"
         (site / "dados").mkdir(parents=True)
-        # Tarefas e tempos ficam recolhidos na tela: abertos aqui para aparecerem na imagem.
-        (site / "index.html").write_bytes(html.replace(b'<details id="detalhes">', b'<details id="detalhes" open>'))
+        # Tarefas, tempos e a aba Consumo ficam escondidos na tela: abertos aqui para aparecerem na imagem.
+        (site / "index.html").write_bytes(html.replace(b'<details id="detalhes">', b'<details id="detalhes" open>')
+                                          .replace(b'<div id="consumo" hidden>', b'<div id="consumo">'))
+        (site / "consumo.json").write_text(json.dumps(exemplo_consumo()))
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
         (site / "pedido.json").write_text(json.dumps(exemplo_pedido()))
         (site / "ideias.json").write_text(json.dumps(exemplo_ideias()))
@@ -78,7 +93,7 @@ def fotografar(html, destino):
         try:
             subprocess.run(
                 [CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,1600", "--virtual-time-budget=3000",
+                 f"--user-data-dir={tmp}/perfil", "--window-size=1000,2700", "--virtual-time-budget=3000",
                  # A página não alcança nada fora deste computador.
                  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
                  f"--screenshot={destino}", f"http://127.0.0.1:{servidor.server_port}/index.html#exemplo"],  # senha inventada: mostra os botões

@@ -205,7 +205,8 @@ def acionamentos():
         try:
             d = json.loads(linha)
             if "fim" in d or d["acionamento"] not in saida:
-                saida[d["acionamento"]] = d
+                # O começo continua: é dele a data do acionamento.
+                saida[d["acionamento"]] = {**saida.get(d["acionamento"], {}), **d}
         except (ValueError, KeyError, TypeError):
             continue
     return list(saida.values())
