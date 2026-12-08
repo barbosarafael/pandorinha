@@ -3,7 +3,7 @@ Só consulta o GitHub e traz a main (sem descartar nada): nunca faz merge nem en
 Na dúvida, nada é contado nem atualizado."""
 import json, os, subprocess, sys, threading, time
 
-import conversa, estado, obra
+import anexos, conversa, estado, obra
 
 INTERVALO = 15  # segundos entre as consultas ao GitHub
 PAUSA = 3       # segundos para a tela mostrar o merge antes de o painel sair do ar
@@ -107,6 +107,7 @@ def passo():
                 return marcar(o["id"], "esperando")
             if not registrar(o["pr"]):
                 return marcar(o["id"], "sem_conferir", SEM_CONFERIR)
+            anexos.apagar(o["imagens"])  # com merge ou PR fechada, o pedido terminou
             if merge[0] == "CLOSED":
                 conversa.dizer("pandorinha", f"PR{numero(o['pr'])} fechada sem merge. Nada foi contado.")
                 return marcar(o["id"], "fechada")

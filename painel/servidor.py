@@ -5,7 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import ciclo, conversa, estado, ideias, obra, pedido
+import anexos, ciclo, conversa, estado, ideias, obra, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
@@ -19,6 +19,9 @@ COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-depois", "/mes
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
+ANEXOS = "/anexos/"
+# Só o Pedir e o Ajustar levam imagens (em base64), então só eles aceitam um corpo grande.
+COM_IMAGEM = ("/pedir", "/ajustar")
 
 
 def listas_com_avanco():
@@ -98,6 +101,9 @@ class Quieto(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def com_senha(self):
+        return secrets.compare_digest(self.headers.get("X-Senha", "").encode(), SENHA.encode())
+
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         # Nenhuma outra página pode embutir o painel e induzir um clique.
@@ -131,6 +137,15 @@ class Quieto(SimpleHTTPRequestHandler):
         if not self.endereco_do_painel():
             return self.send_error(403)
         caminho = self.path.split("?")[0]
+        if caminho.startswith(ANEXOS):
+            # Imagem anexada: só para a tela com senha.
+            if not self.com_senha():
+                return self.send_error(403)
+            try:
+                tipo, corpo = anexos.ler(caminho.removeprefix(ANEXOS))
+            except anexos.Recusada:
+                return self.send_error(404)
+            return self.enviar_bytes(corpo, tipo)
         if caminho == "/pedido.json":
             s = obra.situacao() or pedido.situacao()
             if s["situacao"] == "aprovado":
@@ -167,19 +182,23 @@ class Quieto(SimpleHTTPRequestHandler):
                 and self.headers.get("Content-Type") == "application/json"
                 and secrets.compare_digest(self.headers.get("X-Chave", "").encode(), CHAVE.encode())):
             return self.responder({"motivo": "Pedido recusado: recarregue o painel e tente de novo."}, 403)
-        com_senha = secrets.compare_digest(self.headers.get("X-Senha", "").encode(), SENHA.encode())
+        com_senha = self.com_senha()
         if self.path in COM_SENHA and not com_senha:
             return self.responder({"motivo": "Sem a senha: abra o painel pelo endereço mostrado no terminal."}, 403)
         try:
             tamanho = int(self.headers.get("Content-Length", ""))
-            if not 0 < tamanho <= 8 * pedido.MAXIMO:
+            limite = 8 * pedido.MAXIMO
+            if self.path in COM_IMAGEM:
+                limite += anexos.MAXIMO * (anexos.TAMANHO * 4 // 3 + 8)
+            if not 0 < tamanho <= limite:
                 return self.responder({"motivo": "Pedido grande demais ou vazio."}, 413)
             dados = json.loads(self.rfile.read(tamanho))
+            imagens = [dados["imagens"]] if dados.get("imagens") else []
             if self.path == "/pedir":
-                pedido.pedir(dados.get("texto"), com_senha)
+                pedido.pedir(dados.get("texto"), com_senha, *imagens)
                 ciclo.esquecer()
             elif self.path == "/ajustar":
-                pedido.ajustar(dados.get("id"), dados.get("texto"), com_senha)
+                pedido.ajustar(dados.get("id"), dados.get("texto"), com_senha, *imagens)
             elif self.path == "/aprovar":
                 pedido.aprovar(dados.get("id"))
             elif self.path == "/construir":

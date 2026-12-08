@@ -41,10 +41,10 @@ def dizer(quem, texto="", **extra):
         guardar(d)
 
 
-def nova(pedido_da_pessoa):
+def nova(pedido_da_pessoa, **extra):
     """Nova demanda começa limpa."""
     with trava:
-        guardar({"andamento": None, "mensagens": [{"quem": "eu", "texto": pedido_da_pessoa}]})
+        guardar({"andamento": None, "mensagens": [{"quem": "eu", "texto": pedido_da_pessoa, **extra}]})
 
 
 def andamento(pedido_registrado):

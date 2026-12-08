@@ -5,7 +5,7 @@ sem retomar nada sozinho; descartar apaga. Só obra.py aciona quem altera o proj
 import json, os, secrets, signal, subprocess, threading
 from pathlib import Path
 
-import conversa, estado
+import anexos, conversa, estado
 
 CLAUDE = "claude"
 LIMITE = 600  # segundos de planejamento antes de desistir
@@ -23,7 +23,8 @@ trava = threading.Lock()
 atual = None  # o pedido do painel ainda não aprovado; None quando não há
 # liberado: a pessoa escolheu Construir mesmo assim. entrega: a próxima entrega de uma lista.
 # aviso: o placar ao começar uma entrega. preparando: a ideia está começando a ser guardada.
-EXTRAS = {"liberado": False, "entrega": None, "aviso": "", "preparando": False}
+# imagens: nomes das imagens anexadas (anexos.py); a lista nunca é alterada no lugar.
+EXTRAS = {"liberado": False, "entrega": None, "aviso": "", "preparando": False, "imagens": []}
 CAMPOS = ("id", "situacao", "pedido", "texto", "motivo", *EXTRAS)
 ao_sair_do_marco = None  # obra.py liga aqui o começo automático do "Depois"
 # Marcas que o planejador põe no começo de uma linha.
@@ -92,7 +93,7 @@ def aprovado():
         d = json.loads(arquivo_aprovado().read_text())
         return {**EXTRAS, "id": str(d["id"]), "situacao": "aprovado", "pedido": str(d["pedido"]),
                 "texto": str(d["texto"]), "motivo": "", "liberado": d.get("liberado") is True,
-                "entrega": d.get("entrega")}
+                "entrega": d.get("entrega"), "imagens": list(d.get("imagens", []))}
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError, TypeError):
@@ -115,7 +116,7 @@ def guardar_aberto():
             return
         arquivo.parent.mkdir(exist_ok=True)
         tmp = arquivo.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k: atual[k] for k in (*CAMPOS, "contexto")}, ensure_ascii=False))
+        tmp.write_text(json.dumps({k: atual[k] for k in (*CAMPOS, "contexto", "novas")}, ensure_ascii=False))
         os.replace(tmp, arquivo)
     except OSError:
         pass
@@ -129,7 +130,8 @@ def restaurar():
             return
         try:
             d = json.loads(arquivo_aberto().read_text())
-            item = novo_item(str(d["pedido"]), **{k: d[k] for k in (*CAMPOS, "contexto") if k != "pedido"})
+            item = novo_item(str(d["pedido"]), imagens=list(d.get("imagens", [])), novas=list(d.get("novas", [])),
+                             **{k: d[k] for k in (*CAMPOS, "contexto") if k not in ("pedido", "imagens")})
         except FileNotFoundError:
             return
         except (OSError, ValueError, KeyError, TypeError):
@@ -137,7 +139,8 @@ def restaurar():
         aviso = ""
         if item["situacao"] == "planejando":
             if item["texto"]:
-                aviso = "Ajuste não aplicado, o plano anterior continua. O painel foi desligado durante o ajuste."
+                aviso = ("Ajuste não aplicado, o plano anterior continua. O painel foi desligado durante o ajuste."
+                         + descartar_novas(item))
                 item.update(situacao="pronto", motivo=aviso)
             else:
                 aviso = "Sem plano: o painel foi desligado durante o planejamento."
@@ -175,9 +178,35 @@ def conferir_texto(texto, vazio):
     return texto
 
 
-def pedir(texto, com_senha=False):
+def conferir_imagens(imagens, com_senha, ja=0):
+    if imagens and not com_senha:
+        raise Recusado("Para enviar imagem, abra o painel pelo endereço com senha mostrado no terminal.")
+    try:
+        return anexos.conferir(imagens, ja)
+    except anexos.Recusada as motivo:
+        raise Recusado(str(motivo))
+
+
+def guardar_imagens(conferidas):
+    try:
+        return anexos.guardar(conferidas)
+    except anexos.Recusada as motivo:
+        raise Recusado(str(motivo))
+
+
+def descartar_novas(item):
+    """Ajuste que não valeu: as imagens dele não seguem com o plano anterior. Devolve o aviso."""
+    novas = item["novas"]
+    if not novas:
+        return ""
+    anexos.apagar(novas)
+    item.update(imagens=[x for x in item["imagens"] if x not in novas], novas=[])
+    return " As imagens deste ajuste foram descartadas: anexe de novo."
+
+
+def pedir(texto, com_senha=False, imagens=None):
     texto = conferir_texto(texto, "Escreva o que você quer antes de pedir.")
-    criar(texto, "Pedido da pessoa:\n" + texto, com_senha)
+    criar(texto, "Pedido da pessoa:\n" + texto, com_senha, conferidas=conferir_imagens(imagens, com_senha))
 
 
 def conferir_livre():
@@ -195,15 +224,17 @@ def conferir_livre():
 
 def novo_item(pedido_da_pessoa, **extras):
     return {**EXTRAS, "id": secrets.token_hex(8), "situacao": "planejando", "pedido": pedido_da_pessoa,
-            "texto": "", "motivo": "", "processo": None, "senha": False, "contexto": "", **extras}
+            "texto": "", "motivo": "", "processo": None, "senha": False, "contexto": "", "novas": [], **extras}
 
 
-def criar(texto, entrada, com_senha, **extras):
+def criar(texto, entrada, com_senha, conferidas=(), **extras):
     global atual
     with trava:
         conferir_livre()
-        atual = item = novo_item(texto, senha=com_senha, **extras)
-        conversa.nova(texto)
+        anexos.apagar()  # o que sobrou de um pedido anterior
+        imagens = guardar_imagens(conferidas)
+        atual = item = novo_item(texto, senha=com_senha, imagens=imagens, **extras)
+        conversa.nova(texto, **({"imagens": imagens} if imagens else {}))
         guardar_aberto()
     iniciar(item, entrada)
 
@@ -219,12 +250,14 @@ def na_tela(ident):
     return atual
 
 
-def ajustar(ident, texto, com_senha=False):
+def ajustar(ident, texto, com_senha=False, imagens=None):
     texto = conferir_texto(texto, "Escreva o que mudar antes de ajustar.")
     with trava:
         item = na_tela(ident)
-        item.update(situacao="planejando", motivo="", processo=None, senha=com_senha, preparando=False)
-        conversa.dizer("eu", texto)
+        novas = guardar_imagens(conferir_imagens(imagens, com_senha, len(item["imagens"])))
+        item.update(situacao="planejando", motivo="", processo=None, senha=com_senha, preparando=False,
+                    imagens=[*item["imagens"], *novas], novas=novas)
+        conversa.dizer("eu", texto, **({"imagens": novas} if novas else {}))
         guardar_aberto()
         entrada = (f"Pedido da pessoa:\n{item['contexto'] or item['pedido']}\n\nPlano atual:\n{item['texto']}\n\n"
                    f"Ajuste pedido:\n{texto}\n\nResponda com o plano (ou a lista) inteiro, já ajustado.")
@@ -242,7 +275,7 @@ def aprovar(ident):
         arquivo = arquivo_aprovado()
         arquivo.parent.mkdir(exist_ok=True)
         tmp = arquivo.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto", "liberado", "entrega")},
+        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto", "liberado", "entrega", "imagens")},
                                   ensure_ascii=False))
         os.replace(tmp, arquivo)
         atual = None
@@ -258,11 +291,13 @@ def descartar(ident):
             matar(atual["processo"])
             atual = None
             guardar_aberto()
+            anexos.apagar()
             conversa.limpar()
             return
         guardado = None if atual else aprovado()
         if guardado and guardado["id"] == ident:
             arquivo_aprovado().unlink()
+            anexos.apagar()
             conversa.limpar()
             return
         if atual or guardado or ident != "terminal":
@@ -340,12 +375,26 @@ def instrucoes():
     return modelo, corpo.split("## Registro no painel")[0].strip() + "\n\n" + AVISO
 
 
-def comando():
+def comando(com_imagens=False):
     modelo, sistema = instrucoes()
+    # Imagem só entra como mensagem estruturada, que exige a saída no mesmo formato.
+    formato = (["--input-format=stream-json", "--output-format=stream-json", "--verbose"] if com_imagens
+               else ["--output-format=json"])
     # Só ferramentas de leitura, sem conectores, e o que pediria permissão é negado.
-    return [CLAUDE, "--print", "--output-format=json", f"--model={modelo}", "--tools=Read,Glob,Grep",
+    return [CLAUDE, "--print", *formato, f"--model={modelo}", "--tools=Read,Glob,Grep",
             "--strict-mcp-config", "--permission-mode=dontAsk", "--disable-slash-commands",
             "--no-session-persistence", f"--append-system-prompt={sistema}"]
+
+
+def so_o_resultado(saida):
+    """Da saída em várias linhas, a do resultado final."""
+    for linha in reversed(saida.splitlines()):
+        try:
+            if json.loads(linha).get("type") == "result":
+                return linha
+        except (ValueError, AttributeError):
+            continue
+    return ""
 
 
 def plano_da_resposta(saida, erros, codigo):
@@ -375,11 +424,20 @@ def contar_o_plano(item):
 def planejar(item, entrada):
     try:
         conferir_assinatura()
+        imagens = item["imagens"]
+        if imagens:
+            try:
+                blocos = anexos.conteudo(entrada + "\n\nEscreva no plano, em palavras, o que importa das imagens.",
+                                         imagens)
+            except anexos.Recusada as motivo:
+                raise Recusado(str(motivo).rstrip("."))
+            entrada = json.dumps({"type": "user", "message": {"role": "user", "content": blocos},
+                                  "parent_tool_use_id": None, "session_id": ""}, ensure_ascii=False) + "\n"
         with trava:
             if atual is not item:  # descartado antes de começar
                 return
             item["processo"] = processo = subprocess.Popen(
-                comando(), cwd=estado.RAIZ, env=ambiente(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                comando(bool(imagens)), cwd=estado.RAIZ, env=ambiente(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
             saida, erros = processo.communicate(entrada, timeout=LIMITE)
@@ -387,6 +445,8 @@ def planejar(item, entrada):
             matar(processo)
             processo.communicate()
             raise Recusado(f"o planejamento passou de {LIMITE // 60} minutos e foi encerrado")
+        if imagens:
+            saida = so_o_resultado(saida)
         fim = {"situacao": "pronto", "texto": plano_da_resposta(saida, erros, processo.returncode)}
     except Recusado as motivo:
         fim = {"situacao": "falhou", "motivo": f"Sem plano: {motivo}."}
@@ -396,9 +456,11 @@ def planejar(item, entrada):
     with trava:
         if item["texto"]:  # era um ajuste
             if fim["situacao"] == "pronto":
-                fim.update(id=secrets.token_hex(8), motivo="")  # plano novo: tela antiga não o aprova
+                fim.update(id=secrets.token_hex(8), motivo="", novas=[])  # plano novo: tela antiga não o aprova
             else:
-                fim = {"situacao": "pronto", "motivo": f"Ajuste não aplicado, o plano anterior continua. {fim['motivo']}"}
+                aviso = descartar_novas(item) if atual is item else ""  # desligado: restaurar() resolve
+                fim = {"situacao": "pronto",
+                       "motivo": f"Ajuste não aplicado, o plano anterior continua. {fim['motivo']}{aviso}"}
         item.update(fim)
         na_conversa = atual is item  # desligado ou descartado: nada mais é registrado
         # Como no terminal, guardar em "Depois" começa sozinho; só para quem pediu com a senha.

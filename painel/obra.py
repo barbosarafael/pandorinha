@@ -6,7 +6,7 @@ A situação fica em painel/dados/obra.json (fora do Git)."""
 import contextlib, importlib.util, io, json, os, queue, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 from pathlib import Path
 
-import conferencia, conversa, estado, ideias, pedido
+import anexos, conferencia, conversa, estado, ideias, pedido
 
 GH = "gh"
 HOOK = ".claude/hooks/bloquear_merge.py"
@@ -31,6 +31,7 @@ BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr
 # abertura da PR já foi tentada alguma vez.
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
          "pr_tentada": False, "tipo": "", "fabrica": [],
+         "imagens": [],  # anexadas ao pedido: o Construtor e o Revisor as recebem
          "resposta": None,  # o que o Revisor respondeu, quando o painel parou na revisão
          "seguranca": None,  # o que a conferência de segurança decidiu (nunca o texto do agente)
          "nao_desfeito": False}  # commits barrados ficaram: a branch já tinha sido enviada
@@ -388,6 +389,11 @@ def rodar_agente(o, nome, entrada):
         pedido.conferir_assinatura()
     except Recusado as motivo:
         raise Falhou(str(motivo))
+    if not so_le(nome):  # a Segurança confere só o que seria entregue
+        try:
+            entrada = anexos.conteudo(entrada, o["imagens"])
+        except anexos.Recusada as motivo:
+            raise Falhou(str(motivo))
     with trava:
         o["etapa"] = o["inacabado"] = nome
         guardar(o)
@@ -893,9 +899,11 @@ def construir(ident, lista=None):
                     raise Recusado("Entrega de lista inválida.")
                 lista = conferir_entrega(lista)
             agentes, copia, modulo = equipe()
-        except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
+            for nome in plano["imagens"]:
+                anexos.ler(nome)
+        except (Falhou, anexos.Recusada, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
-        o = nova({**NOVOS, "pedido": plano["pedido"], "texto": plano["texto"], "etapa": "", "pr": "",
+        o = nova({**NOVOS, "imagens": plano["imagens"], "pedido": plano["pedido"], "texto": plano["texto"], "etapa": "", "pr": "",
                   "lista": lista, "branch": f"pandorinha/painel-{secrets.token_hex(4)}"}, agentes, copia, modulo)
         with pedido.trava:
             if (pedido.aprovado() or {}).get("id") != ident:
@@ -945,6 +953,10 @@ def guardar_texto(ident, tipo, sozinho=False):
             guardar(o)
             pedido.atual = None
             pedido.guardar_aberto()
+        if item["imagens"]:  # lista e "Depois" não guardam imagem
+            anexos.apagar(item["imagens"])
+            conversa.dizer("pandorinha", "As imagens valeram só para este planejamento e foram apagadas: "
+                                         "não seguem com o que for guardado nem com o que vier depois.")
         if sozinho:
             conversa.dizer("pandorinha", 'Vou guardar a ideia em "Depois".')
         else:
@@ -1085,6 +1097,8 @@ def tentar(ident):
             # Bloqueio e instruções vêm da main: o que a construção alterou não vale para ela mesma.
             agentes = {nome: instrucoes(nome, git("show", f"main:.claude/agents/{nome}.md")) for nome in NOMES}
             copia, modulo = copiar_travas(git("show", f"main:{HOOK}") + "\n")
+            for nome in g["imagens"]:
+                anexos.ler(nome)
             if g["lista"] and not g["tipo"]:
                 if g["marcada"]:  # sobrou de um painel desligado à força
                     soltar_entrega(g)
@@ -1098,7 +1112,7 @@ def tentar(ident):
                 g["seguranca"] = {**barrado, "refeito": True}
             if sujo:
                 g.update(passo="construtor")
-        except (Recusado, Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
+        except (Recusado, Falhou, anexos.Recusada, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             if copia:
                 shutil.rmtree(copia.parent, ignore_errors=True)
             raise Recusado(f"Não dá para tentar de novo: {str(erro).removeprefix('Não comecei: ').rstrip('.')}.")
@@ -1142,6 +1156,7 @@ def encerrar(ident):
             if e.get("aguardando") in VEZES:
                 estado.gravar("liberar", [])
         arquivo().unlink()
+        anexos.apagar()
         conversa.limpar()
 
 
