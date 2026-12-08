@@ -43,7 +43,7 @@ Nesta ordem:
 - [x] Menos aprovações enquanto o Construtor trabalha
 - [x] Tela minimalista
 - [x] Aviso no computador quando a fábrica precisar da pessoa
-- [ ] Fila de pedidos
+- [x] Fila de pedidos
 - [x] Backlog na tela
 - [x] Ajustar o plano conversando
 - [x] Anexar print no pedido

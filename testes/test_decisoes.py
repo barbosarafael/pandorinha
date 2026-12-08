@@ -222,7 +222,7 @@ class Backlog(test_pedido.SoOPainel):
         self.assertEqual(self.comecar("outro")[0], 409)
         pedir.assert_not_called()
         self.assertEqual(self.comecar()[0], 200)
-        pedir.assert_called_once_with("Item do backlog", True)
+        pedir.assert_called_once_with("Item do backlog", True, item="Item do backlog")
 
     def test_ocupado_pelo_terminal_recusa_todo_comecar_ate_liberar(self):
         self.falso(servidor.ideias, "backlog", return_value=[{"marco": "M4", "nome": "Item do backlog"}])

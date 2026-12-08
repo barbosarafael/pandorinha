@@ -33,6 +33,7 @@ BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr
 # abertura da PR já foi tentada alguma vez.
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
          "pr_tentada": False, "tipo": "", "fabrica": [],
+         "item": "",  # o item do Backlog que o painel marca como feito dentro da PR
          "imagens": [],  # anexadas ao pedido: o Construtor e o Revisor as recebem
          "resposta": None,  # o que o Revisor respondeu, quando o painel parou na revisão
          "seguranca": None,  # o que a conferência de segurança decidiu (nunca o texto do agente)
@@ -485,6 +486,29 @@ def construir_etapa(o, entrada):
     anotar(o, passo="revisor", base="")
 
 
+def marcar_item(o):
+    """Marca no marcos.md o item do Backlog deste pedido, num commit só disso: a revisão e a PR o incluem.
+    Repetir não muda nada."""
+    if not o["item"] or o["tipo"]:
+        return
+    conferir_branch(o)
+    arquivo = estado.RAIZ / "marcos.md"
+    linhas = arquivo.read_bytes().decode().split("\n")
+    no_marco = False
+    for n, linha in enumerate(linhas):
+        if linha.startswith("## "):
+            no_marco = bool(re.match(r"## M\d", linha))
+        achado = no_marco and re.match(r"- \[([ x])\]\s+(.+)", linha)
+        if achado and achado[2].strip() == o["item"]:
+            if achado[1] == "x":
+                return
+            linhas[n] = linha.replace("[ ]", "[x]", 1)
+            arquivo.write_bytes("\n".join(linhas).encode())
+            git("commit", "-m", f"Marca como feito: {o['item']}", "--", "marcos.md")
+            return
+    raise Falhou(f"Não achei o item \"{o['item']}\" no marcos.md para marcar como feito.")
+
+
 def primeira_linha(texto):
     return next((x for x in texto.splitlines() if x.strip()), "").strip(" #*`_>")
 
@@ -694,7 +718,11 @@ def pedidos_aos_agentes(o):
     plano = f"Plano aprovado:\n{o['texto']}\n\nPedido:\n{o['pedido']}"
     construir = (f"{plano}\n\nImplemente o plano na branch atual ({o['branch']}) e faça commit. "
                  "Não envie e não abra PR: o painel faz isso depois da revisão.")
-    return construir, f"{plano}\n\nRevise a branch atual ({o['branch']})."
+    revisao = f"{plano}\n\nRevise a branch atual ({o['branch']})."
+    if o["item"]:
+        revisao += (f"\nO painel marca o item do Backlog \"{o['item']}\" como feito no marcos.md, num commit "
+                    "próprio: isso faz parte da entrega.")
+    return construir, revisao
 
 
 def trabalhar(o):
@@ -725,6 +753,7 @@ def trabalhar(o):
             anterior = f"\nNova rodada. Na anterior foi pedido:\n{o['parecer']}" if o["parecer"] else ""
             if o["tipo"] == "desfazer" and conferir_branch(o) != o["base"]:
                 raise Falhou("A branch já não é só a volta preparada pelo painel.")
+            marcar_item(o)
             so_texto = o["tipo"] in ("lista", "depois")
             aprovado, commit, parecer = (revisar_guardado if so_texto else revisar)(o, revisao + anterior)
             if aprovado:
@@ -916,7 +945,7 @@ def construir(ident, lista=None):
                 anexos.ler(nome)
         except (Falhou, anexos.Recusada, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
-        o = nova({**NOVOS, "imagens": plano["imagens"], "pedido": plano["pedido"], "texto": plano["texto"], "etapa": "", "pr": "",
+        o = nova({**NOVOS, "imagens": plano["imagens"], "item": plano["item"], "pedido": plano["pedido"], "texto": plano["texto"], "etapa": "", "pr": "",
                   "lista": lista, "branch": f"pandorinha/painel-{secrets.token_hex(4)}"}, agentes, copia, modulo)
         with pedido.trava:
             if (pedido.aprovado() or {}).get("id") != ident:
@@ -1020,7 +1049,7 @@ def guardar_texto(ident, tipo, sozinho=False):
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
         o = nova({**NOVOS, "tipo": tipo, "correcoes": 0, "pedido": item["pedido"], "texto": item["texto"],
-                  "etapa": "", "pr": "", "lista": item["entrega"],
+                  "etapa": "", "pr": "", "lista": item["entrega"], "item": item["item"],
                   "branch": f"pandorinha/{tipo}-{nome_curto(item['pedido'])}-{secrets.token_hex(2)}"},
                  agentes, copia, modulo)
         with pedido.trava:
@@ -1067,7 +1096,7 @@ def mesmo_assim(ident):
             if pedido.atual or pedido.aprovado():
                 raise Recusado("Já há um pedido no painel.")
             pedido.atual = pedido.novo_item(o["pedido"], situacao="pronto", texto=o["texto"], liberado=True,
-                                            entrega=o["lista"])
+                                            entrega=o["lista"], item=o["item"])
             arquivo().unlink()
             pedido.guardar_aberto()
             conversa.dizer("eu", "Construir mesmo assim.")

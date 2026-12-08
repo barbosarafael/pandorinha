@@ -79,7 +79,7 @@ def comecar_item(nome, com_senha):
         raise pedido.Recusado("Não comecei: não consegui ler os marcos.")
     if nome not in nomes:
         raise pedido.Recusado("Não comecei: esse item já não está no Backlog. Recarregue o painel.")
-    pedido.pedir(nome, com_senha)
+    pedido.pedir(nome, com_senha, item=nome)
 
 
 def mensagens(situacao):
