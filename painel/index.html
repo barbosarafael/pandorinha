@@ -168,7 +168,10 @@ function desenharEntrega(){
   const vez=estado&&estado.pedido?estado.aguardando:'';
   d.hidden=vez!==VEZ_DO_MERGE&&vez!==VEZ_DA_REVISAO&&vez!==VEZ_DA_SEGURANCA;
   d.replaceChildren();
-  if(d.hidden){ampliada.hidden=true;return}
+  if(d.hidden){
+    if((ampliada.firstElementChild.getAttribute('src')||'').startsWith('dados/fotos/')||ampliada.firstElementChild.src.includes('/dados/fotos/'))ampliada.hidden=true;
+    return;
+  }
   if(vez===VEZ_DA_SEGURANCA){
     const s=estado.seguranca||{};
     d.append(el('p','parecer nao',BLOQUEIO[s.situacao]||BLOQUEIO.incompleta));
