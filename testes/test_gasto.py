@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "painel"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import estado, gasto, obra, pedido
+import consumo, estado, gasto, obra, passos, pedido
 from test_obra import Projeto
 from test_pedido import Base
 
@@ -91,6 +91,76 @@ class Medir(Base):
         for linha in ("lixo", "[]", '{"type": "stream_event"}'):
             m.ler(linha)
         m.terminar()
+        pedido.pedir("um")
+        self.assertEqual(self.terminar()["situacao"], "pronto")
+
+
+def chama(ident, uso, nome, **entrada):
+    return {"type": "assistant", "message": {"id": ident, "model": M, "usage": {"input_tokens": 10},
+            "content": [{"type": "tool_use", "id": uso, "name": nome, "input": entrada}]}}
+
+
+def devolve(uso, conteudo, **extra):
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": uso, "content": conteudo}]}, **extra}
+
+
+class OQueOcupou(Base):
+    def medir(self, *eventos):
+        m = gasto.Medidor("p1", "um botão", "construtor")
+        for evento in eventos:
+            m.ler(json.dumps(evento))
+        m.terminar()
+
+    def detalhe(self):
+        (p,) = consumo.visao()["pedidos"]
+        return p["agentes"][0]["detalhe"]
+
+    def test_passos_conversa_e_itens_sem_guardar_textos(self):
+        dentro = str(estado.RAIZ / "painel" / "gasto.py")
+        pela_metade = {"tool_use_result": {"file": {"numLines": 2, "totalLines": 9}}}
+        eventos = (
+            inicio("m1", 100), chama("m1", "u1", "Read", file_path=dentro), devolve("u1", "SEGREDO" * 10),
+            inicio("m2", 300), chama("m2", "u2", "Read", file_path=dentro), devolve("u2", "x" * 30),
+            chama("m2", "u3", "Read", file_path="painel/gasto.py", offset=5), devolve("u3", "x" * 20),
+            chama("m2", "u4", "Read", file_path="README.md"), devolve("u4", "x" * 9, **pela_metade),
+            chama("m2", "u5", "Read", file_path="/etc/hostname"), devolve("u5", "x" * 8),
+            inicio("m3", 200), chama("m3", "u6", "Bash", command="echo SEGREDO"),
+            devolve("u6", [{"type": "text", "text": "x" * 500}]),
+            chama("m3", "u7", "Grep", pattern="SEGREDO"), devolve("u7", "x" * 3),
+            chama("m3", "u8", "Glob", pattern="SEGREDO"), devolve("u8", [{"type": "image"}]),
+            chama("m3", "u9", "SEGREDO"), resultado(1, 1))
+        self.medir(*eventos)
+        self.assertNotIn("SEGREDO", gasto.arquivo().read_text())
+        self.assertNotIn("/etc", gasto.arquivo().read_text())
+        d = self.detalhe()
+        self.assertEqual((d["passos"], d["menor"], d["maior"], d["incompleto"]), (3, 100, 300, False))
+        self.assertEqual([(i["acao"], i["arquivo"], i["inteiro"], i["vezes"], i["caracteres"]) for i in d["itens"]], [
+            ("Rodar comando", None, None, 1, 500), ("Ler", "painel/gasto.py", True, 2, 100),
+            ("Ler", "painel/gasto.py", False, 1, 20), ("Ler", "README.md", False, 1, 9),
+            ("Ler", "outro arquivo", True, 1, 8)])
+        self.medir(*eventos[:3])  # outro acionamento, parado no meio, soma no mesmo agente
+        d = self.detalhe()
+        self.assertEqual((d["passos"], d["incompleto"]), (4, True))
+        self.assertEqual((d["itens"][1]["vezes"], d["itens"][1]["caracteres"]), (3, 170))
+
+    def test_sem_medida_e_nao_medido_nunca_zero(self):
+        self.medir()
+        gasto.anotar({"acionamento": "antigo", "pedido": "p1", "titulo": "x", "agente": "construtor",
+                      "fim": 1, "completo": True, "total": {}, "tarefas": []})  # de antes deste registro
+        d = self.detalhe()
+        self.assertEqual((d["passos"], d["menor"], d["maior"], d["itens"], d["nao_medidos"]),
+                         (None, None, None, [], 2))
+        self.medir(inicio("m1"), chama("m1", "u1", "Bash", command="x"))  # a resposta não chegou
+        (item,) = self.detalhe()["itens"]
+        self.assertEqual((item["caracteres"], item["sem_tamanho"]), (None, 1))
+
+    def test_medicao_forcada_a_falhar_nao_afeta_o_pedido_nem_o_gasto(self):
+        for alvo in ("entender", "lista"):
+            self.falso(passos.Passos, alvo, new=lambda *a: 1 / 0)
+        self.medir(inicio("m1"), resultado(10, 5))
+        self.assertEqual(gasto.por_pedido()["p1"]["total"], {M: tokens(10, 5)})
+        self.assertIsNone(self.detalhe()["passos"])
         pedido.pedir("um")
         self.assertEqual(self.terminar()["situacao"], "pronto")
 

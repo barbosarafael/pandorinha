@@ -9,7 +9,7 @@ import fcntl, json, os, re, sys
 from datetime import datetime
 from pathlib import Path
 
-import estado, gasto
+import estado, gasto, passos
 
 CONVERSA = "conversa no terminal"
 COORDENACAO = "coordenação do /build"
@@ -372,7 +372,7 @@ def medidas():
         yield {"origem": "painel", "quando": a.get("inicio") or a.get("fim"), "antiga": False,
                "pedido": f"painel:{a['pedido']}", "titulo": curto(a.get("titulo", "")), "branch": "",
                "agente": a["agente"], "total": total, "completo": bool(a.get("completo")),
-               "partes": partes or [(None, {})]}
+               "partes": partes or [(None, {})], "passos": (a.get("passos"), a.get("passos_incompletos"))}
     for r in validos():
         modelos = {r["modelo"]: r["tokens"]} if r["tokens"] else {}
         yield {"origem": "terminal", "quando": r.get("data"), "antiga": bool(r.get("antiga")),
@@ -419,6 +419,7 @@ def visao():
     total, antigas, desde = no(), no(), ""
     origens = {"painel": no(), "terminal": no()}
     dias, pedidos = {}, {}
+    detalhes = {}  # (pedido, agente) do painel: o que cada acionamento viu
     for m in medidas():
         quando = momento(m["quando"])
         dia = quando.strftime("%Y-%m-%d") if quando else ""
@@ -432,6 +433,8 @@ def visao():
         if m["pedido"] != SEM_PEDIDO and m["branch"].startswith("pandorinha/"):
             p["branch"] = m["branch"]
         ag = p["agentes"].setdefault(m["agente"], no(nome=NOMES.get(m["agente"], m["agente"]), tarefas={}))
+        if m["origem"] == "painel":
+            detalhes.setdefault((m["pedido"], m["agente"]), []).append(m["passos"])
         alvos = [total, origens[m["origem"]], dias.setdefault(dia, no(dia=dia)), p, ag]
         if m["antiga"]:
             alvos.append(antigas)
@@ -443,6 +446,9 @@ def visao():
     ordem = sorted(pedidos.values(), key=lambda p: (p["chave"] != SEM_PEDIDO, p["ultimo"]), reverse=True)
     for p in ordem:
         p["nome"] = nome_do_pedido(p)
+        for quem, ag in p["agentes"].items():
+            if (p["chave"], quem) in detalhes:
+                ag["detalhe"] = passos.resumo(detalhes[p["chave"], quem])
         p["agentes"] = maiores(p["agentes"].values())
         for ag in p["agentes"]:
             ag["tarefas"] = maiores(ag["tarefas"].values())
