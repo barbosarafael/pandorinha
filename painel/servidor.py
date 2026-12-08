@@ -15,7 +15,7 @@ VERSAO = secrets.token_hex(8)
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
 COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-depois", "/mesmo-assim",
-             "/comecar", "/comecar-item", "/atualizar")
+             "/comecar", "/comecar-item", "/atualizar", "/desfazer")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -26,7 +26,7 @@ COM_IMAGEM = ("/pedir", "/ajustar")
 
 def listas_com_avanco():
     e = json.loads(estado.ARQUIVO.read_text()) if estado.ARQUIVO.exists() else estado.vazio()
-    avanco = estado.semear(e)["avanco"]
+    avanco = estado.sem_desfeitas(estado.semear(e)["avanco"])
     listas = ideias.marcar(ideias.listas(), avanco)
     for lista in listas:
         if lista["concluida"]:
@@ -216,6 +216,10 @@ class Quieto(SimpleHTTPRequestHandler):
             elif self.path == "/comecar":
                 conferir_terminal_livre()
                 obra.comecar(dados.get("lista"), com_senha)
+                ciclo.esquecer()
+            elif self.path == "/desfazer":
+                conferir_terminal_livre()
+                obra.desfazer(dados.get("numero"))
                 ciclo.esquecer()
             elif self.path == "/atualizar":
                 ciclo.tentar(dados.get("id"))

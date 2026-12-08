@@ -6,6 +6,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 # A cópia local da main do GitHub: o que está em branch ou sem merge não está nela.
 MERGEADO = "refs/remotes/origin/main"
+# A branch que desfaz uma entrega leva o número da PR desfeita.
+DESFAZ = re.compile(r"pandorinha/desfazer-pr(\d+)-[0-9a-f]+")
 
 
 def git(*args):
@@ -54,17 +56,41 @@ def backlog():
     return saida
 
 
-def construidos():
-    """As PRs com merge, da mais recente à mais antiga. O que só guardou lista ou ideia não construiu nada."""
-    saida = []
-    for registro in git("log", "--first-parent", "--merges", "--format=%s%x1f%cI%x1f%b%x1e", MERGEADO).split("\x1e"):
+def merges():
+    """(commit, número da PR, branch, corpo, data) de cada PR com merge, da mais recente à mais antiga."""
+    for registro in git("log", "--first-parent", "--merges", "--format=%H%x1f%s%x1f%cI%x1f%b%x1e",
+                        MERGEADO).split("\x1e"):
         partes = registro.strip().split("\x1f")
-        pr = re.match(r"Merge pull request #(\d+) from [^/]+/(\S+)", partes[0])
-        if not pr or pr[2].startswith(("pandorinha/lista-", "pandorinha/depois-")):
+        pr = len(partes) == 4 and re.match(r"Merge pull request #(\d+) from [^/]+/(\S+)", partes[1])
+        if pr:
+            yield partes[0], int(pr[1]), pr[2], partes[3], partes[2]
+
+
+def construidos():
+    """As PRs com merge, da mais recente à mais antiga. O que só guardou lista ou ideia não construiu nada.
+    A PR que desfaz não é uma entrega a mais: ela marca como desfeita a que desfez."""
+    saida, desfeitas = [], {}
+    for _, numero, branch, corpo, quando in merges():
+        volta = DESFAZ.fullmatch(branch)
+        if volta:
+            desfeitas[int(volta[1])] = {"pr": numero, "data": data_do_merge(quando)}
             continue
-        titulo = next((x.strip() for x in partes[2].splitlines() if x.strip()), pr[2])
-        saida.append({"numero": int(pr[1]), "titulo": titulo, "data": data_do_merge(partes[1])})
+        if branch.startswith(("pandorinha/lista-", "pandorinha/depois-")):
+            continue
+        titulo = next((x.strip() for x in corpo.splitlines() if x.strip()), branch)
+        saida.append({"numero": numero, "titulo": titulo, "data": data_do_merge(quando),
+                      "desfeita": desfeitas.get(numero)})
     return saida
+
+
+def commit_do_merge(numero):
+    """O commit com que a PR entrou na main; vazio se não houver."""
+    return next((commit for commit, n, *_ in merges() if n == numero), "")
+
+
+def desfeitas():
+    """Os números, como texto, das PRs que já foram desfeitas com merge."""
+    return {str(x["numero"]) for x in construidos() if x["desfeita"]}
 
 
 def momento(merge):

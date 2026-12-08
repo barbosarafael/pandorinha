@@ -21,6 +21,7 @@ class Avanco(Base):
         self.e["avanco"] = {}
         self.listas = LISTAS
         self.falso(estado.ideias, "listas", side_effect=lambda: copy.deepcopy(self.listas))
+        self.falso(estado.ideias, "desfeitas", return_value=set())
 
     def marcas(self):
         lista = estado.ideias.marcar(estado.ideias.listas(), self.e.get("avanco", {}))[0]

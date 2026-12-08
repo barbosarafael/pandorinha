@@ -116,6 +116,8 @@ def passo():
             time.sleep(PAUSA)
             try:
                 atualizar_projeto()
+                if o["tipo"] == "desfazer":  # só com a main nova dá para tirar a entrega do avanço
+                    estado.gravar("conferir-merges", [])
                 guardar({"situacao": "religando", "obra": o["id"], "pr": o["pr"]})
             except (obra.Falhou, obra.Recusado, OSError, subprocess.SubprocessError) as erro:
                 conversa.dizer("pandorinha", f"MERGE CONFIRMADO, mas o painel não se atualizou. Motivo: {erro}")

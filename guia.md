@@ -12,7 +12,7 @@ python3 painel/servidor.py
 
 Abra **o endereço com senha** que ele mostrar (`http://localhost:8765/#...`) e deixe o terminal aberto. Não precisa abrir o Claude Code.
 
-- Construir, Aprovar lista, Guardar em "Depois", Construir mesmo assim, Começar, Tentar de novo e Tentar atualizar só funcionam na tela aberta pelo endereço com senha. Não a compartilhe.
+- Construir, Aprovar lista, Guardar em "Depois", Construir mesmo assim, Começar, Desfazer, Tentar de novo e Tentar atualizar só funcionam na tela aberta pelo endereço com senha. Não a compartilhe.
 - A senha muda quando você desliga e liga o painel. Quando ele religa sozinho depois de um merge, a mesma aba continua autorizada.
 - Uso só neste computador.
 
@@ -133,6 +133,15 @@ Se algo não for como esperado:
 - Se a tela disser que não consegue receber pedidos, desligue o painel (Ctrl+C), ligue de novo e abra o novo endereço.
 
 O painel só acompanha PRs abertas por ele.
+
+## Desfazer uma entrega
+
+Em **Construídos**, só a entrega mais recente tem o botão **Desfazer** (painel livre e aberto com a senha). Ele pede **Confirmar** ou **Voltar**.
+
+- Ao confirmar, o painel prepara a volta, o Revisor (com permissão total) e a Segurança conferem e a PR é aberta. **Nada muda até o seu merge.** PR fechada sem merge mantém a entrega como feita.
+- Depois do merge, a entrega aparece como **Desfeita**; se era de uma lista, volta a ser a **Próxima**; item dos marcos marcado por ela volta ao Backlog. O que entrou depois (listas e ideias guardadas) é mantido. O placar não muda.
+- Não abre PR se mudanças posteriores mexeram nos mesmos trechos, se a volta mudaria os ajustes ou travas em `.claude`, ou se a revisão ou a Segurança barrar. O painel explica o motivo.
+- Não dá para desfazer entregas mais antigas (nem a anterior depois de desfazer a última), refazer com um clique, nem reverter o que foi feito fora do projeto ou os dados só do seu computador.
 
 ## Ideia fora do marco
 

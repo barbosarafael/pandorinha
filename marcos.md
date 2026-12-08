@@ -47,7 +47,7 @@ Nesta ordem:
 - [x] Backlog na tela
 - [x] Ajustar o plano conversando
 - [x] Anexar print no pedido
-- [ ] Desfazer uma entrega (o merge segue sendo da pessoa)
+- [x] Desfazer uma entrega (o merge segue sendo da pessoa)
 
 ## Depois
 
