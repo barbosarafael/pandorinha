@@ -44,7 +44,6 @@ class Decisoes(test_obra.Projeto):
         with self.assertRaisesRegex(pedido.Recusado, "Aprovar lista"):
             pedido.aprovar(s["id"])
         obra.guardar_texto(s["id"], "lista")
-        self.assertEqual(self.pendente()[0]["quem"], "Construtor")
         o = self.ate_o_fim()
         self.assertEqual((o["situacao"], o["pr"], o["fabrica"]), ("entregue", PR, []), o["motivo"])
         self.assertEqual(self.git("show", f"{o['branch']}:entregas/nova.md"), LISTA)
@@ -171,7 +170,7 @@ class Decisoes(test_obra.Projeto):
         pedido.aprovar(s["id"])
         self.modo("demora")
         obra.construir(s["id"])
-        obra.responder(self.pendente()[0]["id"], True)
+        self.no_meio()
         self.assertEqual(self.estado()["avanco"]["coisas"]["1"]["situacao"], "andamento")
         obra.cancelar(obra.situacao()["id"])
         obra.atual["thread"].join(10)

@@ -40,7 +40,7 @@ Aceite confiar na pasta e digite:
 ```
 
 1. Leia o plano e responda `ok`, `ajustar ...` ou `cancelar`.
-2. Testar, salvar, enviar e abrir a PR não pedem permissão; editar arquivos pode pedir, e mudar as regras da fábrica pede.
+2. No terminal, testar, salvar, enviar e abrir a PR não pedem permissão; editar arquivos pode pedir, e mudar as regras da fábrica pede. Pelo painel, a construção roda com permissão total (riscos no `guia.md`).
 3. No painel, veja o parecer e o antes e depois. Abra a PR e faça o merge no GitHub.
 
 Mais detalhes no `guia.md`.

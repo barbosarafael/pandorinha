@@ -11,10 +11,10 @@ import ciclo, estado, ideias, obra, pedido
 CHAVE = secrets.token_hex(16)
 # Muda a cada vez que o painel liga: a aba aberta percebe e carrega a tela nova.
 VERSAO = secrets.token_hex(8)
-# Tudo o que aciona quem altera o projeto (ou responde por ele) exige esta senha: ela só aparece no terminal que ligou o painel,
+# Tudo o que aciona quem altera o projeto exige esta senha: ela só aparece no terminal que ligou o painel,
 # nunca é entregue por nenhum endereço nem gravada em disco.
 SENHA = secrets.token_urlsafe(16)
-COM_SENHA = ("/construir", "/tentar", "/permissao", "/guardar-lista", "/guardar-depois", "/mesmo-assim",
+COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-depois", "/mesmo-assim",
              "/comecar", "/atualizar")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
@@ -131,8 +131,6 @@ class Quieto(SimpleHTTPRequestHandler):
                 ciclo.tentar(dados.get("id"))
             elif self.path == "/tentar":
                 obra.tentar(dados.get("id"))
-            elif self.path == "/permissao":
-                obra.responder(dados.get("id"), dados.get("permitir"))
             elif self.path == "/cancelar":
                 obra.cancelar(dados.get("id"))
             elif self.path == "/encerrar":
@@ -193,7 +191,7 @@ def main():
         ciclo.ao_religar = sair_para_religar
         ciclo.ao_ligar()
         print(f"Painel em http://localhost:8765/#{SENHA}  (Ctrl+C para parar)\n"
-              "Abra por este endereço: ele leva a senha para construir, guardar e responder permissões.", flush=True)
+              "Abra por este endereço: ele leva a senha para construir e guardar.", flush=True)
         threading.Thread(target=ciclo.vigiar, daemon=True).start()
         servidor.serve_forever()
     except KeyboardInterrupt:

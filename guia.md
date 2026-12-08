@@ -12,7 +12,7 @@ python3 painel/servidor.py
 
 Abra **o endereço com senha** que ele mostrar (`http://localhost:8765/#...`) e deixe o terminal aberto. Não precisa abrir o Claude Code.
 
-- Construir, Aprovar lista, Guardar em "Depois", Construir mesmo assim, Começar, Tentar de novo, Tentar atualizar, Permitir e Negar só funcionam na tela aberta pelo endereço com senha. Não a compartilhe.
+- Construir, Aprovar lista, Guardar em "Depois", Construir mesmo assim, Começar, Tentar de novo e Tentar atualizar só funcionam na tela aberta pelo endereço com senha. Não a compartilhe.
 - A senha muda quando você desliga e liga o painel. Quando ele religa sozinho depois de um merge, a mesma aba continua autorizada.
 - Uso só neste computador.
 
@@ -39,12 +39,13 @@ O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na te
 - Se o plano for a próxima entrega de uma lista, **marque a caixa antes** (vem desmarcada). Sem marcar, a lista não muda. Se a entrega anterior ainda não teve merge, o Construir recusa.
 - **Construir** só começa com a sua assinatura, as travas de merge e de envio à main ativas, o projeto sem mudanças não salvas e nenhum plano ou agente em curso no terminal. Ele atualiza a main e cria uma branch.
 - O painel mostra as etapas e os tempos. Há 1 correção automática.
-- **Permissão pendente:** mostra quem pede, a ação exata e o motivo (quando o agente informa). Espera, sem prazo, você clicar **Permitir** ou **Negar**. Toda alteração de arquivo pergunta. O que o projeto já libera na rotina (testar, imagem, salvar) segue sem perguntar; liberações pessoais deste computador não valem aqui. **Leia antes de permitir:** um comando permitido faz o que está escrito nele.
-- Merge e envio à main continuam bloqueados mesmo que você permita. É uma barreira contra enganos: mantenha a main protegida no GitHub também.
+- **Permissão total:** durante a construção ninguém pede a sua aprovação, e a tela avisa isso. O Construtor e o Revisor alteram arquivos e rodam comandos sem perguntar, **inclusive fora do projeto e nas regras da própria fábrica**. Não há opção para voltar a perguntar. Você continua aprovando o plano e fazendo o merge.
+- **Os riscos:** um agente pode apagar ou expor coisas no seu computador, ou contornar os próprios bloqueios, sem você ver antes. A Segurança confere o que mudou no projeto só depois, e não desfaz o que já aconteceu fora dele. Se não aceitar o risco em um pedido, não use **Construir**.
+- **O que continua bloqueado, sem clique:** merge e envio à main; enviar a branch e abrir a PR (só o painel faz); a Segurança e o Planejador só leem; a PR só abre com Revisor e Segurança aprovando. São barreiras contra enganos, não uma garantia: **antes de usar, confirme no GitHub que a main está protegida**.
 - Enviar a branch e abrir a PR são feitos pelo painel, só com a revisão aprovada e a Segurança liberando.
 - **Cancelar** durante a construção para tudo e não apaga nada. Depois que a PR começa a ser aberta, não dá para cancelar.
 - Desligar o painel interrompe a construção; o que foi feito fica e nada é retomado sozinho.
-- **Sem sinal:** se um agente ficar 10 minutos sem dar sinal, sem permissão pendente, o painel avisa. Nada é cancelado sozinho: espere ou use **Cancelar**.
+- **Sem sinal:** se um agente ficar 10 minutos sem dar sinal, o painel avisa. Nada é cancelado sozinho: espere ou use **Cancelar**.
 
 ### Segurança
 
@@ -60,7 +61,7 @@ Depois da aprovação do Revisor, um agente que só lê confere o que mudou: seg
 
 Falha, interrupção (inclusive painel desligado) ou 2ª reprovação mostram **CONSTRUÇÃO PARADA**, onde parou e o motivo. Escolha:
 
-- **Tentar de novo:** continua com o mesmo plano, a mesma branch e o que já foi feito, com as mesmas travas e permissões. Depois de reprovação, faz mais uma correção e revisão. A PR só é aberta com a revisão aprovada, e se já houver uma desta branch o painel usa a mesma. Se não puder começar, o painel diz por quê.
+- **Tentar de novo:** continua com o mesmo plano, a mesma branch e o que já foi feito, com as mesmas travas e a mesma permissão total. Depois de reprovação, faz mais uma correção e revisão. A PR só é aberta com a revisão aprovada, e se já houver uma desta branch o painel usa a mesma. Se não puder começar, o painel diz por quê.
 - **Cancelar:** libera o painel sem apagar nada. A branch fica; com mudanças não salvas, o projeto continua nela e você precisa resolver antes de construir de novo.
 
 Para mudar o plano depois de uma reprovação, use **Cancelar** e faça um novo pedido. Se o envio funcionar e a PR falhar, a branch pode já estar no GitHub.
@@ -100,7 +101,7 @@ O painel só acompanha PRs abertas por ele.
 
 ## Ideia fora do marco
 
-Se o pedido não aproxima o marco atual (`marcos.md`), a tela mostra **FORA DO MARCO** e o motivo, e começa sozinha a guardar a ideia na lista **Depois**, pedindo as permissões. No fim aparecem **Abrir PR**, **Encerrar** e **Construir mesmo assim**. Faça o merge para guardar. Para construir agora, use **Construir mesmo assim** antes do merge: só ele libera o plano (ou a lista) para a sua decisão, e a PR pode ser fechada sem merge.
+Se o pedido não aproxima o marco atual (`marcos.md`), a tela mostra **FORA DO MARCO** e o motivo, e começa sozinha a guardar a ideia na lista **Depois**, também com permissão total. No fim aparecem **Abrir PR**, **Encerrar** e **Construir mesmo assim**. Faça o merge para guardar. Para construir agora, use **Construir mesmo assim** antes do merge: só ele libera o plano (ou a lista) para a sua decisão, e a PR pode ser fechada sem merge.
 
 Se não der para começar (por exemplo, há mudanças não salvas), a tela diz por quê e oferece **Guardar em "Depois"** ou **Cancelar**. Se o pedido foi feito em uma tela sem a senha, nada começa sozinho.
 
@@ -113,7 +114,7 @@ Pedidos pequenos seguem o caminho normal. Se a fábrica achar a ideia grande, el
 - **Fazer de uma vez**: vira um plano normal.
 - **Cancelar**: nada é criado.
 
-Ao guardar uma lista ou uma ideia valem o acompanhamento, as permissões e o aviso de fábrica alterada. Se a revisão reprovar, a tela mostra o motivo e a branch, sem PR. Se falhar ou for interrompido, use **Tentar de novo** ou **Cancelar**. A fábrica não edita nem apaga uma lista já guardada. Se a ideia também estiver fora do marco, vale primeiro o caminho acima.
+Ao guardar uma lista ou uma ideia valem o acompanhamento, a permissão total e o aviso de fábrica alterada. Se a revisão reprovar, a tela mostra o motivo e a branch, sem PR. Se falhar ou for interrompido, use **Tentar de novo** ou **Cancelar**. A fábrica não edita nem apaga uma lista já guardada. Se a ideia também estiver fora do marco, vale primeiro o caminho acima.
 
 No fim do painel, a área **Ideias grandes** mostra cada lista que já teve o seu merge, com as entregas em ordem, marcadas como **Próxima**, **Pendente**, **Em andamento** ou **Feita**. A entrega **Próxima** tem o botão **Começar**, que atualiza o projeto, mostra o placar e traz o plano para o seu ok.
 

@@ -38,6 +38,15 @@ def exemplo_ideias():
                                 "2": {"situacao": "andamento", "pr": ""}}, "b": {"1": feita}})
 
 
+def exemplo_pedido():
+    """Uma construção em andamento. A permissão pendente só aparece em telas que ainda a mostram."""
+    return {"situacao": "construindo", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
+            "etapa": "construtor", "passo": "construtor", "tipo": "", "texto": "", "motivo": "", "lista": None,
+            "silencio": None, "permissoes": [{"id": "exemplo", "quem": "Construtor", "acao": "rodar um comando",
+                                              "exato": "Bash\n[command]\ncomando de exemplo",
+                                              "motivo": "Motivo de exemplo."}]}
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=estado.RAIZ, capture_output=True, check=True, timeout=30).stdout
 
@@ -53,8 +62,7 @@ def fotografar(html, destino):
         (site / "dados").mkdir(parents=True)
         (site / "index.html").write_bytes(html)
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
-        (site / "pedido.json").write_text(json.dumps(
-            {"situacao": "livre", "entregue": "https://github.com/barbosarafael/pandorinha/pull/1"}))
+        (site / "pedido.json").write_text(json.dumps(exemplo_pedido()))
         (site / "ideias.json").write_text(json.dumps(exemplo_ideias()))
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), partial(Mudo, directory=str(site)))
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
@@ -64,7 +72,7 @@ def fotografar(html, destino):
                  f"--user-data-dir={tmp}/perfil", "--window-size=1000,1600", "--virtual-time-budget=3000",
                  # A página não alcança nada fora deste computador.
                  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-                 f"--screenshot={destino}", f"http://127.0.0.1:{servidor.server_port}/index.html"],
+                 f"--screenshot={destino}", f"http://127.0.0.1:{servidor.server_port}/index.html#exemplo"],  # senha inventada: mostra os botões
                 capture_output=True, check=True, timeout=60)
         finally:
             servidor.shutdown()
