@@ -64,7 +64,7 @@ summary{cursor:pointer;color:var(--sub)}
 #pendentes h3{font-size:14px;margin:12px 0 4px}#pendentes .item span{min-width:0;overflow-wrap:anywhere}
 #listas h3,#construidos h3{font-size:16px;margin:0}#listas h4,#construidos h4{font-size:14px;margin:12px 0 0}#listas p,#construidos p{margin:4px 0}
 .ideia{border-top:1px solid var(--bd);padding:12px 0}
-.alterna{display:inline-flex;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:6px}
+.alterna{display:inline-flex;flex-wrap:wrap;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:6px}
 .alterna button{padding:6px 14px;border-radius:8px;color:var(--sub);font-weight:600}
 .alterna button[aria-pressed=true]{background:var(--card);color:var(--tx);box-shadow:0 0 0 1px var(--bd)}
 .item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--bd)}
@@ -90,6 +90,13 @@ button:disabled{opacity:.45;cursor:default}
 #novo a.acao{display:inline-block;margin:0 0 0 8px;color:var(--run);text-decoration:none}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
 #novo pre.resposta{max-height:320px;overflow:auto;border-left:3px solid currentColor;padding:4px 10px}
+#consumo h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin:16px 0 4px}
+#consumo p{margin:4px 0}#consumo .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
+.gasto{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:6px 0;border-top:1px solid var(--bd)}
+.gasto>:first-child{flex:1 1 150px;min-width:0;text-align:left;overflow-wrap:anywhere}
+.gasto>.valor{margin-left:auto;text-align:right;color:var(--sub)}
+.gasto button{color:inherit}.nivel1{padding-left:18px}.nivel2{padding-left:36px}
+@media(max-width:420px){.alterna button{padding:6px 9px}}
 </style>
 </head>
 <body>
@@ -104,9 +111,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 <section class="caixa" id="agora" hidden><h2>Agora</h2><div id="momento"></div>
 <details id="detalhes"><summary>Ver tarefas, tempos e resultados</summary><div id="tarefas"></div></details></section>
 <section class="caixa" id="trabalho">
-<div class="alterna"><button id="ver-backlog" aria-pressed="true">Backlog</button><button id="ver-construidos" aria-pressed="false">Construídos</button></div>
+<div class="alterna"><button id="ver-backlog" aria-pressed="true">Backlog</button><button id="ver-construidos" aria-pressed="false">Construídos</button><button id="ver-consumo" aria-pressed="false">Consumo</button></div>
 <div id="backlog"><div id="pendentes"></div><div id="listas"></div></div>
 <div id="construidos" hidden></div>
+<div id="consumo" hidden></div>
 </section>
 </main>
 <div id="ampliada" hidden><img alt="Imagem ampliada"></div>
@@ -673,12 +681,85 @@ function desenharConstruidos(concluidas){
   if(marcos&&!feitos)d.append(el('p','','Não foi possível ler o que foi construído agora.'));
   else if(feitos&&!feitos.length&&!concluidas.length)d.append(el('p','','Nada construído ainda.'));
 }
-for(const aba of ['backlog','construidos'])document.getElementById('ver-'+aba).onclick=()=>{
-  for(const x of ['backlog','construidos']){
+const ABAS=['backlog','construidos','consumo'];
+for(const aba of ABAS)document.getElementById('ver-'+aba).onclick=()=>{
+  for(const x of ABAS){
     document.getElementById(x).hidden=x!==aba;
     document.getElementById('ver-'+x).setAttribute('aria-pressed',x===aba);
   }
+  if(aba==='consumo')atualizarConsumo();
 };
+// Consumo em tokens: só consulta. É lido apenas com a aba à vista.
+let ultimoConsumo;
+const consumoAbertos=new Set();
+async function atualizarConsumo(){
+  if(document.getElementById('consumo').hidden)return;
+  const txt=await ler('consumo.json');
+  if(txt!==ultimoConsumo){ultimoConsumo=txt;desenharConsumo()}
+}
+// Nunca arredonda um consumo pequeno para zero.
+function quantos(n){
+  const casa=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  return n>=100000?casa(n/1e6)+' mi':n>=1000?Math.round(n/1000)+' mil':String(n);
+}
+const diaCurto=d=>{
+  if(!d)return 'sem data';
+  const [a,m,dia]=d.split('-');
+  return dia+'/'+m+(Number(a)===new Date().getFullYear()?'':'/'+a);
+};
+// O número e os avisos de uma linha; sem nada medido, não há número.
+function valorDe(x,origem){
+  const partes=[x.medidos?quantos(x.novos+x.reaproveitados):x.nao_medidos?'não medido':'nada registrado'];
+  if(origem)partes.push(origem);
+  if(x.medidos&&x.nao_medidos)partes.push(x.nao_medidos+(x.nao_medidos>1?' não medidos':' não medido'));
+  if(x.incompletos)partes.push('incompleto');
+  return partes.join(' · ');
+}
+function linhaDeConsumo(d,nome,x,nivel,origem){
+  const l=el('div','gasto'+(nivel?' nivel'+nivel:'')),n=el('span','',nome);
+  l.append(n,el('span','valor',valorDe(x,origem)));d.append(l);
+  return l;
+}
+// Linha que abre os filhos; o que a pessoa abriu continua aberto nas atualizações.
+function ramoDeConsumo(d,chave,nome,x,nivel,origem,filhos){
+  const l=linhaDeConsumo(d,'',x,nivel,origem),b=el('button'),seta=el('span','seta'),corpo=el('div');
+  seta.setAttribute('aria-hidden','true');b.append(seta,nome);l.firstChild.append(b);
+  const mostrar=()=>{
+    const aberto=consumoAbertos.has(chave);
+    corpo.hidden=!aberto;seta.textContent=aberto?'v':'>';b.setAttribute('aria-expanded',aberto);
+  };
+  l.classList.add('recolhivel');
+  l.onclick=()=>{consumoAbertos.has(chave)?consumoAbertos.delete(chave):consumoAbertos.add(chave);mostrar()};
+  filhos(corpo);d.append(corpo);mostrar();
+}
+function desenharConsumo(){
+  const d=document.getElementById('consumo');d.replaceChildren();
+  let c=null;
+  try{c=JSON.parse(ultimoConsumo)}catch(e){}
+  if(!c){d.append(el('p','','Não foi possível ler o consumo agora.'));return}
+  const t=c.total;
+  if(!t.medidos&&!t.nao_medidos){d.append(el('p','','Ainda não há dados de consumo.'));return}
+  const topo=el('p');
+  topo.append(el('strong','','Total: '+(t.medidos?quantos(t.novos+t.reaproveitados)+' tokens':'não medido')),
+    c.desde?' · desde '+diaCurto(c.desde):'');
+  d.append(topo);
+  if(t.medidos)d.append(el('p','','novos '+quantos(t.novos)+' · reaproveitados '+quantos(t.reaproveitados)));
+  if(t.nao_medidos||t.incompletos)
+    d.append(el('p','alerta','Há consumo '+[t.nao_medidos?'não medido':'',t.incompletos?'incompleto':''].filter(Boolean).join(' e ')+
+      ': o gasto real é maior que o mostrado.'));
+  d.append(el('h3','','Por origem'));
+  linhaDeConsumo(d,'Painel',c.origens.painel,0);
+  linhaDeConsumo(d,'Terminal',c.origens.terminal,0);
+  if(c.antigas.medidos||c.antigas.nao_medidos)linhaDeConsumo(d,'das quais em pastas antigas',c.antigas,1);
+  d.append(el('h3','','Por dia'));
+  for(const x of c.dias)linhaDeConsumo(d,diaCurto(x.dia),x,0);
+  d.append(el('h3','','Por pedido'));
+  for(const p of c.pedidos)ramoDeConsumo(d,p.chave,p.nome,p,0,p.origem,corpo=>{
+    for(const a of p.agentes)ramoDeConsumo(corpo,JSON.stringify([p.chave,a.nome]),a.nome,a,1,'',dentro=>{
+      for(const x of a.tarefas)linhaDeConsumo(dentro,x.nome,x,2);
+    });
+  });
+}
 let ultimasIdeias,ultimosMarcos;
 async function ler(caminho){
   try{
@@ -692,6 +773,7 @@ async function atualizarIdeias(){
   if(ideias!==ultimasIdeias||m!==ultimosMarcos){
     ultimasIdeias=ideias;ultimosMarcos=m;marcos=m&&JSON.parse(m);redesenharIdeias();
   }
+  await atualizarConsumo();
   setTimeout(atualizarIdeias,10000);
 }
 async function atualizar(){

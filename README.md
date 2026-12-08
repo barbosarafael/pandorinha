@@ -49,7 +49,8 @@ Depois do merge: `git switch main && git pull` e reinicie o Claude Code.
 
 ## Gasto em tokens
 
-Tudo fica só neste computador, em `painel/dados/`, sem valor em dinheiro, e ainda não aparece na tela.
+Tudo fica só neste computador, em `painel/dados/`, sem valor em dinheiro. A aba **Consumo** do painel mostra
+o total (tokens novos e reaproveitados) por origem, por dia e por pedido, que abre em agentes e tarefas.
 
 ### Pedidos do painel
 

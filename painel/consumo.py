@@ -6,6 +6,7 @@ registrado continua mesmo que a conversa original seja apagada. Cada mensagem co
 O gasto dos pedidos do painel fica em gasto.jsonl (gasto.py) e não se repete aqui.
 O que não deu para medir fica sem tokens ("não medido"), nunca zero. Falhar aqui não atrapalha nada."""
 import fcntl, json, os, re, sys
+from datetime import datetime
 from pathlib import Path
 
 import estado, gasto
@@ -308,18 +309,23 @@ def juntar(destino, r):
     gasto.somar(destino["total"], {r["modelo"]: r["tokens"]})
 
 
+def validos():
+    """O registrado, sem o que o painel mediu e sem a marca de agente cujo histórico apareceu depois."""
+    todos, painel = list(registrados().values()), do_painel()
+    com_historico = {r.get("acionamento") for r in todos if not r["id"].startswith("agente:")}
+    return [r for r in todos if r.get("sessao") not in painel
+            and not (r["id"].startswith("agente:") and r.get("acionamento") in com_historico)]
+
+
 def resumo():
     """{desde, total, nao_medidos, incompletos, origens, pedidos, pastas_antigas}. Não inclui o do painel.
     Cada total é {modelo: {tipo: tokens}} ou "não medido". As origens somam o total; em cada pedido,
     os agentes (e a coordenação) somam o pedido, e as tarefas somam o agente."""
-    todos = list(registrados().values())
-    com_historico = {r["acionamento"] for r in todos if not r["id"].startswith("agente:")}
+    todos = validos()
     geral = {"desde": min((r["data"] for r in todos if r["data"]), default=None), **parte(),
              "origens": {}, "pedidos": {}, "pastas_antigas": {}}
     donos = [geral]
     for r in todos:
-        if r["id"].startswith("agente:") and r["acionamento"] in com_historico:
-            continue  # o histórico do agente apareceu depois
         alvos = [geral, geral["origens"].setdefault(r["origem"], parte())]
         if r["antiga"]:
             alvos.append(geral["pastas_antigas"].setdefault(r["pasta"], parte()))
@@ -335,6 +341,115 @@ def resumo():
     for dono in donos:
         dono["total"] = dono["total"] or gasto.NAO_MEDIDO
     return geral
+
+
+NOMES = {"planejador": "Planejador", "construtor": "Construtor", "revisor": "Revisor",
+         "seguranca": "Segurança", "coordenação": "Coordenação", "conversa": "Conversa"}
+
+
+def momento(quando):
+    """No horário deste computador, de uma data do histórico ou de um instante; None se não há."""
+    try:
+        if isinstance(quando, str):
+            quando = datetime.fromisoformat(quando.replace("Z", "+00:00"))
+        else:
+            quando = datetime.fromtimestamp(quando)
+        return quando.astimezone()
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
+def curto(texto):
+    linha = (str(texto).strip().splitlines() or ["Pedido sem nome"])[0]
+    return linha if len(linha) <= 80 else linha[:79] + "…"
+
+
+def medidas():
+    """Cada medida dos dois registros, no mesmo formato. Só números, datas e nomes."""
+    for a in gasto.acionamentos():
+        total = a.get("total") or {}
+        partes = [(x["tarefa"], x["modelos"]) for x in a.get("tarefas", [])] if total else []
+        yield {"origem": "painel", "quando": a.get("inicio") or a.get("fim"), "antiga": False,
+               "pedido": f"painel:{a['pedido']}", "titulo": curto(a.get("titulo", "")), "branch": "",
+               "agente": a["agente"], "total": total, "completo": bool(a.get("completo")),
+               "partes": partes or [(None, {})]}
+    for r in validos():
+        modelos = {r["modelo"]: r["tokens"]} if r["tokens"] else {}
+        yield {"origem": "terminal", "quando": r.get("data"), "antiga": bool(r.get("antiga")),
+               "pedido": r.get("pedido") or SEM_PEDIDO, "titulo": "", "branch": r.get("branch") or "",
+               "agente": r.get("agente") or ("coordenação" if r.get("pedido") else "conversa"),
+               "total": modelos, "completo": bool(r.get("completo")), "partes": [(r.get("tarefa"), modelos)]}
+
+
+def no(**extra):
+    return {**extra, "novos": 0, "reaproveitados": 0, "medidos": 0, "nao_medidos": 0, "incompletos": 0}
+
+
+def contar(alvo, modelos, completo):
+    if not modelos:
+        alvo["nao_medidos"] += 1
+        return
+    alvo["medidos"] += 1
+    alvo["incompletos"] += not completo
+    for valores in modelos.values():
+        for tipo in gasto.TIPOS:
+            alvo["reaproveitados" if tipo == "cache_leitura" else "novos"] += valores.get(tipo, 0)
+
+
+def nome_do_pedido(p):
+    if p["chave"] == SEM_PEDIDO:
+        return "Sem pedido"
+    if p["titulo"]:
+        return p["titulo"]
+    if p["chave"] == NAO_IDENTIFICADO:
+        return "Pedido não identificado"
+    dia = f" de {p['primeiro'][8:10]}/{p['primeiro'][5:7]}" if p["primeiro"] else ""
+    entrega = f" ({p['branch'].removeprefix('pandorinha/')})" if p["branch"] else ""
+    return f"Pedido do terminal{dia}{entrega}"
+
+
+def maiores(nos):
+    """Do que mais consumiu ao que menos; "sem tarefa" por último."""
+    return sorted(nos, key=lambda x: (x["nome"] == gasto.SEM_TAREFA, -x["novos"] - x["reaproveitados"], x["nome"]))
+
+
+def visao():
+    """O que a aba Consumo mostra, juntando o painel e o terminal. Origens, dias e pedidos somam o total;
+    os agentes somam o pedido e as tarefas somam o agente."""
+    total, antigas, desde = no(), no(), ""
+    origens = {"painel": no(), "terminal": no()}
+    dias, pedidos = {}, {}
+    for m in medidas():
+        quando = momento(m["quando"])
+        dia = quando.strftime("%Y-%m-%d") if quando else ""
+        if dia and (not desde or dia < desde):
+            desde = dia
+        p = pedidos.setdefault(m["pedido"], no(chave=m["pedido"], origem=m["origem"], titulo=m["titulo"],
+                                               branch="", primeiro="", ultimo=0.0, agentes={}))
+        if dia:
+            p["primeiro"] = min(p["primeiro"] or dia, dia)
+        p["ultimo"] = max(p["ultimo"], quando.timestamp() if quando else 0.0)
+        if m["pedido"] != SEM_PEDIDO and m["branch"].startswith("pandorinha/"):
+            p["branch"] = m["branch"]
+        ag = p["agentes"].setdefault(m["agente"], no(nome=NOMES.get(m["agente"], m["agente"]), tarefas={}))
+        alvos = [total, origens[m["origem"]], dias.setdefault(dia, no(dia=dia)), p, ag]
+        if m["antiga"]:
+            alvos.append(antigas)
+        for alvo in alvos:
+            contar(alvo, m["total"], m["completo"])
+        for tarefa, modelos in m["partes"]:
+            nome = tarefa or gasto.SEM_TAREFA
+            contar(ag["tarefas"].setdefault(nome, no(nome=nome)), modelos, m["completo"])
+    ordem = sorted(pedidos.values(), key=lambda p: (p["chave"] != SEM_PEDIDO, p["ultimo"]), reverse=True)
+    for p in ordem:
+        p["nome"] = nome_do_pedido(p)
+        p["agentes"] = maiores(p["agentes"].values())
+        for ag in p["agentes"]:
+            ag["tarefas"] = maiores(ag["tarefas"].values())
+        for sobra in ("titulo", "branch", "primeiro", "ultimo"):
+            del p[sobra]
+    return {"desde": desde, "total": total, "origens": origens, "antigas": antigas,
+            "dias": [dias[d] for d in sorted(dias, reverse=True)], "pedidos": ordem}
 
 
 def main():
