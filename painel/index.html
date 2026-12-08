@@ -278,14 +278,22 @@ function desenharTarefas(){
     d.append(c);
   }
 }
-// Começar só vale com o painel livre e sem pedido do terminal em andamento.
-const ocupado=()=>!!doPainel&&(doPainel.situacao!=='livre'||doTerminal()!==null);
+// Por que Começar não vale agora; vazio se vale. Esperar só o merge não ocupa o terminal.
+function impedimento(){
+  if(!doPainel)return '';
+  if(doPainel.situacao!=='livre')return SEM_COMECAR;
+  const t=doTerminal();
+  if(t===null)return '';
+  if((t.vez&&!SO_O_MERGE.includes(t.vez))||estado.planejando||Object.keys(NOMES).some(id=>agentesRodando(agente(id))))
+    return SEM_COMECAR;
+  return doPainel.na_branch?NA_BRANCH:'';
+}
 let comecarAntes='';
 function desenhar(){
   desenharEntrega();
   desenharAgora();
   // Backlog e ideias só são redesenhados quando Começar muda.
-  const agora=[!!doPainel,ocupado()].join();
+  const agora=[!!doPainel,impedimento()].join();
   if(agora!==comecarAntes){comecarAntes=agora;semComecar=null;redesenharIdeias()}
 }
 const MARCAS={feita:'[Feita]',andamento:'[Em andamento]',proxima:'[Próxima]',pendente:'[Pendente]'};
@@ -322,7 +330,7 @@ function redesenharIdeias(){
 function desenharComecar(bloco,chave,acao,dados){
   if(!senha||!doPainel)return;
   const b=el('button','copiar comecar','Começar');
-  b.disabled=ocupado();
+  b.disabled=!!impedimento();
   b.onclick=async()=>{
     b.disabled=true;semComecar=null;
     const motivo=await postar(acao,dados);
@@ -388,7 +396,7 @@ function desenharBacklog(){
   d.replaceChildren();
   document.getElementById('ver-backlog').textContent='Backlog'+(itens?' ('+itens.length+')':'');
   if(senha&&doPainel&&(itens&&itens.length||document.querySelector('#listas .comecar')))
-    d.append(el('p','alerta',ocupado()?SEM_COMECAR:PERMISSAO));
+    d.append(el('p','alerta',impedimento()||PERMISSAO));
   if(marcos===undefined)return;
   if(!itens){d.append(el('p','','Não foi possível ler os marcos agora.'));return}
   if(!itens.length)d.append(el('p','','Nada pendente nos marcos.'));
@@ -590,6 +598,8 @@ function desenharObra(d,p){
 }
 const PERMISSAO='Permissão total: os agentes não vão pedir sua aprovação.';
 const SEM_COMECAR='Começar indisponível: já há uma demanda em andamento. Termine ou descarte antes.';
+const NA_BRANCH='Começar indisponível: o projeto está numa branch do terminal. Se o pedido de lá já terminou, volte para a main (git switch main).';
+const SO_O_MERGE=[VEZ_DO_MERGE,'fazer o merge da PR da lista'];
 // Caixa de pedido: só é redesenhada quando algo muda, para não apagar o que se digita.
 let doPainel=null,ultimoDoPainel,rascunho='',recusa='',ajuste='',ajusteDe='',copiado;
 function desenharNovo(){

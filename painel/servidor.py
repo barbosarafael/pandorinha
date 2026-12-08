@@ -41,22 +41,30 @@ def na_branch_do_terminal():
 
 
 OCUPADO = "Começar indisponível: já há uma demanda em andamento. Termine ou descarte antes."
+NA_BRANCH = ("Começar indisponível: o projeto está numa branch do terminal. "
+             "Se o pedido de lá já terminou, volte para a main (git switch main).")
+# Só falta o merge, que é da pessoa: o pedido do terminal já terminou.
+SO_O_MERGE = (obra.VEZ_DO_MERGE, obra.VEZ_AO_GUARDAR["lista"])
 
 
 def conferir_terminal_livre():
-    """O mesmo critério da tela para um pedido do terminal em andamento, em qualquer etapa.
+    """O mesmo critério da tela para um pedido do terminal em andamento.
     O que é do próprio painel quem recusa é o pedido.conferir_livre."""
     try:
         e = json.loads(estado.ARQUIVO.read_text()) if estado.ARQUIVO.exists() else estado.vazio()
-        ocupado = bool(e.get("pedido")) and bool(
-            e.get("aguardando") or e.get("planejando")
+        if not e.get("pedido"):
+            return
+        vez = e.get("aguardando")
+        ocupado = bool(
+            (vez and vez not in SO_O_MERGE) or e.get("planejando")
             or any(a.get("desde") or any(t["inicio"] and not t["fim"] and not t.get("parada") for t in a["tarefas"])
-                   for a in e["agentes"].values())
-            or na_branch_do_terminal())
+                   for a in e["agentes"].values()))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise pedido.Recusado("Não consegui ler o andamento do terminal.")
     if ocupado:
         raise pedido.Recusado(OCUPADO)
+    if na_branch_do_terminal():
+        raise pedido.Recusado(NA_BRANCH)
 
 
 def comecar_item(nome, com_senha):
