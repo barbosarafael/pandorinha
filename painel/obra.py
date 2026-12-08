@@ -519,10 +519,10 @@ def anotar_ideia(o):
     Repetir não muda nada."""
     arquivo = estado.RAIZ / "marcos.md"
     texto = arquivo.read_bytes().decode()
-    if not any(nome == o["texto"] for *_, nome in ideias.itens(texto.split("\n"))):
+    if not set(o["texto"].split("\n")) <= ideias.marcas(texto.split("\n")).keys():
         arquivo.write_bytes(ideias.com_ideia(texto, o["texto"]).encode())
     if git("status", "--porcelain", "--", "marcos.md"):
-        git("commit", "-m", f"Guarda no Backlog: {o['texto'][:60]}", "--", "marcos.md")
+        git("commit", "-m", f"Guarda no Backlog: {o['texto'].splitlines()[0][:60]}", "--", "marcos.md")
     conferir_branch(o)
     anotar(o, passo="revisor")
 
@@ -675,7 +675,11 @@ def descricao_da_pr(o):
         return (f"Lista: {resumo}", "Só guarda a lista de entregas aprovada no painel. Nada foi construído."
                                     f"\n\n{o['texto']}")
     if o["tipo"] == "ideia":
-        return f"Ideia: {resumo}", f"Só guarda a ideia no Backlog. Nada foi construído.\n\n{o['texto']}"
+        novas = o["texto"].split("\n")
+        if len(novas) == 1:
+            return f"Ideia: {resumo}", f"Só guarda a ideia no Backlog. Nada foi construído.\n\n{o['texto']}"
+        return (f"Ideias: {len(novas)} tarefas para o Backlog",
+                "Só guarda as ideias no Backlog. Nada foi construído.\n\n" + "\n".join(f"- {x}" for x in novas))
     if o["tipo"] == "remover":
         return (f"Remover do Backlog: {resumo}",
                 f"Só tira esta tarefa do Backlog. Nada foi construído.\n\n{o['texto']}")
@@ -754,7 +758,7 @@ def pedidos_aos_agentes(o):
                 f"Lista aprovada:\n{o['texto']}",
                 f"Confira a lista guardada na branch atual ({o['branch']}).\n\nLista aprovada:\n{o['texto']}")
     if o["tipo"] == "ideia":  # quem escreve é o painel: o Construtor não é acionado
-        return "", f"Confira a ideia guardada no Backlog na branch atual ({o['branch']}).\n\nIdeia:\n{o['pedido']}"
+        return "", f"Confira a ideia guardada no Backlog na branch atual ({o['branch']}).\n\nIdeia (uma por linha, se forem várias):\n{o['pedido']}"
     if o["tipo"] == "remover":  # quem escreve é o painel: o Construtor não é acionado
         return "", (f"Confira a tarefa removida do Backlog na branch atual ({o['branch']}).\n\n"
                     f"Seção: {o['marco']}\nTarefa:\n{o['texto']}")
@@ -1163,19 +1167,24 @@ def guardar_ideia(texto):
     if not preparo.acquire(blocking=False):
         raise Recusado("Já estou preparando uma construção.")
     try:
-        ideia = " ".join(pedido.conferir_texto(texto, "Escreva a ideia antes de guardar.").split())
+        novas = ideias.separar(pedido.conferir_texto(texto, "Escreva a ideia antes de guardar."))
+        if not novas:
+            raise Recusado("Escreva a ideia antes de guardar.")
         with pedido.trava:
             pedido.conferir_livre()
         preparar_projeto()
         try:
             marcos = (estado.RAIZ / "marcos.md").read_bytes().decode()
-            if any(nome == ideia for *_, nome in ideias.itens(marcos.split("\n"))):
+            existentes = ideias.marcas(marcos.split("\n"))
+            novas = [x for x in novas if x not in existentes]
+            if not novas:
                 raise Recusado("Não guardei: já há um item igual no Backlog ou entre os já feitos.")
             agentes, copia, modulo = equipe()
         except (Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             raise Recusado(f"Não comecei: {erro}")
+        ideia = "\n".join(novas)
         o = nova({**NOVOS, "tipo": "ideia", "registro": secrets.token_hex(8), "correcoes": 0, "pedido": ideia, "texto": ideia, "etapa": "", "pr": "",
-                  "lista": None, "branch": f"pandorinha/ideia-{nome_curto(ideia)}-{secrets.token_hex(2)}"},
+                  "lista": None, "branch": f"pandorinha/ideia-{nome_curto(novas[0])}-{secrets.token_hex(2)}"},
                  agentes, copia, modulo)
         with pedido.trava:
             pedido.conferir_livre()

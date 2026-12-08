@@ -75,8 +75,24 @@ def com_marcas(linhas, novas):
     return saida
 
 
+def separar(texto):
+    """As ideias de um texto: cada linha que começa com "-" abre uma; as linhas seguintes continuam nela.
+    Sem lista, o texto inteiro é uma só. A abertura terminada em ":" não é ideia."""
+    abertura, partes = [], []
+    for linha in (x.strip() for x in texto.splitlines()):
+        if linha.startswith("-"):
+            partes.append([linha[1:]])
+        elif linha:
+            (partes[-1] if partes else abertura).append(linha)
+    if abertura and not (partes and abertura[-1].endswith(":")):
+        partes.insert(0, abertura)
+    nomes = (" ".join(" ".join(p).split()) for p in partes)
+    return list(dict.fromkeys(x for x in nomes if x))  # repetida no mesmo texto entra uma vez
+
+
 def com_ideia(texto, ideia):
-    """O marcos.md com a ideia no fim da seção Ideias, criada no fim do arquivo se não houver."""
+    """O marcos.md com a ideia (uma por linha, se forem várias) no fim da seção Ideias,
+    criada no fim do arquivo se não houver."""
     linhas = texto.rstrip("\n").split("\n")
     titulo = next((n for n, x in enumerate(linhas) if x.rstrip() == "## Ideias"), None)
     if titulo is None:
@@ -85,7 +101,7 @@ def com_ideia(texto, ideia):
     fim = next((n for n in range(titulo + 1, len(linhas)) if linhas[n].startswith("## ")), len(linhas))
     while not linhas[fim - 1].strip():
         fim -= 1
-    linhas[fim:fim] = ([""] if fim == titulo + 1 else []) + [f"- [ ] {ideia}"]
+    linhas[fim:fim] = ([""] if fim == titulo + 1 else []) + [f"- [ ] {x}" for x in ideia.split("\n")]
     return "\n".join(linhas) + "\n"
 
 
