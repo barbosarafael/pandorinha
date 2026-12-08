@@ -75,5 +75,5 @@ Regras do marco:
 - [x] O plano precisa ser um resumo pequeno
 - [x] Caso o plano tenha alguma dúvida ou validação que precisa fazer para o humano, precisa deixar claro, pq hoje é só um monte de texto
 - [ ] O plano está carregado de avisos
-- [ ] Validar se a contagem da M1 ainda está rolando
+- [x] Validar se a contagem da M1 ainda está rolando
 - [ ] Tem muito texto solto ali no toggle de "Ver tarefas, tempos e resultados" (print)
