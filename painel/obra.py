@@ -34,7 +34,8 @@ BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
          "pr_tentada": False, "tipo": "", "fabrica": [],
          "resposta": None,  # o que o Revisor respondeu, quando o painel parou na revisão
-         "seguranca": None}  # o que a conferência de segurança decidiu (nunca o texto do agente)
+         "seguranca": None,  # o que a conferência de segurança decidiu (nunca o texto do agente)
+         "nao_desfeito": False}  # commits barrados ficaram: a branch já tinha sido enviada
 CAMPOS = (*BASICOS, *NOVOS)
 SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
 FOLGA = 5       # segundos para ler o que sobrou depois que o agente saiu
@@ -750,8 +751,11 @@ def trabalhar(o):
             if o["passo"] == "construtor":
                 correcao = f"\n\nA revisão reprovou. Corrija estes apontamentos:\n{o['parecer']}" if o["parecer"] else ""
                 if (o["seguranca"] or {}).get("situacao") == "bloqueado":
-                    correcao += ("\n\nA Segurança bloqueou a PR. Corrija e salve de novo (os commits anteriores foram "
-                                 f"desfeitos, os arquivos continuam):\n{conferencia.resumo(o['seguranca'])}")
+                    commits = ("os commits anteriores NÃO foram desfeitos, porque a branch já tinha sido enviada"
+                               if o["nao_desfeito"] else
+                               "os commits anteriores foram desfeitos, os arquivos continuam")
+                    correcao += (f"\n\nA Segurança bloqueou a PR. Corrija e salve de novo ({commits}):\n"
+                                 f"{conferencia.resumo(o['seguranca'])}")
                 construir_etapa(o, correcao.strip() + "\n\n" + construir if o["tipo"] and correcao
                                 else construir + correcao)
             anterior = f"\nNova rodada. Na anterior foi pedido:\n{o['parecer']}" if o["parecer"] else ""
@@ -1110,8 +1114,11 @@ def tentar(ident):
                     guardar(g)
                 conferir_entrega(g["lista"])
             sujo = preparar_branch(g)
-            if (g["seguranca"] or {}).get("situacao") == "bloqueado":
-                conferencia.refazer(estado.RAIZ)  # o que foi barrado não segue no histórico
+            barrado = g["seguranca"] or {}
+            # Uma vez por bloqueio: numa nova tentativa, a correção já salva não pode ser desfeita.
+            if barrado.get("situacao") == "bloqueado" and not barrado.get("refeito"):
+                g["nao_desfeito"] = not conferencia.refazer(estado.RAIZ)  # o barrado não segue no histórico
+                g["seguranca"] = {**barrado, "refeito": True}
             if sujo:
                 g.update(passo="construtor")
         except (Recusado, Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:

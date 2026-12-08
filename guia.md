@@ -51,8 +51,9 @@ O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na te
 Depois da aprovação do Revisor, um agente que só lê confere o que mudou: segredos expostos, travas, permissões ou bloqueio de merge afrouxados, comandos perigosos e acesso fora do projeto. Vale também ao guardar lista ou ideia, e no `/build`.
 
 - Problema grave, conferência incompleta ou mudança depois dela mostram **PR NÃO ABERTA**, o motivo e o lugar, sem repetir o segredo. Não há como ignorar.
-- **Tentar de novo** (nada é corrigido sozinho): depois de um problema, os commits ainda não enviados são desfeitos, os arquivos ficam, o Construtor corrige e há nova revisão e conferência. Nos outros casos, só revisa e confere de novo. **Encerrar** libera o painel sem apagar a branch.
+- **Tentar de novo** (nada é corrigido sozinho): depois de um problema, os commits ainda não enviados são desfeitos (uma vez por bloqueio; se a branch já foi enviada, nada é desfeito e você é avisado), os arquivos ficam, o Construtor corrige e há nova revisão e conferência. Nos outros casos, só revisa e confere de novo. **Encerrar** libera o painel sem apagar a branch.
 - Aviso leve aparece em destaque e deixa a PR abrir. Trava afrouxada só vira aviso quando o plano aprovado pede isso claramente; segredo bloqueia sempre.
+- **Imagem ou outro arquivo binário** não dá para conferir: a entrega fica como **conferência incompleta** e a PR não abre por aqui, nem tentando de novo.
 - É uma ajuda, não uma garantia, e não olha o que já foi entregue antes.
 
 ### Quando algo trava

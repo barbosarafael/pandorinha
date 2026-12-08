@@ -407,6 +407,7 @@ function desenharObra(d,p){
   const decidida=p.situacao==='entregue'&&['atualizando','falhou','fechada'].includes((p.merge||{}).fase);
   if(!decidida)d.append(el('strong','',tituloDaObra(p)));
   if(p.lista)d.append(el('p','','Entrega '+p.lista.numero+' da lista '+p.lista.lista));
+  if(p.nao_desfeito)d.append(el('p','alerta','ATENÇÃO: a branch já tinha sido enviada ao GitHub, então os commits barrados pela Segurança não foram desfeitos. Confira a branch lá.'));
   const rodando=p.situacao==='construindo'||p.situacao==='cancelando';
   if(rodando){
     const x=el('p');x.id='etapas';d.append(x);

@@ -94,6 +94,33 @@ class NoPainel(test_obra.Projeto):
         # O commit barrado não vai junto no histórico enviado.
         self.assertEqual(len(self.git("log", "--format=%h", f"main..{s['branch']}").splitlines()), 1)
 
+    def test_correcao_salva_nao_e_desfeita_se_o_revisor_falhar(self):
+        s = self.construcao("segredo")
+        self.seguranca("ok")
+        revisao = self.pasta / "revisao.json"
+        revisao.write_text(json.dumps({"parecer": "ausente", "mensagem": "?", "resultado": None}))
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertEqual(s["situacao"], "falhou", s["motivo"])
+        corrigido = self.git("rev-parse", s["branch"])
+        revisao.unlink()
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertEqual((s["situacao"], len(self.prs())), ("entregue", 1), s["motivo"])
+        self.assertEqual(self.git("rev-parse", s["branch"]), corrigido)
+        self.assertFalse(s["nao_desfeito"])
+
+    def test_branch_ja_enviada_nao_promete_que_desfez(self):
+        s = self.construcao("segredo")
+        self.git("push", "-q", "origin", s["branch"])
+        barrado = self.git("rev-parse", s["branch"])
+        self.seguranca("ok")
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertTrue(s["nao_desfeito"], s["motivo"])
+        self.assertIn("NÃO foram desfeitos", self.chamadas()[3]["entrada"])
+        self.git("merge-base", "--is-ancestor", barrado, s["branch"])
+
     def test_tentar_apos_incompleta_so_revisa_e_confere(self):
         s = self.construcao("falha")
         self.seguranca("ok")
@@ -213,6 +240,10 @@ class NoBuild(test_obra.Projeto):
         estado.gravar("seguranca", ["refazer"])
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "main"))
         self.assertTrue((self.repo / "novo.txt").exists())
+        self.salvar("corrigido.txt")
+        corrigido = self.git("rev-parse", "HEAD")
+        estado.gravar("seguranca", ["refazer"])  # o mesmo bloqueio não desfaz a correção
+        self.assertEqual(self.git("rev-parse", "HEAD"), corrigido)
 
     def test_nova_revisao_apaga_a_conferencia(self):
         self.conferir("LIBERADO")
@@ -238,7 +269,8 @@ class Pecas(unittest.TestCase):
             self.assertIn(trecho, fluxo)
         tela = (RAIZ / "painel" / "index.html").read_text()
         for trecho in ("PR NÃO ABERTA: problema de segurança", "'Segurança '+seguranca", "'Onde: '+a.onde",
-                       "'Encerrar':'Cancelar'"):
+                       "'Encerrar':'Cancelar'",
+                       "p.nao_desfeito"):
             self.assertIn(trecho, tela)
         self.assertNotIn("innerHTML", tela)
 

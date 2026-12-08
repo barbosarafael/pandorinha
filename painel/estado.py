@@ -372,9 +372,13 @@ def seguranca(e, args):
     elif acao == "conferir":
         e["seguranca"] = r = conferencia.revalidar(RAIZ, e.get("seguranca"))
     elif acao == "refazer":
-        if (e.get("seguranca") or {}).get("situacao") != "bloqueado":
+        r = e.get("seguranca") or {}
+        if r.get("situacao") != "bloqueado":
             print("Nada a refazer: não há bloqueio de segurança.")
+        elif r.get("refeito"):
+            print("Nada a refazer: os commits deste bloqueio já foram desfeitos.")
         elif conferencia.refazer(RAIZ):
+            r["refeito"] = True
             print("Commits desfeitos, arquivos mantidos: corrija e salve de novo.")
         else:
             print("Não refiz: a branch já foi enviada ou não é da fábrica.")

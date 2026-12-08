@@ -10,7 +10,6 @@
       "Bash(python3 painel/foto.py)",
       "Bash(python3 painel/foto.py falhou *)",
       "Bash(python3 painel/rotina.py salvar *)",
-      "Bash(git push -u origin HEAD)",
       "Bash(python3 painel/rotina.py pr *)"
     ],
     "ask": [
