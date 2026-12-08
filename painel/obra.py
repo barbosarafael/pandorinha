@@ -5,7 +5,7 @@ A situação fica em painel/dados/obra.json (fora do Git); as permissões penden
 import contextlib, importlib.util, io, json, os, queue, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 from pathlib import Path
 
-import estado, ideias, pedido
+import conferencia, estado, ideias, pedido
 
 GH = "gh"
 HOOK = ".claude/hooks/bloquear_merge.py"
@@ -23,20 +23,23 @@ VEZ_DA_REVISAO = "decidir sobre a revisão"
 VEZ_AO_GUARDAR = {"lista": "fazer o merge da PR da lista",
                   "depois": "decidir no painel sobre a ideia fora do marco"}
 VEZ_DA_RECUSA = "ver no painel por que a revisão não passou"
-VEZES = (VEZ_DO_MERGE, VEZ_DA_REVISAO, VEZ_DA_RECUSA, *VEZ_AO_GUARDAR.values())
+VEZ_DO_BLOQUEIO = "ver no painel por que a Segurança não liberou a PR"
+VEZES = (VEZ_DO_MERGE, VEZ_DA_REVISAO, VEZ_DA_RECUSA, VEZ_DO_BLOQUEIO, *VEZ_AO_GUARDAR.values())
 RODANDO = ("construindo", "cancelando")
-PARADAS = ("falhou", "cancelada", "interrompida", "reprovado")
+PARADAS = ("falhou", "cancelada", "interrompida", "reprovado", "bloqueado")
 BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr", "lista")
 # O que o Tentar de novo precisa saber: próximo passo, commit antes dele, última reprovação,
 # correções automáticas que restam, o sinal da entrega que esta construção marcou na lista e se a
 # abertura da PR já foi tentada alguma vez.
 NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marcada": "", "tentativas": 0,
          "pr_tentada": False, "tipo": "", "fabrica": [],
-         "resposta": None}  # o que o Revisor respondeu, quando o painel parou na revisão
+         "resposta": None,  # o que o Revisor respondeu, quando o painel parou na revisão
+         "seguranca": None,  # o que a conferência de segurança decidiu (nunca o texto do agente)
+         "nao_desfeito": False}  # commits barrados ficaram: a branch já tinha sido enviada
 CAMPOS = (*BASICOS, *NOVOS)
 SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
 FOLGA = 5       # segundos para ler o que sobrou depois que o agente saiu
-NOMES = {"construtor": "Construtor", "revisor": "Revisor"}
+NOMES = {"construtor": "Construtor", "revisor": "Revisor", "seguranca": "Segurança"}
 
 trava = threading.RLock()     # protege a construção em memória
 preparo = threading.Lock()    # um Construir ou Encerrar por vez
@@ -53,6 +56,10 @@ class Falhou(Exception):
 
 class Reprovada(Exception):
     pass
+
+
+class Bloqueada(Exception):
+    """A Segurança não liberou: leva o registro da conferência."""
 
 
 Recusado = pedido.Recusado
@@ -312,6 +319,9 @@ def controle(processo, o, nome, mensagem):
             "subtype": "error", "request_id": pedido_id, "error": "não atendido pelo painel"}})
         return
     ferramenta, entrada = r.get("tool_name"), r.get("input")
+    if nome == "seguranca":  # só lê o projeto: o que pediria permissão é negado sem perguntar
+        responder_ao_claude(processo, o, pedido_id, {"behavior": "deny", "message": "A Segurança só lê o projeto."})
+        return
     if not isinstance(ferramenta, str) or not isinstance(entrada, dict) or bloqueado(o, ferramenta, entrada):
         responder_ao_claude(processo, o, pedido_id, {
             "behavior": "deny", "message": "Pandorinha bloqueou: merge, envio à main ou pedido que não dá para conferir."})
@@ -598,7 +608,45 @@ def revisar_guardado(o, entrada):
     return not problema, commit, problema or texto
 
 
+def registro_de_seguranca():
+    return json.loads(estado.ARQUIVO.read_text())["seguranca"]
+
+
+def conferir_seguranca(o, commit):
+    """Depois do Revisor: só segue com a Segurança liberando exatamente este commit."""
+    anotar(o, seguranca=None)
+    if conferir_branch(o) != commit:
+        raise Bloqueada(conferencia.registro("mudou", "Algo mudou depois da revisão.", commit))
+    estado.gravar("seguranca", ["preparar"])
+    r = registro_de_seguranca()
+    if r["situacao"] == "pendente":
+        plano = "" if o["tipo"] else f"\n\nPlano aprovado:\n{o['texto']}"
+        try:
+            texto = rodar_agente(o, "seguranca", f"Confira a segurança do que está em:\n{estado.arquivo_conferido()}{plano}")
+        except Falhou:  # o detalhe da falha pode trazer o que foi lido: não é mostrado
+            estado.gravar("seguranca", ["registrar", "SEGURANCA: INCOMPLETA"])
+            r = {**registro_de_seguranca(), "motivo": "A Segurança não terminou a conferência."}
+        else:
+            estado.gravar("seguranca", ["registrar", texto or "SEGURANCA: INCOMPLETA"])
+            r = registro_de_seguranca()
+    if r["situacao"] not in conferencia.LIBERAM:
+        raise Bloqueada(r)
+    anotar(o, seguranca=r)
+
+
+def avisos_de_seguranca(o):
+    return [f"{a['motivo']} Onde: {a['onde']}" for a in (o["seguranca"] or {}).get("achados", [])]
+
+
 def titulo_e_corpo(o):
+    titulo, corpo = descricao_da_pr(o)
+    avisos = avisos_de_seguranca(o)
+    if avisos:
+        corpo += "\n\n## ATENÇÃO: avisos de segurança\n" + "\n".join(f"- {a}" for a in avisos)
+    return titulo, corpo
+
+
+def descricao_da_pr(o):
     resumo = o["pedido"].strip().splitlines()[0][:60]
     if o["tipo"] == "lista":
         return (f"Lista: {resumo}", "Só guarda a lista de entregas aprovada no painel. Nada foi construído."
@@ -638,8 +686,15 @@ def abrir_pr(o, commit):
         conferir_travas()
     except Recusado as motivo:
         raise Falhou(str(motivo))
-    if not o["branch"].startswith("pandorinha/") or conferir_branch(o) != commit:
+    if not o["branch"].startswith("pandorinha/"):
         raise Falhou("O que seria enviado não é o que foi revisado.")
+    r = conferencia.revalidar(estado.RAIZ, o["seguranca"])
+    if git("branch", "--show-current") != o["branch"] or r["situacao"] not in conferencia.LIBERAM \
+            or r["commit"] != commit:
+        if r["situacao"] in conferencia.LIBERAM:
+            r = conferencia.registro("mudou", "Algo mudou depois da conferência.", commit)
+        o["etapa"] = "seguranca"  # nada foi enviado
+        raise Bloqueada(r)
     existente = pr_da_branch(o["branch"]) if o["tentativas"] else ""
     git("push", "-u", "origin", "HEAD")
     if existente:
@@ -695,7 +750,14 @@ def trabalhar(o):
         while True:
             if o["passo"] == "construtor":
                 correcao = f"\n\nA revisão reprovou. Corrija estes apontamentos:\n{o['parecer']}" if o["parecer"] else ""
-                construir_etapa(o, construir + correcao)
+                if (o["seguranca"] or {}).get("situacao") == "bloqueado":
+                    commits = ("os commits anteriores NÃO foram desfeitos, porque a branch já tinha sido enviada"
+                               if o["nao_desfeito"] else
+                               "os commits anteriores foram desfeitos, os arquivos continuam")
+                    correcao += (f"\n\nA Segurança bloqueou a PR. Corrija e salve de novo ({commits}):\n"
+                                 f"{conferencia.resumo(o['seguranca'])}")
+                construir_etapa(o, correcao.strip() + "\n\n" + construir if o["tipo"] and correcao
+                                else construir + correcao)
             anterior = f"\nNova rodada. Na anterior foi pedido:\n{o['parecer']}" if o["parecer"] else ""
             aprovado, commit, parecer = (revisar_guardado if o["tipo"] else revisar)(o, revisao + anterior)
             if aprovado:
@@ -704,10 +766,17 @@ def trabalhar(o):
             anotar(o, parecer=parecer, passo="construtor", correcoes=0)
             if not repetir:
                 raise Reprovada(parecer)
+        conferir_seguranca(o, commit)
         abrir_pr(o, commit)
         fim = "entregue"
     except Parou:
         fim, motivo = o["parar"], "Construção interrompida a seu pedido. Nada do que foi feito foi apagado."
+    except Bloqueada as erro:
+        r = erro.args[0]
+        # Problema grave pede correção; o resto, só nova revisão e nova conferência.
+        o.update(seguranca=r, parecer="", correcoes=0,
+                 passo="construtor" if r["situacao"] == "bloqueado" else "revisor")
+        fim, motivo = "bloqueado", conferencia.resumo(r)
     except Reprovada as erro:
         vezes = "a ideia guardada" if o["tipo"] else "de novo" if o["tentativas"] else "duas vezes"
         sobre_a_pr = ("A abertura da PR já foi tentada antes: confira no GitHub se ela existe."
@@ -739,6 +808,8 @@ def finalizar(o, fim, motivo):
             estado.gravar("aguardar", [VEZ_AO_GUARDAR.get(o["tipo"], VEZ_DO_MERGE)])
         elif fim == "reprovado":
             estado.gravar("aguardar", [VEZ_DA_RECUSA if o["tipo"] else VEZ_DA_REVISAO])
+        elif fim == "bloqueado":
+            estado.gravar("aguardar", [VEZ_DO_BLOQUEIO])
     except (Exception, SystemExit) as erro:
         avisos.append(f"Não consegui atualizar o andamento: {erro}.")
     try:
@@ -986,7 +1057,7 @@ def nova(campos, agentes, copia, modulo):
 def fechar_relogio(g):
     """Painel desligado à força pode ter deixado o relógio do agente aberto."""
     if g["etapa"] in NOMES and estado.ARQUIVO.exists():
-        if json.loads(estado.ARQUIVO.read_text())["agentes"][g["etapa"]].get("desde"):
+        if json.loads(estado.ARQUIVO.read_text())["agentes"].get(g["etapa"], {}).get("desde"):
             estado.gravar("interrompido", [g["etapa"]])
 
 
@@ -1042,7 +1113,13 @@ def tentar(ident):
                     soltar_entrega(g)
                     guardar(g)
                 conferir_entrega(g["lista"])
-            if preparar_branch(g):
+            sujo = preparar_branch(g)
+            barrado = g["seguranca"] or {}
+            # Uma vez por bloqueio: numa nova tentativa, a correção já salva não pode ser desfeita.
+            if barrado.get("situacao") == "bloqueado" and not barrado.get("refeito"):
+                g["nao_desfeito"] = not conferencia.refazer(estado.RAIZ)  # o barrado não segue no histórico
+                g["seguranca"] = {**barrado, "refeito": True}
+            if sujo:
                 g.update(passo="construtor")
         except (Recusado, Falhou, OSError, ValueError, KeyError, subprocess.SubprocessError) as erro:
             if copia:
@@ -1081,7 +1158,7 @@ def encerrar(ident):
             e = json.loads(estado.ARQUIVO.read_text())
             if o["situacao"] != "entregue":
                 for nome in NOMES:  # painel desligado à força pode ter deixado relógio aberto
-                    if e["agentes"][nome].get("desde"):
+                    if e["agentes"].get(nome, {}).get("desde"):
                         estado.gravar("interrompido", [nome])
                 soltar_entrega(guardada())
             if e.get("aguardando") in VEZES:

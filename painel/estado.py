@@ -3,12 +3,12 @@
 import fcntl, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
-import ideias
+import conferencia, ideias
 
 RAIZ = Path(__file__).resolve().parent.parent
 DADOS = RAIZ / "painel" / "dados"
 ARQUIVO = DADOS / "estado.json"
-AGENTES = ("planejador", "construtor", "revisor")
+AGENTES = ("planejador", "construtor", "revisor", "seguranca")
 PR = r"https://github\.com/barbosarafael/pandorinha/pull/[1-9][0-9]*"
 FABRICA = (".claude/", "painel/", "CLAUDE.md")
 META = 5  # pedidos seguidos sem retrabalho que o M1 pede
@@ -141,6 +141,9 @@ def conferir_placar(placar):
 
 def semear(e):
     """Uma única vez, quando ainda não há avanço registrado: o que veio antes da marcação."""
+    if "agentes" in e:  # andamento guardado antes de existir algum agente
+        for nome, ag in vazio()["agentes"].items():
+            e["agentes"].setdefault(nome, ag)
     if "avanco" in e:
         return e
     lista = e.setdefault("avanco", {}).setdefault("acompanhar-ideias", {})
@@ -314,6 +317,7 @@ def visual(e, args):
         sys.exit("uso: estado.py visual ok|nada|falhou <commit> [motivo]")
     e.pop("parecer", None)
     e.pop("entrega", None)
+    esquecer_seguranca(e)
     e["visual"] = {"situacao": args[0], "motivo": " ".join(args[2:]).strip(), "commit": args[1]}
     return e
 
@@ -322,6 +326,7 @@ def parecer(e, args):
     """parecer pode | parecer nao <motivo>; o que mudou vem pela entrada."""
     e.pop("parecer", None)
     e.pop("entrega", None)
+    esquecer_seguranca(e)
     pode, motivo = args[:1] == ["pode"], " ".join(args[1:]).strip()
     if not (pode and not motivo) and not (args[:1] == ["nao"] and motivo):
         sys.exit("uso: estado.py parecer pode | parecer nao <motivo>")
@@ -338,6 +343,55 @@ def parecer(e, args):
     return e
 
 
+def arquivo_conferido():
+    return DADOS / "seguranca.diff"
+
+
+def esquecer_seguranca(e):
+    """Nova rodada: a conferência anterior deixa de valer e sai da tela."""
+    if e.pop("seguranca", None) or e["agentes"].get("seguranca", {}).get("resultado"):
+        e["agentes"]["seguranca"] = vazio()["agentes"]["seguranca"]
+
+
+def seguranca(e, args):
+    """seguranca preparar | registrar (resposta do agente pela entrada) | conferir | refazer"""
+    acao = args[0] if args else ""
+    ag = e["agentes"]["seguranca"]
+    if acao == "preparar":
+        e.pop("entrega", None)
+        e["seguranca"] = r = conferencia.preparar(RAIZ, arquivo_conferido())
+        ag["resultado"] = ""
+        ag["tarefas"] = [{"nome": "Conferir o que mudou", "inicio": time.time(), "fim": None}]
+        if r["situacao"] == "pendente":
+            print(f"Conferência preparada. Passe ao agente seguranca o arquivo:\n{arquivo_conferido()}")
+            return e
+    elif acao == "registrar":
+        texto = " ".join(args[1:]) or sys.stdin.read()
+        e["seguranca"] = r = conferencia.registrar(RAIZ, e.get("seguranca"), texto)
+        arquivo_conferido().unlink(missing_ok=True)
+    elif acao == "conferir":
+        e["seguranca"] = r = conferencia.revalidar(RAIZ, e.get("seguranca"))
+    elif acao == "refazer":
+        r = e.get("seguranca") or {}
+        if r.get("situacao") != "bloqueado":
+            print("Nada a refazer: não há bloqueio de segurança.")
+        elif r.get("refeito"):
+            print("Nada a refazer: os commits deste bloqueio já foram desfeitos.")
+        elif conferencia.refazer(RAIZ):
+            r["refeito"] = True
+            print("Commits desfeitos, arquivos mantidos: corrija e salve de novo.")
+        else:
+            print("Não refiz: a branch já foi enviada ou não é da fábrica.")
+        return e
+    else:
+        sys.exit("uso: estado.py seguranca preparar|registrar|conferir|refazer")
+    for t in ag["tarefas"]:
+        t["fim"] = t["fim"] or time.time()
+    ag["resultado"] = conferencia.resumo(r)
+    print(ag["resultado"])
+    return e
+
+
 def entrega(e, args):
     """Guarda a PR e o commit revisado para o botão do painel."""
     e.pop("entrega", None)
@@ -347,6 +401,10 @@ def entrega(e, args):
     p = e.get("parecer") or {}
     if not p.get("pode") or p.get("commit") != args[1] or (e.get("visual") or {}).get("commit") != args[1]:
         print("entrega recusada: falta o parecer pode aprovar para este commit")
+        return e
+    s = e.get("seguranca") or {}
+    if s.get("situacao") not in conferencia.LIBERAM or s.get("commit") != args[1]:
+        print("entrega recusada: falta a conferência de segurança deste commit")
         return e
     e["entrega"] = {"pr": args[0], "commit": args[1], "fabrica": arquivos_da_fabrica(args[1])}
     anotar_entrega(e, args[0])
@@ -372,6 +430,8 @@ def aplicar(e, cmd, args):
         return correcao(e, args)
     if cmd == "entrega":
         return entrega(e, args)
+    if cmd == "seguranca":
+        return seguranca(e, args)
     if cmd == "proxima":
         return proxima(e, args)
     if cmd == "comecar-entrega":
@@ -391,6 +451,7 @@ def aplicar(e, cmd, args):
         return relogio(e, {"hook_event_name": args[0], "agent_type": args[1]})
     if cmd == "limpar-parecer":
         e["agentes"]["revisor"]["resultado"] = ""  # nova revisão: o resultado anterior não vale
+        esquecer_seguranca(e)
         e.pop("parecer", None)
         e.pop("entrega", None)
         return e
@@ -412,7 +473,7 @@ def aplicar(e, cmd, args):
         e["aguardando"] = ""
         return e
     if cmd not in ("tarefas", "iniciar", "concluir", "resultado", "interrompido") or not args or args[0] not in AGENTES:
-        sys.exit("uso: estado.py novo|correcao|aguardar|liberar|visual|parecer|entrega|proxima|comecar-entrega|cancelar-entrega|tarefas|iniciar|concluir|resultado|interrompido ...")
+        sys.exit("uso: estado.py novo|correcao|aguardar|liberar|visual|parecer|seguranca|entrega|proxima|comecar-entrega|cancelar-entrega|tarefas|iniciar|concluir|resultado|interrompido ...")
     ag = e["agentes"][args[0]]
     if cmd == "tarefas":
         for nome in args[1:]:

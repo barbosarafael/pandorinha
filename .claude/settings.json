@@ -10,7 +10,6 @@
       "Bash(python3 painel/foto.py)",
       "Bash(python3 painel/foto.py falhou *)",
       "Bash(python3 painel/rotina.py salvar *)",
-      "Bash(git push -u origin HEAD)",
       "Bash(python3 painel/rotina.py pr *)"
     ],
     "ask": [
@@ -26,7 +25,7 @@
   "hooks": {
     "SubagentStart": [
       {
-        "matcher": "planejador|construtor|revisor",
+        "matcher": "planejador|construtor|revisor|seguranca",
         "hooks": [
           { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/painel/estado.py\" relogio || true" }
         ]
@@ -34,7 +33,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "planejador|construtor|revisor",
+        "matcher": "planejador|construtor|revisor|seguranca",
         "hooks": [
           { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/painel/estado.py\" relogio || true" }
         ]

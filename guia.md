@@ -1,6 +1,6 @@
 # Guia rápido da Pandorinha
 
-Você pede, os agentes planejam, constroem e revisam. Você aprova o plano, e **só você faz o merge**. Tudo pelo painel; o terminal serve só para ligá-lo.
+Você pede, os agentes planejam, constroem, revisam e conferem a segurança. Você aprova o plano, e **só você faz o merge**. Tudo pelo painel; o terminal serve só para ligá-lo.
 
 ## 1. Ligar o painel
 
@@ -41,10 +41,20 @@ O plano vem em linguagem de produto, com um desenho da tela (ou "nada muda na te
 - O painel mostra as etapas e os tempos. Há 1 correção automática.
 - **Permissão pendente:** mostra quem pede, a ação exata e o motivo (quando o agente informa). Espera, sem prazo, você clicar **Permitir** ou **Negar**. Toda alteração de arquivo pergunta. O que o projeto já libera na rotina (testar, imagem, salvar) segue sem perguntar; liberações pessoais deste computador não valem aqui. **Leia antes de permitir:** um comando permitido faz o que está escrito nele.
 - Merge e envio à main continuam bloqueados mesmo que você permita. É uma barreira contra enganos: mantenha a main protegida no GitHub também.
-- Enviar a branch e abrir a PR são feitos pelo painel, só com a revisão aprovada.
+- Enviar a branch e abrir a PR são feitos pelo painel, só com a revisão aprovada e a Segurança liberando.
 - **Cancelar** durante a construção para tudo e não apaga nada. Depois que a PR começa a ser aberta, não dá para cancelar.
 - Desligar o painel interrompe a construção; o que foi feito fica e nada é retomado sozinho.
 - **Sem sinal:** se um agente ficar 10 minutos sem dar sinal, sem permissão pendente, o painel avisa. Nada é cancelado sozinho: espere ou use **Cancelar**.
+
+### Segurança
+
+Depois da aprovação do Revisor, um agente que só lê confere o que mudou: segredos expostos, travas, permissões ou bloqueio de merge afrouxados, comandos perigosos e acesso fora do projeto. Vale também ao guardar lista ou ideia, e no `/build`.
+
+- Problema grave, conferência incompleta ou mudança depois dela mostram **PR NÃO ABERTA**, o motivo e o lugar, sem repetir o segredo. Não há como ignorar.
+- **Tentar de novo** (nada é corrigido sozinho): depois de um problema, os commits ainda não enviados são desfeitos (uma vez por bloqueio; se a branch já foi enviada, nada é desfeito e você é avisado), os arquivos ficam, o Construtor corrige e há nova revisão e conferência. Nos outros casos, só revisa e confere de novo. **Encerrar** libera o painel sem apagar a branch.
+- Aviso leve aparece em destaque e deixa a PR abrir. Trava afrouxada só vira aviso quando o plano aprovado pede isso claramente; segredo bloqueia sempre.
+- **Imagem ou outro arquivo binário** não dá para conferir: a entrega fica como **conferência incompleta** e a PR não abre por aqui, nem tentando de novo.
+- É uma ajuda, não uma garantia, e não olha o que já foi entregue antes.
 
 ### Quando algo trava
 

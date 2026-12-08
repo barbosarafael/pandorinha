@@ -16,8 +16,10 @@ def liberado(comando):
 
 
 class Permissoes(unittest.TestCase):
-    def test_envio_so_da_branch_atual(self):
-        self.assertEqual([r for r in P["allow"] if "push" in r], ["Bash(git push -u origin HEAD)"])
+    def test_envio_so_pela_rotina(self):
+        # Quem envia é a rotina da PR, depois da Segurança: push direto pede ok.
+        self.assertEqual([r for r in P["allow"] if "push" in r], [])
+        self.assertFalse(liberado("git push -u origin HEAD"))
 
     def test_nenhuma_edicao_liberada(self):
         self.assertTrue({"Edit(/.claude/**)", "Edit(/CLAUDE.md)"} <= set(P["ask"]))
@@ -33,8 +35,7 @@ class Permissoes(unittest.TestCase):
                 self.assertFalse(liberado(comando))
 
     def test_rotina_segue_liberada(self):
-        for comando in ('python3 painel/rotina.py salvar "x" a.py', 'python3 painel/rotina.py pr "t" "b"',
-                        "git push -u origin HEAD"):
+        for comando in ('python3 painel/rotina.py salvar "x" a.py', 'python3 painel/rotina.py pr "t" "b"'):
             with self.subTest(comando=comando):
                 self.assertTrue(liberado(comando))
 
@@ -49,6 +50,7 @@ class Rotina(unittest.TestCase):
     def setUp(self):
         self.branch, self.preparados = "pandorinha/x\n", "a.py\0"
         self.rodar = self.falso("rodar")
+        self.conferir = self.falso("conferir_seguranca")
         self.falso("saida", side_effect=lambda *c: self.branch if "branch" in c else self.preparados)
 
     def falso(self, nome, **opcoes):
@@ -75,7 +77,7 @@ class Rotina(unittest.TestCase):
     def test_texto_com_cara_de_opcao_continua_texto(self):
         rotina.main(["pr", "--repo=x", "--body-file=y"])
         self.assertEqual(self.comandos(),
-                         [("gh", "pr", "create", "--base=main", "--title=--repo=x", "--body=--body-file=y")])
+                         [("git", "push", "-u", "origin", "HEAD"), ("gh", "pr", "create", "--base=main", "--title=--repo=x", "--body=--body-file=y")])
 
     def test_dados_locais_nao_entram_no_commit(self):
         self.preparados = "painel/dados/fotos/antes.png\0"

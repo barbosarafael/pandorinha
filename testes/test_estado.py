@@ -221,7 +221,7 @@ class Estados(Base):
         self.aplicar("aguardar", "aprovar")
         self.aplicar("novo", "outro", "pedido")
         self.assertEqual(self.e, {**estado.vazio("outro pedido"), "conta": True, "planejando": True})
-        self.assertEqual(set(self.e["agentes"]), {"planejador", "construtor", "revisor"})
+        self.assertEqual(set(self.e["agentes"]), {"planejador", "construtor", "revisor", "seguranca"})
 
     def test_tarefas_acumulam_e_devolvem_numero(self):
         self.assertEqual(self.aplicar("tarefas", "construtor", "A", "B"), "1: A\n2: B\n")
@@ -255,6 +255,15 @@ class Entrega(Base):
         self.git.return_value = mock.Mock(returncode=0, stdout="README.md\0painel/estado.py\0")
         self.e["parecer"] = {"pode": True, "commit": COMMIT}
         self.e["visual"] = {"commit": COMMIT}
+        self.e["seguranca"] = {"situacao": "liberado", "commit": COMMIT}
+
+    def test_sem_a_seguranca_liberar_o_commit_nao_entrega(self):
+        for seguranca in (None, {"situacao": "bloqueado", "commit": COMMIT},
+                          {"situacao": "incompleta", "commit": COMMIT}, {"situacao": "liberado", "commit": "b" * 40}):
+            with self.subTest(seguranca=seguranca):
+                self.e["seguranca"] = seguranca
+                self.assertIn("entrega recusada", self.aplicar("entrega", PR, COMMIT))
+                self.assertNotIn("entrega", self.e)
 
     def test_visual_de_outro_commit_nao_entrega(self):
         self.e["visual"] = {"commit": "b" * 40}

@@ -31,7 +31,8 @@ if "--output-format=json" in sys.argv:  # o planejador
 sys.path.insert(0, {painel!r})
 import estado
 estado.RAIZ = Path.cwd(); estado.DADOS = aqui / "dados"; estado.ARQUIVO = estado.DADOS / "estado.json"
-papel = "construtor" if any(a.startswith("--tools=") and "Edit" in a for a in sys.argv) else "revisor"
+papel = ("construtor" if any(a.startswith("--tools=") and "Edit" in a for a in sys.argv)
+         else "seguranca" if "--tools=Read,Glob,Grep" in sys.argv else "revisor")
 entrada = json.loads(sys.stdin.readline())["message"]["content"]
 with open(aqui / "chamadas", "a") as f:
     f.write(json.dumps({{"papel": papel, "args": sys.argv[1:], "entrada": entrada}}) + "\n")
@@ -47,6 +48,28 @@ def permissao(ferramenta, dados):
     with open(aqui / "respostas", "a") as f:
         f.write(r["behavior"] + "\n")
     return r["behavior"] == "allow"
+
+if papel == "seguranca":
+    caso = (aqui / "seguranca").read_text() if (aqui / "seguranca").exists() else "ok"
+    material = Path(entrada.split("\n")[1]).read_text()
+    (aqui / "material").write_text(material)
+    codigo = material.rsplit("codigo=", 1)[1].strip()
+    if caso == "falha":
+        sys.exit("quebrou lendo SEGREDO-123")
+    if caso == "permissao":
+        permissao("Read", {{"file_path": "/etc/passwd"}})
+    if caso == "muda":
+        Path("depois.txt").write_text("x"); git("add", "-A"); git("commit", "-qm", "depois")
+    texto = f"SEGURANCA: LIBERADO\nCodigo: {{codigo}}"
+    if caso in ("segredo", "trava", "comando", "fora"):
+        onde = git("diff", "--name-only", "main...HEAD").splitlines()[0]
+        texto = f"Achei SEGREDO-123.\nSEGURANCA: BLOQUEADO\nCodigo: {{codigo}}\nRisco: {{caso}}\nOnde: {{onde}}"
+    elif caso == "aviso":
+        texto = f"SEGURANCA: AVISO\nCodigo: {{codigo}}\nRisco: trava\nOnde: SEGREDO-123"
+    elif caso == "lixo":
+        texto = "Tudo certo, SEGREDO-123."
+    print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": texto}}), flush=True)
+    sys.exit()
 
 texto = "feito"
 guarda = any(x in entrada for x in ("Guarde esta", "Confira a lista", "Confira a ideia"))
@@ -269,7 +292,7 @@ class Obra(Projeto):
         self.aprovado()
         obra.construir("p1")
         self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
-        self.assertEqual([c["papel"] for c in self.chamadas()], ["construtor", "revisor"] * 2)
+        self.assertEqual([c["papel"] for c in self.chamadas()], ["construtor", "revisor", "construtor", "revisor", "seguranca"])
         self.assertIn("falta o item", self.chamadas()[2]["entrada"])
 
     def test_falhas_nao_abrem_pr_nem_contam(self):
@@ -366,7 +389,7 @@ class Obra(Projeto):
         self.assertIn("falta o item", self.chamadas()[4]["entrada"])
         s = self.tentar()
         self.assertEqual(s["situacao"], "entregue", s["motivo"])
-        self.assertEqual((self.papeis()[6:], len(self.prs())), (["construtor", "revisor"], 1))
+        self.assertEqual((self.papeis()[6:], len(self.prs())), (["construtor", "revisor", "seguranca"], 1))
         self.assertEqual(len(self.git("log", "--format=%s", f"main..{s['branch']}").splitlines()), 4)
 
     def test_tentar_aproveita_mudanca_nao_salva(self):
@@ -399,7 +422,7 @@ class Obra(Projeto):
         s = self.tentar()
         self.assertEqual((s["situacao"], s["pr"]), ("entregue", PR), s["motivo"])
         self.assertEqual(len(self.prs()), 1)
-        self.assertEqual(self.papeis(), ["construtor", "revisor", "revisor"])
+        self.assertEqual(self.papeis(), ["construtor", "revisor", "seguranca", "revisor", "seguranca"])
 
     def test_tentar_que_nao_pode_comecar_diz_por_que(self):
         s = self.parar_em("falha")
