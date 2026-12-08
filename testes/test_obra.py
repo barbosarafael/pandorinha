@@ -726,6 +726,22 @@ class Confirmacao(Projeto):
             with self.subTest(frase=frase):
                 self.assertTrue(obra.reprova(f"APROVADO\n{frase}"))
 
+    def test_aprovado_que_cita_a_palavra_do_veto_continua_barrado(self):
+        # A falha: o Revisor aprovou, explicou "Não tratei como MUDANCAS" e a entrega parou.
+        self.revisao("APROVADO\n\n4. Não tratei como MUDANCAS porque a tela não podia mudar.")
+        s = self.construcao()
+        self.assertEqual((s["situacao"], self.prs()), ("falhou", []))
+        self.assertIn("contraditório", s["motivo"])
+        # O mesmo aviso, escrito como as instruções pedem, abre a PR.
+        self.revisao("APROVADO\n\n4. Aviso: o visual não foi conferido por imagem.")
+        obra.tentar(s["id"])
+        s = self.ate_o_fim()
+        self.assertEqual((s["situacao"], len(self.prs())), ("entregue", 1), s["motivo"])
+
+    def test_instrucoes_do_revisor_proibem_a_palavra_do_veto_ao_aprovar(self):
+        texto = (RAIZ / ".claude" / "agents" / "revisor.md").read_text()
+        self.assertIn("Ao aprovar, a resposta, o resultado e o texto do parecer nunca trazem a palavra MUDANCAS", texto)
+
     def test_resultado_de_revisao_anterior_nao_vale(self):
         self.revisao("pronto", "MUDANCAS\nfalta")
         s = self.construcao()

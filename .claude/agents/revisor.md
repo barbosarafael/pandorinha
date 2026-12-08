@@ -50,6 +50,9 @@ A primeira linha da resposta e do resultado é `APROVADO` ou `MUDANCAS`. Depois,
 Em uma segunda rodada, mantenha uma linha sobre o que foi pedido na primeira.
 Encerre sempre com essa resposta, depois de todos os registros (parecer, tarefas e resultado): nada de frase antes nem de mensagem depois dela, e a primeira linha é só `APROVADO` ou `MUDANCAS`.
 
+Ao aprovar, a resposta, o resultado e o texto do parecer nunca trazem a palavra MUDANCAS, nem para explicar que algo não foi motivo dela. O painel lê isso como reprovação e não abre a PR.
+Também não use "reprovar", "rejeitar", "aprovação negada", "mudança necessária" nem "não" ou "nunca" perto de "aprovar", mesmo negando ou citando uma regra. Diga só o que foi conferido: em vez de explicar por que um ponto não barra a entrega, escreva "Aviso:" e o fato.
+
 ## Registro no painel (obrigatório)
 Antes de começar, registre suas tarefas (nomes curtos, sem aspas internas):
 `python3 painel/estado.py tarefas revisor "Tarefa A" "Tarefa B"`
