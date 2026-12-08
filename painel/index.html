@@ -90,6 +90,11 @@ button:disabled{opacity:.45;cursor:default}
 #novo .marcar{display:block;margin-top:8px}
 #novo a.acao{display:inline-block;margin:0 0 0 8px;color:var(--run);text-decoration:none}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system-ui,sans-serif}
+.plano{margin:6px 0}.plano p{white-space:pre-wrap}.plano h3{font-size:15px;margin:12px 0 6px}
+.plano ul,.plano ol{margin:4px 0;padding-left:22px}.plano li{margin:3px 0}
+.plano code{font-family:ui-monospace,monospace;font-size:12px;background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:0 3px}
+.plano blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--bd)}
+.plano pre.desenho{white-space:pre;overflow:auto;overflow-wrap:normal;font:12px/1.35 ui-monospace,monospace;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
 #novo pre.resposta{max-height:320px;overflow:auto;border-left:3px solid currentColor;padding:4px 10px}
 #consumo h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin:16px 0 4px}
 #consumo p{margin:4px 0}#consumo .alerta{background:var(--wbg);color:var(--wtx);padding:8px 12px;border-radius:8px;font-weight:600}
@@ -343,10 +348,87 @@ const dito=t=>!!t&&conversa().some(m=>m.texto===t);
 const caixa=document.getElementById('in'),botaoEnviar=document.getElementById('enviar');
 const mensagens=document.getElementById('msgs'),atual=document.getElementById('atual');
 let historicoAntes='',alturaAntes='';
+// Plano e lista com a formatação aplicada. Só cria elementos e texto: nada do que veio escrito vira página.
+const MARCADO=/`([^`]+)`|\*\*(?=\S)(.*?\S)\*\*|(?<![\w*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\w*])/;
+function marcar(onde,texto){
+  for(let m;(m=MARCADO.exec(texto));texto=texto.slice(m.index+m[0].length)){
+    onde.append(texto.slice(0,m.index));
+    if(m[1]!==undefined)onde.append(el('code','',m[1]));
+    else{const x=el(m[2]!==undefined?'strong':'em');marcar(x,m[2]!==undefined?m[2]:m[3]);onde.append(x)}
+  }
+  onde.append(texto);
+}
+const ITEM=/^(\s*)(?:([-*+•])|(\d+)[.)])\s+(.*)$/;
+// Desenho sem as cercas: também fica alinhado.
+const DESENHO=/^(?: {4}|\s*[│┌└├┐┘┤┬┴┼╔║╚|]|\s*\+[-=])/;
+// Dentro de uma lista o recuo é normal: só é desenho se tiver traços ou colunas alinhadas.
+const TRACOS=/^\s*(?:[|─-╿]|\+[-=])|[─-╿]|\S {3,}\S/;
+function formatado(texto){
+  const d=el('div','plano');
+  // listas: as abertas, da mais de fora para a mais de dentro.
+  let listas=[],paragrafo=null,desenho=null,cerca=null,vazia=false;
+  const fechar=()=>{listas=[];paragrafo=desenho=null};
+  for(const linha of String(texto).split(/\r?\n/)){
+    if(cerca){
+      if(linha.trim().startsWith(cerca.marca))cerca=null;
+      else{
+        const recuo=Math.min(cerca.recuo,linha.length-linha.trimStart().length);
+        cerca.bloco.append((cerca.bloco.textContent?'\n':'')+linha.slice(recuo));
+      }
+      continue;
+    }
+    let m;
+    if((m=linha.match(/^(\s*)(```|~~~)/))){
+      const bloco=el('pre','desenho'),dono=listas.length&&m[1]?listas[listas.length-1].item:d;
+      dono.append(bloco);cerca={marca:m[2],recuo:m[1].length,bloco};
+      if(dono===d)listas=[];
+      paragrafo=desenho=null;vazia=false;continue;
+    }
+    if(!linha.trim()){vazia=true;if(desenho)desenho.append('\n');paragrafo=null;continue}
+    if((m=linha.match(ITEM))){
+      const recuo=m[1].length,tag=m[3]===undefined?'ul':'ol';
+      while(listas.length&&listas[listas.length-1].recuo>recuo)listas.pop();
+      let atualDaqui=listas[listas.length-1];
+      if(atualDaqui&&atualDaqui.recuo===recuo&&atualDaqui.tag!==tag){listas.pop();atualDaqui=listas[listas.length-1]}
+      if(!atualDaqui||atualDaqui.recuo<recuo){
+        const x=el(tag);(atualDaqui?atualDaqui.item:d).append(x);
+        atualDaqui={recuo,tag,x};listas.push(atualDaqui);
+      }
+      const item=el('li');
+      if(m[3]!==undefined)item.value=Number(m[3]);
+      marcar(item,m[4]);atualDaqui.x.append(item);atualDaqui.item=item;
+      paragrafo=desenho=null;vazia=false;continue;
+    }
+    // Linha recuada logo abaixo de um item continua o item.
+    const traco=TRACOS.test(linha.replace(/`[^`]*`/g,'x'));
+    if(listas.length&&/^\s/.test(linha)&&!traco){
+      const item=listas[listas.length-1].item;
+      item.append(el('br'));marcar(item,linha.trim());vazia=false;continue;
+    }
+    if(DESENHO.test(linha)){
+      if(!desenho){fechar();desenho=el('pre','desenho');d.append(desenho);desenho.append(linha)}
+      else desenho.append('\n'+linha);
+      vazia=false;continue;
+    }
+    if((m=linha.match(/^\s*#{1,6}\s+(.*)$/))){
+      fechar();const x=el('h3');marcar(x,m[1]);d.append(x);
+    }else if(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(linha)){
+      fechar();d.append(el('hr'));
+    }else if((m=linha.match(/^\s*>\s?(.*)$/))){
+      fechar();const x=el('blockquote');marcar(x,m[1]);d.append(x);
+    }else{
+      if(!paragrafo||vazia){fechar();paragrafo=el('p');d.append(paragrafo)}
+      else paragrafo.append('\n');
+      marcar(paragrafo,linha);
+    }
+    vazia=false;
+  }
+  return d;
+}
 function desenharMensagem(m){
   const x=el('div','msg '+(m.quem==='eu'?'eu':m.visual||m.titulo?'larga':''));
   if(m.obra)x.append(el('strong','',tituloDaObra(m.obra)));
-  if(m.titulo)x.append(el('strong','',m.titulo),el('pre','',m.texto));
+  if(m.titulo)x.append(el('strong','',m.titulo),formatado(m.texto));
   else if(m.texto)x.append(el('p','texto',m.texto));
   if(m.imagens)desenharImagens(x,m.imagens);
   if(m.parecer)desenharParecer(x,m.parecer,m.visual);
@@ -1067,7 +1149,7 @@ function desenharNovo(){
   if(aviso)d.append(el('p','motivo',aviso));
   if(p.situacao==='aprovado'){
     d.append(el('strong','','PLANO APROVADO, nada começou'));
-    if(!dito(p.texto))d.append(el('pre','',p.texto));
+    if(!dito(p.texto))d.append(formatado(p.texto));
     // A marca vem desmarcada e vale uma só.
     const caixas=[];
     for(const x of p.entrega?[]:p.entregas||[]){
@@ -1077,7 +1159,7 @@ function desenharNovo(){
       caixas.push(c);r.append(c,' É a entrega '+x.numero+' da lista '+x.nome);d.append(r);
     }
     if(!senha)d.append(el('p','alerta',SEM_SENHA));
-    if(copiado===false)d.append(el('p','alerta','Não consegui copiar. Selecione o texto do plano e copie à mão.'));
+    if(copiado===false)d.append(el('p','alerta','Não consegui copiar. Selecione o texto original abaixo e copie à mão.'),el('pre','',p.texto));
     const c=el('button','acao',copiado?'Copiado':'Copiar plano');
     c.onclick=async()=>{
       try{await navigator.clipboard.writeText(p.texto);copiado=true}
@@ -1098,7 +1180,7 @@ function desenharNovo(){
   const lista=p.tipo==='lista';
   // Com texto, há um plano na tela: pronto ou sendo ajustado.
   if(p.texto){
-    if(!dito(p.texto))d.append(el('strong','',lista?'LISTA (ideia grande)':'PLANO'),el('pre','',p.texto));
+    if(!dito(p.texto))d.append(el('strong','',lista?'LISTA (ideia grande)':'PLANO'),formatado(p.texto));
     if(p.correcao)d.append(el('p','alerta','! Correção de algo já entregue: o placar do M1 zera. Se não for correção, escreva isso na caixa abaixo.'));
     if(lista&&p.entrega)d.append(el('p','alerta','Uma entrega de lista pede o plano normal: use Fazer de uma vez.'));
     else if(lista&&p.situacao==='pronto')d.append(el('p','','Aprovar a lista só a guarda, revisa e abre a PR. Nenhuma entrega é construída.'));

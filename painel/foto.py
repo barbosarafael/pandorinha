@@ -38,11 +38,24 @@ def exemplo_ideias():
                                 "2": {"situacao": "andamento", "pr": ""}}, "b": {"1": feita}})
 
 
+PLANO_DE_EXEMPLO = """- **Problema:** exemplo de plano com `trecho destacado`
+- **Mudanças:**
+  1. Primeira mudança de exemplo
+  2. Segunda mudança de exemplo
+- **Na tela:**
+```
+Antes          Depois
+[ Botão ]      [ Botão ]  [ Outro ]
+```"""
+
+
 def exemplo_pedido():
     """Uma construção em andamento. A fila e a permissão pendente só aparecem em telas que ainda as mostram."""
     return {"situacao": "construindo", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
             "etapa": "construtor", "passo": "construtor", "tipo": "", "texto": "", "motivo": "", "lista": None,
             "silencio": None,
+            "conversa": [{"quem": "pandorinha", "titulo": "PLANO", "texto": PLANO_DE_EXEMPLO},
+                         {"quem": "eu", "texto": "Construir."}],
             "fila_de_tarefas": {"id": "exemplo", "passo": "exemplo/0", "posicao": 1, "total": 3, "pausa": "",
                                 "itens": [{"nome": f"Tarefa de exemplo {n}", "marca": m} for n, m in
                                           enumerate(("Em andamento", "Próxima: começa após seu merge", "Na fila"), 1)]},
@@ -83,9 +96,10 @@ def fotografar(html, destino):
     with tempfile.TemporaryDirectory() as tmp:
         site = Path(tmp) / "site"
         (site / "dados").mkdir(parents=True)
-        # Tarefas, tempos e a aba Consumo ficam escondidos na tela: abertos aqui para aparecerem na imagem.
+        # Tarefas, tempos, a aba Consumo e o começo da conversa ficam escondidos na tela: abertos aqui para a imagem.
         (site / "index.html").write_bytes(html.replace(b'<details id="detalhes">', b'<details id="detalhes" open>')
-                                          .replace(b'<div id="consumo" hidden>', b'<div id="consumo">'))
+                                          .replace(b'<div id="consumo" hidden>', b'<div id="consumo">')
+                                          .replace(b'max-height:340px;', b''))
         (site / "consumo.json").write_text(json.dumps(exemplo_consumo()))
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
         (site / "pedido.json").write_text(json.dumps(exemplo_pedido()))
