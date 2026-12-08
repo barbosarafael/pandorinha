@@ -138,12 +138,13 @@ O painel só acompanha PRs abertas por ele.
 
 ## Desfazer uma entrega
 
-Em **Construídos**, só a entrega mais recente tem o botão **Desfazer** (painel livre e aberto com a senha). Ele pede **Confirmar** ou **Voltar**.
+Em **Construídos**, toda entrega ainda não desfeita tem o botão **Desfazer**, tenha a PR vindo do painel ou de fora dele (painel livre e aberto com a senha). Ele pede **Confirmar** ou **Voltar**. Sai só aquela entrega: as posteriores ficam.
 
 - Ao confirmar, o painel prepara a volta, o Revisor (com permissão total) e a Segurança conferem e a PR é aberta. **Nada muda até o seu merge.** PR fechada sem merge mantém a entrega como feita.
 - Depois do merge, a entrega aparece como **Desfeita**; se era de uma lista, volta a ser a **Próxima**; item do Backlog marcado por ela volta para lá. O que entrou depois (listas e ideias guardadas) é mantido. O placar não muda.
-- Não abre PR se mudanças posteriores mexeram nos mesmos trechos, se a volta mudaria os ajustes ou travas em `.claude`, ou se a revisão ou a Segurança barrar. O painel explica o motivo.
-- Não dá para desfazer entregas mais antigas (nem a anterior depois de desfazer a última), refazer com um clique, nem reverter o que foi feito fora do projeto ou os dados só do seu computador.
+- Se mudanças posteriores mexeram nos mesmos trechos, o painel recusa, explica e não cria nada. Marcar outros itens como feitos não conta.
+- Também não abre PR se a volta mudaria os ajustes ou travas em `.claude`, ou se a revisão ou a Segurança barrar. O painel explica o motivo.
+- Não dá para refazer com um clique, desfazer várias de uma vez, resolver conflitos, desfazer o que não aparece em **Construídos**, nem reverter o que foi feito fora do projeto ou os dados só do seu computador.
 
 ## Guardar no Backlog
 

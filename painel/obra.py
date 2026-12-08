@@ -964,6 +964,33 @@ def construir(ident, lista=None):
         preparo.release()
 
 
+def volta_do_backlog(commit_do_merge):
+    """Quando a volta esbarra no marcos.md: o texto que desfaz só o que a entrega fez nele, ou None se
+    algo posterior depende dos mesmos trechos. Marcas de outros itens não contam."""
+    def ler(commit):
+        r = subprocess.run(["git", "show", f"{commit}:marcos.md"], cwd=estado.RAIZ, capture_output=True, timeout=120)
+        return None if r.returncode else r.stdout.decode().split("\n")
+
+    antes, entrega, agora = ler(f"{commit_do_merge}^1"), ler(commit_do_merge), ler("HEAD")
+    if antes is None or entrega is None or agora is None:
+        return None
+    de_antes, da_entrega, de_agora = ideias.marcas(antes), ideias.marcas(entrega), ideias.marcas(agora)
+    # A entrega só marcou itens: basta devolver essas marcas, mesmo com ideias novas coladas neles.
+    if ideias.com_marcas(entrega, de_antes) == antes:
+        voltam = {nome: feito for nome, feito in de_antes.items() if da_entrega.get(nome) != feito}
+        return "\n".join(ideias.com_marcas(agora, voltam)) if voltam.keys() <= de_agora.keys() else None
+    # Mudou mais que marcas: junta como o Git, igualando antes as marcas que a entrega não mexeu.
+    alheias = {nome: feito for nome, feito in de_agora.items()
+               if nome in de_antes and de_antes[nome] == da_entrega.get(nome)}
+    with tempfile.TemporaryDirectory() as pasta:
+        lados = [Path(pasta, nome) for nome in ("agora", "entrega", "antes")]
+        for lado, linhas in zip(lados, (agora, ideias.com_marcas(entrega, alheias),
+                                        ideias.com_marcas(antes, alheias))):
+            lado.write_bytes("\n".join(linhas).encode())
+        r = subprocess.run(["git", "merge-file", "-p", *map(str, lados)], capture_output=True, timeout=120)
+    return None if r.returncode else r.stdout.decode()
+
+
 def preparar_volta(branch, commit_do_merge):
     """Cria a branch com um commit que desfaz o merge e devolve esse commit. O projeto termina na main;
     se não der para desfazer com segurança, a branch não fica e o motivo é explicado."""
@@ -973,8 +1000,21 @@ def preparar_volta(branch, commit_do_merge):
         r = subprocess.run(["git", "revert", "--no-edit", "-m", "1", commit_do_merge], cwd=estado.RAIZ,
                            capture_output=True, text=True, timeout=120)
         if r.returncode:
-            conflitos = git("diff", "--name-only", "--diff-filter=U").splitlines()
-            subprocess.run(["git", "revert", "--abort"], cwd=estado.RAIZ, capture_output=True, timeout=120)
+            try:
+                conflitos = git("diff", "--name-only", "--diff-filter=U").splitlines()
+                if "marcos.md" in conflitos:
+                    texto = volta_do_backlog(commit_do_merge)
+                    if texto is not None:
+                        (estado.RAIZ / "marcos.md").write_bytes(texto.encode())
+                        git("add", "--", "marcos.md")
+                        conflitos.remove("marcos.md")
+                        if not conflitos:  # só o Backlog esbarrava: a volta está completa
+                            git("commit", "--no-edit", "--cleanup=strip")
+                            r.returncode = 0
+            finally:
+                if r.returncode:  # sem volta completa, nada fica pela metade
+                    subprocess.run(["git", "revert", "--abort"], cwd=estado.RAIZ, capture_output=True, timeout=120)
+        if r.returncode:
             if conflitos:
                 raise Recusado("Não dá para desfazer com segurança: mudanças posteriores mexeram nos mesmos trechos "
                                f"({visivel(', '.join(conflitos))}). Nada foi criado.")
@@ -993,7 +1033,7 @@ def preparar_volta(branch, commit_do_merge):
 
 
 def desfazer(numero):
-    """Prepara a volta da entrega mais recente, que segue para a revisão, a Segurança e a PR.
+    """Prepara a volta de uma entrega, que segue para a revisão, a Segurança e a PR.
     A main só muda com o merge da pessoa."""
     if not preparo.acquire(blocking=False):
         raise Recusado("Já estou preparando uma construção.")
@@ -1003,9 +1043,9 @@ def desfazer(numero):
         preparar_projeto()
         copia = None
         try:
-            ultima = next(iter(ideias.construidos()), None)
-            if not ultima or ultima["numero"] != numero or ultima["desfeita"]:
-                raise Recusado("Só a entrega mais recente pode ser desfeita, e uma vez. Recarregue o painel.")
+            entrega = next((x for x in ideias.construidos() if x["numero"] == numero), None)
+            if not entrega or entrega["desfeita"]:
+                raise Recusado("Essa entrega já foi desfeita ou não está em Construídos. Recarregue o painel.")
             agentes, copia, modulo = equipe()  # da main, antes de a volta existir
             branch = f"pandorinha/desfazer-pr{numero}-{secrets.token_hex(2)}"
             commit = preparar_volta(branch, ideias.commit_do_merge(numero))
@@ -1013,8 +1053,8 @@ def desfazer(numero):
             if copia:
                 shutil.rmtree(copia.parent, ignore_errors=True)
             raise Recusado(str(erro))
-        titulo = f"Desfazer: {ultima['titulo']}"
-        texto = (f"Desfazer a entrega \"{ultima['titulo']}\" (PR #{numero}): o projeto volta ao que era antes dela, "
+        titulo = f"Desfazer: {entrega['titulo']}"
+        texto = (f"Desfazer a entrega \"{entrega['titulo']}\" (PR #{numero}): sai só o que ela mudou, "
                  "mantendo o que entrou depois. Só vale após o merge da pessoa.")
         o = nova({**NOVOS, "tipo": "desfazer", "passo": "revisor", "base": commit, "correcoes": 0, "pedido": titulo,
                   "texto": texto, "etapa": "", "pr": "", "lista": None, "branch": branch}, agentes, copia, modulo)
