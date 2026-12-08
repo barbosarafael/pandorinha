@@ -17,7 +17,7 @@ def exemplo():
     e = estado.vazio("exemplo: mostrar o total de pedidos na tela")
     for nome, ag in e["agentes"].items():
         ag.update(tarefas=[{"nome": "Tarefa de exemplo", "inicio": 1000, "fim": 1060}],
-                  resultado=f"Resultado de exemplo do {nome}", tempo=60)
+                  resultado=f"Resultado de exemplo do {nome}", tempo=90)
     commit = "a" * 40
     e["placar"]["seguidos"] = 2
     e["aguardando"] = "revisar e fazer o merge da PR"
@@ -67,7 +67,8 @@ def fotografar(html, destino):
     with tempfile.TemporaryDirectory() as tmp:
         site = Path(tmp) / "site"
         (site / "dados").mkdir(parents=True)
-        (site / "index.html").write_bytes(html)
+        # Tarefas e tempos ficam recolhidos na tela: abertos aqui para aparecerem na imagem.
+        (site / "index.html").write_bytes(html.replace(b'<details id="detalhes">', b'<details id="detalhes" open>'))
         (site / "dados" / "estado.json").write_text(json.dumps(exemplo()))
         (site / "pedido.json").write_text(json.dumps(exemplo_pedido()))
         (site / "ideias.json").write_text(json.dumps(exemplo_ideias()))

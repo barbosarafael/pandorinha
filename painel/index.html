@@ -120,9 +120,12 @@ const BLOQUEIO={bloqueado:'PR NÃO ABERTA: problema de segurança',incompleta:'P
 const abertos=new Set();let estado=null,ultimo='';
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 const fmt=s=>s===null?'--:--':String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
-const dur=t=>t.inicio?Math.max(0,(t.fim||t.parada||Date.now()/1000)-t.inicio):null;
+// Tarefa aberta só cresce com o agente trabalhando.
+const dur=(t,a,agora)=>t.inicio?Math.max(0,(t.fim||t.parada||(a.desde?agora:t.inicio))-t.inicio):null;
+// Segundos inteiros, para as linhas somarem exatamente o total (a folga cobre o erro de ponto flutuante).
+const inteiro=s=>s===null?null:Math.floor(s+0.001);
 const rodandoT=t=>t.inicio&&!t.fim&&!t.parada;
-const medido=a=>a.desde||a.tempo?(a.tempo||0)+(a.desde?Math.max(0,Date.now()/1000-a.desde):0):null;
+const medido=(a,agora=Date.now()/1000)=>a.desde||a.tempo?(a.tempo||0)+(a.desde?Math.max(0,agora-a.desde):0):null;
 const VEZ_DO_MERGE='revisar e fazer o merge da PR';
 const VEZ_DA_REVISAO='decidir sobre a revisão';
 const PR=/^https:\/\/github\.com\/barbosarafael\/pandorinha\/pull\/([1-9][0-9]*)$/;
@@ -291,16 +294,23 @@ function desenharAgora(){
 }
 function desenharTarefas(){
   const d=document.getElementById('tarefas');d.replaceChildren();
-  const tempos=Object.keys(NOMES).map(id=>medido(agente(id))).filter(s=>s!==null);
+  const agora=Date.now()/1000;  // um só instante para todas as linhas
+  const tempos=Object.keys(NOMES).map(id=>inteiro(medido(agente(id),agora))).filter(s=>s!==null);
   d.append(el('p','','Tempo dos agentes: '+fmt(tempos.length?tempos.reduce((x,y)=>x+y):null)));
   for(const [id,nome] of Object.entries(NOMES)){
     const a=agente(id),c=el('div','agente');
-    const topo=el('div','topo');topo.append(el('span','',nome),el('span','tempo',fmt(medido(a))));c.append(topo);
+    const total=inteiro(medido(a,agora));let fora=total;
+    const topo=el('div','topo');topo.append(el('span','',nome),el('span','tempo',fmt(total)));c.append(topo);
     for(const t of a.tarefas){
       const st=t.fim?'ok':t.parada?'stop':t.inicio?'run':'';
       const ic=el('span','ic '+st,st==='ok'?'✓':'');
       ic.title=st==='ok'?'concluída':st==='stop'?'interrompida':st==='run'?'em andamento':'na fila';
-      const l=el('div','linha');l.append(ic,el('span','',t.nome),el('span','tempo',fmt(dur(t))));c.append(l);
+      const s=inteiro(dur(t,a,agora));fora-=s||0;
+      const l=el('div','linha');l.append(ic,el('span','',t.nome),el('span','tempo',fmt(s)));c.append(l);
+    }
+    // Registros antigos podem ter tarefas maiores que o total: aí não há diferença a mostrar.
+    if(a.tarefas.length&&total!==null&&fora>=0){
+      const l=el('div','linha');l.append(el('span'),el('span','','Fora das tarefas'),el('span','tempo',fmt(fora)));c.append(l);
     }
     if(a.interrompido)c.append(el('p','','Interrompido'));
     if(a.resultado)c.append(el('pre','',a.resultado));

@@ -169,6 +169,7 @@ class RelogioDaTarefa(Base):
     def setUp(self):
         super().setUp()
         self.aplicar("tarefas", "construtor", "A")
+        self.relogio("SubagentStart", agent_id="a1")
 
     def duracao(self):
         return self.tarefa()["fim"] - self.tarefa()["inicio"]
@@ -182,6 +183,7 @@ class RelogioDaTarefa(Base):
     def test_para_na_vez_da_pessoa_e_continua_parada_ao_liberar(self):
         self.aplicar("iniciar", "construtor", "1")
         self.agora += 20
+        self.relogio("PostToolUse", agent_id="a1")
         self.aplicar("aguardar", "aprovar")
         self.agora += 50
         self.aplicar("aguardar", "ainda")  # não move o ponto de parada
@@ -196,6 +198,7 @@ class RelogioDaTarefa(Base):
         self.aplicar("aguardar", "aprovar")
         self.agora += 100
         self.aplicar("liberar")
+        self.relogio("SubagentStart", agent_id="a2")
         self.aplicar("iniciar", "construtor", "1")
         self.assertNotIn("parada", self.tarefa())
         self.agora += 8
