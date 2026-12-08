@@ -6,6 +6,7 @@ import estado
 
 MAXIMO = 3  # imagens por pedido, somando os ajustes
 TAMANHO = 3_750_000  # bytes por imagem: o que o Claude aceita
+LADO = 8000  # pixels
 TIPOS = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
 NOME = re.compile(r"[0-9a-f]{16}\.(png|jpg|gif|webp)")
 NOTA = ("A pessoa anexou {} imagem(ns) a este pedido: elas vão nesta mensagem e fazem parte dele. "
@@ -33,6 +34,39 @@ def extensao(dados):
     return ""
 
 
+def lados(tipo, dados):
+    """(largura, altura) lidas do cabeçalho; (0, 0) se ele não disser."""
+    def numero(inicio, tamanho, ordem="little"):
+        return int.from_bytes(dados[inicio:inicio + tamanho], ordem)
+
+    if tipo == "png" and dados[12:16] == b"IHDR":
+        return numero(16, 4, "big"), numero(20, 4, "big")
+    if tipo == "gif":
+        return numero(6, 2), numero(8, 2)
+    if tipo == "webp":
+        formato = dados[12:16]
+        if formato == b"VP8X":
+            return numero(24, 3) + 1, numero(27, 3) + 1
+        if formato == b"VP8 ":
+            return numero(26, 2) & 0x3FFF, numero(28, 2) & 0x3FFF
+        if formato == b"VP8L":
+            bits = numero(21, 4)
+            return (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+    if tipo == "jpg":
+        i = 2
+        while i + 9 <= len(dados) and dados[i] == 0xFF:
+            marca = dados[i + 1]
+            if marca == 0xFF:  # enchimento
+                i += 1
+            elif 0xC0 <= marca <= 0xCF and marca not in (0xC4, 0xC8, 0xCC):
+                return numero(i + 7, 2, "big"), numero(i + 5, 2, "big")
+            elif marca == 0x01 or 0xD0 <= marca <= 0xD7:  # sem tamanho
+                i += 2
+            else:
+                i += 2 + numero(i + 2, 2, "big")
+    return 0, 0
+
+
 def conferir(imagens, ja=0):
     """O que veio da tela (texto em base64) como [(extensão, bytes)]. Nada é gravado aqui."""
     if not imagens:
@@ -52,6 +86,8 @@ def conferir(imagens, ja=0):
         tipo = extensao(dados)
         if not tipo:
             raise Recusada(f"O arquivo {n} não é uma imagem que dá para usar (PNG, JPG, GIF ou WebP).")
+        if max(lados(tipo, dados)) > LADO:
+            raise Recusada(f"A imagem {n} é grande demais: use até {LADO} pixels de lado.")
         conferidas.append((tipo, dados))
     return conferidas
 

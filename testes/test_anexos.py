@@ -51,6 +51,24 @@ class Planejamento(test_pedido.Base):
             pedido.ajustar(s["id"], "x", True, [B64] * 2)
         self.assertEqual(len(guardadas()), 2)
 
+    def test_limite_de_pixels_em_cada_formato(self):
+        def le(n, tamanho, ordem="little"):
+            return n.to_bytes(tamanho, ordem)
+        formatos = {
+            "png": lambda w: b"\x89PNG\r\n\x1a\n" + le(13, 4, "big") + b"IHDR" + le(w, 4, "big") + le(1, 4, "big"),
+            "gif": lambda w: b"GIF89a" + le(w, 2) + le(1, 2),
+            "jpg": lambda w: (b"\xff\xd8\xff\xe0\x00\x04ab\xff\xc2\x00\x0b\x08"
+                              + le(1, 2, "big") + le(w, 2, "big") + bytes(4)),
+            "webp VP8X": lambda w: b"RIFF0000WEBPVP8X" + bytes(8) + le(w - 1, 3) + le(0, 3),
+            "webp VP8": lambda w: b"RIFF0000WEBPVP8 " + bytes(10) + le(w, 2) + le(1, 2),
+            "webp VP8L": lambda w: b"RIFF0000WEBPVP8L" + bytes(5) + le(w - 1, 4),
+        }
+        for nome, imagem in formatos.items():
+            with self.subTest(nome=nome):
+                self.assertEqual(len(anexos.conferir([base64.b64encode(imagem(8000)).decode()])), 1)
+                with self.assertRaisesRegex(anexos.Recusada, "8000 pixels"):
+                    anexos.conferir([base64.b64encode(imagem(8001)).decode()])
+
     def test_sobrevive_a_religar_e_some_ao_cancelar(self):
         for aprovar in (False, True):
             with self.subTest(aprovar=aprovar):

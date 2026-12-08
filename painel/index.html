@@ -391,7 +391,7 @@ function desenharAnexadas(){
   const d=document.getElementById('anexadas');d.hidden=!anexadas.length;
   d.replaceChildren(...anexadas.map((url,n)=>{
     const x=el('div','miniatura'),i=el('img'),b=el('button','','×');
-    i.src=url;i.alt='Imagem '+(n+1);b.title='Remover';b.setAttribute('aria-label','Remover imagem '+(n+1));
+    i.src=url;i.alt='Imagem '+(n+1);ampliavel(i);b.title='Remover';b.setAttribute('aria-label','Remover imagem '+(n+1));
     b.onclick=()=>{if(enviando)return;anexadas.splice(n,1);avisarAnexo('');desenharAnexadas()};
     x.append(i,b);return x;
   }));
@@ -435,11 +435,15 @@ caixa.addEventListener('paste',e=>{
 });
 // Imagens já enviadas: só a tela com senha consegue buscá-las.
 const buscadas=new Map();
+function ampliavel(i){
+  i.style.cursor='zoom-in';
+  i.onclick=()=>{ampliada.firstElementChild.src=i.src;ampliada.hidden=false};
+}
 function desenharImagens(x,nomes){
   if(!senha){x.append(el('p','','Imagens anexadas: '+nomes.length+'. Abra pelo endereço com senha para vê-las.'));return}
   const d=el('div','miniaturas');x.append(d);
   for(const nome of nomes){
-    const i=el('img');i.alt='Imagem anexada';d.append(i);
+    const i=el('img');i.alt='Imagem anexada';ampliavel(i);d.append(i);
     const apagada=()=>i.replaceWith(el('span','sub','Imagem já apagada'));
     if(buscadas.has(nome)){i.src=buscadas.get(nome);continue}
     fetch('anexos/'+encodeURIComponent(nome),{cache:'no-store',headers:{'X-Senha':encodeURIComponent(senha)}})
