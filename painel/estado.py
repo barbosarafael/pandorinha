@@ -24,16 +24,26 @@ def vazio(pedido=""):
             "agentes": {a: {"tarefas": [], "resultado": "", "tempo": 0, "desde": None} for a in AGENTES}}
 
 
+def aberta(t):
+    """Tarefa que está contando: iniciada, não concluída e não parada."""
+    return t["inicio"] and not t["fim"] and not t.get("parada")
+
+
+def ate_onde_conta(ag, t):
+    """Tarefa só conta com o agente trabalhando: sem o relógio dele, não cresce."""
+    return t.get("parada") or (time.time() if ag.get("desde") else t["inicio"])
+
+
 def interromper(ag):
     """Congela o agente no último sinal de atividade dele: a espera depois disso não conta."""
     desde = ag.get("desde")
-    ate = max(ag.get("sinal") or 0, desde) if desde else time.time()
+    ate = max(ag.get("sinal") or 0, desde) if desde else 0
     if desde:
         ag["tempo"] = ag.get("tempo", 0) + ate - desde
         ag["desde"] = None
     paradas = []
     for n, t in enumerate(ag["tarefas"]):
-        if t["inicio"] and not t["fim"] and not t.get("parada"):
+        if aberta(t):
             t["parada"] = max(ate, t["inicio"])
             paradas.append(n)
     ag["interrompido"] = True
@@ -74,9 +84,17 @@ def relogio(e, entrada):
         retomar(ag)
         ag["id"] = entrada.get("agent_id")
         ag["desde"] = ag["sinal"] = time.time()
+        # Tarefa aberta antes de o agente começar (a da Segurança) conta só daqui em diante.
+        for t in ag["tarefas"]:
+            if aberta(t):
+                t["inicio"] = ag["desde"]
     elif evento == "SubagentStop" and ag.get("desde"):
         ag["tempo"] = ag.get("tempo", 0) + time.time() - ag["desde"]
         ag["desde"] = None
+        # Tarefa deixada aberta para aqui: o intervalo até a próxima rodada não é dela.
+        for t in ag["tarefas"]:
+            if aberta(t):
+                t["parada"] = time.time()
         if entrada.get("agent_type") == "planejador":
             e["planejando"] = True
     elif evento in ("PreToolUse", "PostToolUse") and entrada.get("agent_id"):
@@ -401,7 +419,7 @@ def seguranca(e, args):
     else:
         sys.exit("uso: estado.py seguranca preparar|registrar|conferir|refazer")
     for t in ag["tarefas"]:
-        t["fim"] = t["fim"] or time.time()
+        t["fim"] = t["fim"] or ate_onde_conta(ag, t)
     ag["resultado"] = conferencia.resumo(r)
     print(ag["resultado"])
     return e
@@ -478,11 +496,6 @@ def aplicar(e, cmd, args):
         e["aguardando"] = " ".join(args)
         # Na vez da pessoa nenhum agente roda: relógio aberto é de chamada interrompida.
         interromper_rodando(e)
-        for ag in e["agentes"].values():
-            # Tarefa aberta para de contar e continua parada depois de liberar.
-            for t in ag["tarefas"]:
-                if t["inicio"] and not t["fim"] and not t.get("parada"):
-                    t["parada"] = time.time()
         return e
     if cmd == "liberar":
         e["aguardando"] = ""
@@ -507,14 +520,20 @@ def aplicar(e, cmd, args):
         if not 1 <= n <= len(ag["tarefas"]):
             sys.exit("tarefa inexistente")
         t = ag["tarefas"][n - 1]
+        if ag.get("desde"):
+            ag["sinal"] = time.time()  # nenhuma tarefa passa do último sinal do agente
         if cmd == "iniciar":
-            parada = t.pop("parada", None)
-            # Tarefa que estava parada soma por cima do que já tinha.
-            feito = parada - t["inicio"] if parada and not t["fim"] else 0
+            # Uma tarefa conta por vez, senão a soma passaria do total.
+            for outra in ag["tarefas"]:
+                if outra is not t and aberta(outra):
+                    outra["parada"] = ate_onde_conta(ag, outra)
+            # Tarefa não concluída soma por cima do que já tinha.
+            feito = ate_onde_conta(ag, t) - t["inicio"] if t["inicio"] and not t["fim"] else 0
+            t.pop("parada", None)
             t["inicio"], t["fim"] = time.time() - feito, None
-        else:
+        elif not t["fim"]:
             t["inicio"] = t["inicio"] or time.time()
-            t["fim"] = t.get("parada") or time.time()
+            t["fim"] = ate_onde_conta(ag, t)
     return e
 
 
