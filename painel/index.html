@@ -361,6 +361,8 @@ function marcar(onde,texto){
 const ITEM=/^(\s*)(?:([-*+•])|(\d+)[.)])\s+(.*)$/;
 // Desenho sem as cercas: também fica alinhado.
 const DESENHO=/^(?: {4}|\s*[│┌└├┐┘┤┬┴┼╔║╚|]|\s*\+[-=])/;
+// Dentro de uma lista o recuo é normal: só é desenho se tiver traços ou colunas alinhadas.
+const TRACOS=/^\s*(?:[|─-╿]|\+[-=])|[─-╿]|\S {3,}\S/;
 function formatado(texto){
   const d=el('div','plano');
   // listas: as abertas, da mais de fora para a mais de dentro.
@@ -398,7 +400,8 @@ function formatado(texto){
       paragrafo=desenho=null;vazia=false;continue;
     }
     // Linha recuada logo abaixo de um item continua o item.
-    if(listas.length&&/^\s/.test(linha)&&!DESENHO.test(linha)){
+    const traco=TRACOS.test(linha.replace(/`[^`]*`/g,'x'));
+    if(listas.length&&/^\s/.test(linha)&&!traco){
       const item=listas[listas.length-1].item;
       item.append(el('br'));marcar(item,linha.trim());vazia=false;continue;
     }
