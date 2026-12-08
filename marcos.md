@@ -54,6 +54,5 @@ Nesta ordem:
 
 ## Ideias
 
-- [ ] O aviso automático ao apertar Esc não foi comprovado.
 - [ ] No painel, o tempo total do construtor não bate com a soma dos tempos das tarefas.
 - [x] No backlog, além do botão começar para cada tarefa, preciso de um botão de "Remover". Com isso, a tarefa irá sumir do backlog
