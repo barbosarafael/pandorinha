@@ -13,10 +13,11 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 | **M1. Entrega confiável** (concluído) | Itens abaixo concluídos |
 | **M2. Demandas grandes** (concluído) | Uma ideia vira várias entregas em ordem, com avanço visível |
 | **M3. Só pelo painel** (concluído) | Um pedido vai do texto ao merge sem abrir o Claude Code (o merge segue sendo da pessoa) |
-| **M4. Gostoso de usar** | Itens abaixo concluídos |
-| **M5. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
+| **M4. Gostoso de usar** (concluído) | Itens abaixo concluídos |
+| **M5. Medir e gastar menos** | A pessoa vê onde os tokens vão, em todo o consumo do projeto, e o gasto por pedido cai sem aumentar o retrabalho |
+| **M6. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
 
-Marco atual: M4.
+Marco atual: M5.
 
 ## M1. Entrega confiável (concluído)
 
@@ -35,7 +36,7 @@ Duas ideias grandes entregues em ordem:
 1. [acompanhar-ideias](entregas/acompanhar-ideias.md) (2 de 2)
 2. [conduzir-ideias](entregas/conduzir-ideias.md) (5 de 5)
 
-## M4. Gostoso de usar
+## M4. Gostoso de usar (concluído)
 
 Nesta ordem:
 
@@ -51,6 +52,23 @@ Nesta ordem:
 - [x] Menos regras no Chat: acabar com o "fora do marco"; ideia nova entra direto no Backlog
 - [x] Remover a Fila (botão Pôr na fila e a lista): o painel só ataca o Backlog
 - [x] Desfazer qualquer entrega em Construídos, não só a mais recente, tenha a PR vindo do painel ou de fora dele
+
+## M5. Medir e gastar menos
+
+Pronto quando a pessoa vê onde os tokens vão, em todo o consumo do projeto, e o gasto por pedido cai sem aumentar o retrabalho.
+
+Nesta ordem:
+
+- [ ] Registrar o gasto por agente e por tarefa nos pedidos do painel
+- [ ] Registrar o restante do consumo do projeto: conversas no terminal, coordenação do /build e os agentes acionados por ele
+- [ ] Mostrar na tela: total por dia, por origem (painel ou terminal), por pedido, por agente e por tarefa
+- [ ] Fazer a linha de base com 5 pedidos reais
+- [ ] Otimizar uma coisa por vez e comparar com a linha de base
+- [ ] Gastar 30% menos por pedido sem aumentar o retrabalho (meta a confirmar depois da linha de base)
+
+Regras do marco:
+- Gasto fora de uma tarefa aparece como "sem tarefa", para a soma fechar com o total.
+- Conta o que o Claude Code registra neste computador para este projeto. Registros de pastas antigas da Pandorinha entram no histórico, identificados à parte.
 
 ## Ideias
 

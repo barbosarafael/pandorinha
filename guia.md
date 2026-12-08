@@ -188,4 +188,4 @@ O placar fica guardado só no seu computador (`painel/dados/`): se essa pasta fo
 
 ## M3 concluído
 
-O M3, do texto ao merge só pelo painel, sem abrir o Claude Code, está concluído. O marco atual é o M4 (`marcos.md`).
+O M3, do texto ao merge só pelo painel, sem abrir o Claude Code, está concluído. O M4, gostoso de usar, também. O marco atual é o M5, medir e gastar menos (`marcos.md`).
