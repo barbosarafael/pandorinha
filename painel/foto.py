@@ -42,7 +42,8 @@ def exemplo_pedido():
     """Uma construção em andamento. A permissão pendente só aparece em telas que ainda a mostram."""
     return {"situacao": "construindo", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
             "etapa": "construtor", "passo": "construtor", "tipo": "", "texto": "", "motivo": "", "lista": None,
-            "silencio": None, "permissoes": [{"id": "exemplo", "quem": "Construtor", "acao": "rodar um comando",
+            "silencio": None,
+            "fila": [{"id": str(n), "texto": f"Pedido de exemplo na fila {n}"} for n in (1, 2)], "permissoes": [{"id": "exemplo", "quem": "Construtor", "acao": "rodar um comando",
                                               "exato": "Bash\n[command]\ncomando de exemplo",
                                               "motivo": "Motivo de exemplo."}]}
 
