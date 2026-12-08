@@ -61,7 +61,7 @@ Nesta ordem:
 
 - [x] Registrar o gasto por agente e por tarefa nos pedidos do painel
 - [x] Registrar o restante do consumo do projeto: conversas no terminal, coordenação do /build e os agentes acionados por ele
-- [ ] Mostrar na tela: total por dia, por origem (painel ou terminal), por pedido, por agente e por tarefa
+- [x] Mostrar na tela: total por dia, por origem (painel ou terminal), por pedido, por agente e por tarefa
 - [ ] Fazer a linha de base com 5 pedidos reais
 - [ ] Otimizar uma coisa por vez e comparar com a linha de base
 - [ ] Gastar 30% menos por pedido sem aumentar o retrabalho (meta a confirmar depois da linha de base)
