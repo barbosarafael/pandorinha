@@ -10,7 +10,7 @@ import anexos, conversa, estado
 CLAUDE = "claude"
 LIMITE = 600  # segundos de planejamento antes de desistir
 MAXIMO = 4000  # caracteres do pedido
-PLANOS_DO_TERMINAL = ("aprovar o plano no terminal", "decidir sobre ideia fora do marco")
+PLANOS_DO_TERMINAL = ("aprovar o plano no terminal",)
 ASSINATURAS = ("pro", "max", "team")
 # Qualquer uma destas pode trocar quem paga ou para onde o pedido vai.
 VARIAVEIS = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH", "CLAUDE_CODE_API")
@@ -21,20 +21,16 @@ Nada será construído nem aprovado agora. Responda apenas com o plano (ou a lis
 
 trava = threading.Lock()
 atual = None  # o pedido do painel ainda não aprovado; None quando não há
-# liberado: a pessoa escolheu Construir mesmo assim. entrega: a próxima entrega de uma lista.
-# aviso: o placar ao começar uma entrega. preparando: a ideia está começando a ser guardada.
+# entrega: a próxima entrega de uma lista. aviso: o placar ao começar uma entrega.
 # item: o item do Backlog de onde o pedido veio.
 # imagens: nomes das imagens anexadas (anexos.py); a lista nunca é alterada no lugar.
-EXTRAS = {"liberado": False, "entrega": None, "aviso": "", "preparando": False, "imagens": [],
+EXTRAS = {"entrega": None, "aviso": "", "imagens": [],
           "item": ""}
 CAMPOS = ("id", "situacao", "pedido", "texto", "motivo", *EXTRAS)
-ao_sair_do_marco = None  # obra.py liga aqui o começo automático do "Depois"
 # Marcas que o planejador põe no começo de uma linha.
 CORRECAO = "Correção de algo já entregue"
-FORA = "Fora do marco atual"
 GRANDE = "Ideia grande"
-BLOQUEIOS = {"fora": "Ideia fora do marco: só Construir mesmo assim libera a decisão.",
-             "lista": "Ideia grande: use Aprovar lista, que só guarda a lista."}
+BLOQUEIOS = {"lista": "Ideia grande: use Aprovar lista, que só guarda a lista."}
 
 
 class Recusado(Exception):
@@ -60,24 +56,14 @@ def traz(texto, marca):
     return any(linha.lstrip(" #>*-_").startswith(marca) for linha in texto.splitlines())
 
 
-def tipo_de(texto, liberado=False):
-    """O que a pessoa decide: fora (do marco, ainda não liberado), lista ou plano."""
-    if not liberado and traz(texto, FORA):
-        return "fora"
+def tipo_de(texto):
+    """O que a pessoa decide: lista ou plano."""
     return "lista" if traz(texto, GRANDE) else "plano"
 
 
-def bloqueio(texto, liberado=False):
+def bloqueio(texto):
     """Por que o ok de um plano não vale para este texto; vazio se vale."""
-    return BLOQUEIOS.get(tipo_de(texto, liberado), "")
-
-
-def motivo_fora(texto):
-    for linha in texto.splitlines():
-        linha = linha.lstrip(" #>*-_")
-        if linha.startswith(FORA):
-            return linha[len(FORA):].strip(" :*_")
-    return ""
+    return BLOQUEIOS.get(tipo_de(texto), "")
 
 
 def arquivo_aprovado():
@@ -94,7 +80,7 @@ def aprovado():
     try:
         d = json.loads(arquivo_aprovado().read_text())
         return {**EXTRAS, "id": str(d["id"]), "situacao": "aprovado", "pedido": str(d["pedido"]),
-                "texto": str(d["texto"]), "motivo": "", "liberado": d.get("liberado") is True,
+                "texto": str(d["texto"]), "motivo": "",
                 "entrega": d.get("entrega"), "imagens": list(d.get("imagens", [])),
                 "item": str(d.get("item", ""))}
     except FileNotFoundError:
@@ -149,10 +135,6 @@ def restaurar():
             else:
                 aviso = "Sem plano: o painel foi desligado durante o planejamento."
                 item.update(situacao="falhou", motivo=aviso)
-        elif item["preparando"]:
-            aviso = 'Ainda não guardei em "Depois". O painel foi desligado.'
-            item["motivo"] = aviso
-        item["preparando"] = False
         atual = item
         guardar_aberto()
     if aviso:
@@ -169,8 +151,8 @@ def situacao():
         else:
             s = {"id": "", "situacao": "livre", "pedido": "", "texto": "", "motivo": ""}
     s = {**EXTRAS, **s}
-    return {**s, "correcao": traz(s["texto"], CORRECAO), "bloqueio": bloqueio(s["texto"], s["liberado"]),
-            "tipo": tipo_de(s["texto"], s["liberado"]), "fora": motivo_fora(s["texto"])}
+    return {**s, "correcao": traz(s["texto"], CORRECAO), "bloqueio": bloqueio(s["texto"]),
+            "tipo": tipo_de(s["texto"])}
 
 
 def conferir_texto(texto, vazio):
@@ -210,7 +192,7 @@ def descartar_novas(item):
 
 def pedir(texto, com_senha=False, imagens=None, item=""):
     texto = conferir_texto(texto, "Escreva o que você quer antes de pedir.")
-    criar(texto, "Pedido da pessoa:\n" + texto, com_senha, conferidas=conferir_imagens(imagens, com_senha),
+    criar(texto, "Pedido da pessoa:\n" + texto, conferidas=conferir_imagens(imagens, com_senha),
           item=item)
 
 
@@ -229,16 +211,16 @@ def conferir_livre():
 
 def novo_item(pedido_da_pessoa, **extras):
     return {**EXTRAS, "id": secrets.token_hex(8), "situacao": "planejando", "pedido": pedido_da_pessoa,
-            "texto": "", "motivo": "", "processo": None, "senha": False, "contexto": "", "novas": [], **extras}
+            "texto": "", "motivo": "", "processo": None, "contexto": "", "novas": [], **extras}
 
 
-def criar(texto, entrada, com_senha, conferidas=(), **extras):
+def criar(texto, entrada, conferidas=(), **extras):
     global atual
     with trava:
         conferir_livre()
         anexos.apagar()  # o que sobrou de um pedido anterior
         imagens = guardar_imagens(conferidas)
-        atual = item = novo_item(texto, senha=com_senha, imagens=imagens, **extras)
+        atual = item = novo_item(texto, imagens=imagens, **extras)
         conversa.nova(texto, **({"imagens": imagens} if imagens else {}))
         guardar_aberto()
     iniciar(item, entrada)
@@ -260,7 +242,7 @@ def ajustar(ident, texto, com_senha=False, imagens=None):
     with trava:
         item = na_tela(ident)
         novas = guardar_imagens(conferir_imagens(imagens, com_senha, len(item["imagens"])))
-        item.update(situacao="planejando", motivo="", processo=None, senha=com_senha, preparando=False,
+        item.update(situacao="planejando", motivo="", processo=None,
                     imagens=[*item["imagens"], *novas], novas=novas)
         conversa.dizer("eu", texto, **({"imagens": novas} if novas else {}))
         guardar_aberto()
@@ -274,13 +256,13 @@ def aprovar(ident):
     global atual
     with trava:
         item = na_tela(ident)
-        aviso = bloqueio(item["texto"], item["liberado"])
+        aviso = bloqueio(item["texto"])
         if aviso:
             raise Recusado(aviso)
         arquivo = arquivo_aprovado()
         arquivo.parent.mkdir(exist_ok=True)
         tmp = arquivo.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto", "liberado", "entrega", "imagens", "item")},
+        tmp.write_text(json.dumps({k: item[k] for k in ("id", "pedido", "texto", "entrega", "imagens", "item")},
                                   ensure_ascii=False))
         os.replace(tmp, arquivo)
         atual = None
@@ -415,15 +397,12 @@ def plano_da_resposta(saida, erros, codigo):
 
 
 def contar_o_plano(item):
-    """O que chegou do planejamento: o erro, o motivo de ficar fora do marco, o plano ou a lista."""
+    """O que chegou do planejamento: o erro, o plano ou a lista."""
     if item["motivo"]:
         conversa.dizer("pandorinha", item["motivo"])
         return
-    tipo = tipo_de(item["texto"], item["liberado"])
-    if tipo == "fora":
-        conversa.dizer("pandorinha", "FORA DO MARCO: " + motivo_fora(item["texto"]))
-    else:
-        conversa.dizer("pandorinha", item["texto"], titulo="LISTA (ideia grande)" if tipo == "lista" else "PLANO")
+    titulo = "LISTA (ideia grande)" if tipo_de(item["texto"]) == "lista" else "PLANO"
+    conversa.dizer("pandorinha", item["texto"], titulo=titulo)
 
 
 def planejar(item, entrada):
@@ -467,13 +446,6 @@ def planejar(item, entrada):
                 fim = {"situacao": "pronto",
                        "motivo": f"Ajuste não aplicado, o plano anterior continua. {fim['motivo']}{aviso}"}
         item.update(fim)
-        na_conversa = atual is item  # desligado ou descartado: nada mais é registrado
-        # Como no terminal, guardar em "Depois" começa sozinho; só para quem pediu com a senha.
-        sozinho = bool(ao_sair_do_marco and atual is item and item["senha"] and fim["situacao"] == "pronto"
-                       and not fim.get("motivo") and tipo_de(item["texto"], item["liberado"]) == "fora")
-        item["preparando"] = sozinho
-        if na_conversa:
+        if atual is item:  # desligado ou descartado: nada mais é registrado
             guardar_aberto()
             contar_o_plano(item)
-    if sozinho:
-        ao_sair_do_marco(item)

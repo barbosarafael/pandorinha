@@ -237,16 +237,12 @@ class Decidir(Base):
         pedido.aprovar(s["id"])
         self.assertFalse(estado.ARQUIVO.exists())
 
-    def test_ok_de_plano_nao_vale_para_lista_nem_fora_do_marco(self):
-        for texto, trecho in (("**Ideia grande:** muito.\n1. a", "Ideia grande"),
-                              ("**Fora do marco atual:** não ajuda.", "fora do marco")):
-            with self.subTest(trecho=trecho):
-                s = self.pronto(texto)
-                self.assertIn(trecho, s["bloqueio"])
-                with self.assertRaisesRegex(pedido.Recusado, trecho):
-                    pedido.aprovar(s["id"])
-                self.assertFalse(self.guardado())
-                pedido.descartar(s["id"])
+    def test_ok_de_plano_nao_vale_para_lista(self):
+        s = self.pronto("**Ideia grande:** muito.\n1. a")
+        self.assertIn("Ideia grande", s["bloqueio"])
+        with self.assertRaisesRegex(pedido.Recusado, "Ideia grande"):
+            pedido.aprovar(s["id"])
+        self.assertFalse(self.guardado())
 
     def test_aprovacao_fica_fora_do_git(self):
         raiz = Path(__file__).resolve().parent.parent

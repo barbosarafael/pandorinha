@@ -49,7 +49,8 @@ def exemplo_pedido():
 
 
 def exemplo_marcos():
-    return {"backlog": [{"marco": "M0. Exemplo", "nome": f"Item de exemplo {n}"} for n in (1, 2, 3)],
+    return {"backlog": [*({"marco": "M0. Exemplo", "nome": f"Item de exemplo {n}"} for n in (1, 2)),
+                        {"marco": "Ideias", "nome": "Ideia de exemplo guardada"}],
             "construidos": [{"numero": 1, "titulo": "Entrega de exemplo", "data": "15/01/2026"}]}
 
 

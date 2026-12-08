@@ -133,7 +133,7 @@ class NoPainel(test_obra.Projeto):
         (self.pasta / "plano").write_text(LISTA)
         pedido.pedir("uma ideia grande")
         self.esperar(lambda: pedido.situacao()["situacao"] == "pronto")
-        obra.guardar_texto(pedido.situacao()["id"], "lista")
+        obra.guardar_lista(pedido.situacao()["id"])
         s = self.ate_o_fim()
         self.nada_saiu(s)
         self.seguranca("ok")

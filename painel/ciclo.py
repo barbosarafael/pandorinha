@@ -97,7 +97,7 @@ def passo():
         if not o or (memo["id"] == o["id"] and memo["fase"] in ("fechada", "falhou", "religando")):
             return
         merge = estado.merge_da_pr(o["pr"])
-        # Enquanto atualiza, Encerrar e Construir mesmo assim esperam.
+        # Enquanto atualiza, Encerrar espera.
         with obra.preparo:
             if not entregue(o["id"]):
                 return

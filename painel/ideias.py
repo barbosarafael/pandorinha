@@ -44,16 +44,35 @@ def listas():
             for a in sorted(arquivos) if a.endswith(".md")]
 
 
-def backlog():
-    """Os itens sem marca de feito nas seções de marco (M1, M2...). A seção Depois fica de fora."""
-    marco, saida = "", []
-    for linha in git("show", f"{MERGEADO}:marcos.md").splitlines():
+def itens(linhas):
+    """(posição, seção, feito, nome) de cada item do Backlog: seções de marco (M1, M2...) e Ideias."""
+    secao = ""
+    for n, linha in enumerate(linhas):
         if linha.startswith("## "):
-            marco = linha[3:].strip() if re.match(r"## M\d", linha) else ""
-        item = re.match(r"- \[ \]\s+(.+)", linha)
-        if marco and item:
-            saida.append({"marco": marco, "nome": item[1].strip()})
-    return saida
+            secao = linha[3:].strip() if re.match(r"## (M\d|Ideias\s*$)", linha) else ""
+        item = re.match(r"- \[([ x])\]\s+(.+)", linha)
+        if secao and item:
+            yield n, secao, item[1] == "x", item[2].strip()
+
+
+def backlog():
+    """Os itens sem marca de feito."""
+    linhas = git("show", f"{MERGEADO}:marcos.md").splitlines()
+    return [{"marco": secao, "nome": nome} for _, secao, feito, nome in itens(linhas) if not feito]
+
+
+def com_ideia(texto, ideia):
+    """O marcos.md com a ideia no fim da seção Ideias, criada no fim do arquivo se não houver."""
+    linhas = texto.rstrip("\n").split("\n")
+    titulo = next((n for n, x in enumerate(linhas) if x.rstrip() == "## Ideias"), None)
+    if titulo is None:
+        titulo = len(linhas) + 1
+        linhas += ["", "## Ideias"]
+    fim = next((n for n in range(titulo + 1, len(linhas)) if linhas[n].startswith("## ")), len(linhas))
+    while not linhas[fim - 1].strip():
+        fim -= 1
+    linhas[fim:fim] = ([""] if fim == titulo + 1 else []) + [f"- [ ] {ideia}"]
+    return "\n".join(linhas) + "\n"
 
 
 def merges():
@@ -75,7 +94,7 @@ def construidos():
         if volta:
             desfeitas[int(volta[1])] = {"pr": numero, "data": data_do_merge(quando)}
             continue
-        if branch.startswith(("pandorinha/lista-", "pandorinha/depois-")):
+        if branch.startswith(("pandorinha/lista-", "pandorinha/ideia-", "pandorinha/depois-")):
             continue
         titulo = next((x.strip() for x in corpo.splitlines() if x.strip()), branch)
         saida.append({"numero": numero, "titulo": titulo, "data": data_do_merge(quando),

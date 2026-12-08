@@ -1,4 +1,4 @@
-"""Ideia grande, fora do marco e próxima entrega, só pelo painel. Claude e gh são falsos e o
+"""Ideia grande, ideia guardada no Backlog e próxima entrega, só pelo painel. Claude e gh são falsos e o
 projeto é uma cópia temporária (a mesma de test_obra)."""
 import json, sys, threading, unittest
 from functools import partial
@@ -12,7 +12,6 @@ import test_obra, test_pedido
 
 LISTA = ("**Ideia grande:** muita coisa.\n1. Um. **Você ganha:** a. **Pronta quando:** b.\n"
          "2. Dois. **Você ganha:** c. **Pronta quando:** d.")
-FORA = "**Fora do marco atual:** não ajuda o marco.\n**Problema:** x"
 PR = test_obra.PR
 
 
@@ -28,8 +27,7 @@ class Decisoes(test_obra.Projeto):
     def planejar(self, texto, com_senha=False):
         (self.pasta / "plano").write_text(texto)
         pedido.pedir("quero muita coisa", com_senha)
-        self.esperar(lambda: pedido.atual is None or pedido.situacao()["situacao"] != "planejando"
-                     and not pedido.situacao()["preparando"])
+        self.esperar(lambda: pedido.atual is None or pedido.situacao()["situacao"] != "planejando")
         return pedido.situacao()
 
     def branches(self):
@@ -43,7 +41,7 @@ class Decisoes(test_obra.Projeto):
         self.assertEqual((s["tipo"], self.branches(), self.chamadas()), ("lista", "", []))
         with self.assertRaisesRegex(pedido.Recusado, "Aprovar lista"):
             pedido.aprovar(s["id"])
-        obra.guardar_texto(s["id"], "lista")
+        obra.guardar_lista(s["id"])
         o = self.ate_o_fim()
         self.assertEqual((o["situacao"], o["pr"], o["fabrica"]), ("entregue", PR, []), o["motivo"])
         self.assertEqual(self.git("show", f"{o['branch']}:entregas/nova.md"), LISTA)
@@ -78,7 +76,7 @@ class Decisoes(test_obra.Projeto):
         for modo, trecho in (("reprova", "nao confere"), ("altera", "idêntica"), ("extra", "só um arquivo")):
             with self.subTest(modo=modo):
                 self.modo(modo)
-                obra.guardar_texto(self.planejar(LISTA)["id"], "lista")
+                obra.guardar_lista(self.planejar(LISTA)["id"])
                 o = self.ate_o_fim()
                 self.assertEqual(o["situacao"], "reprovado", o["motivo"])
                 self.assertIn(trecho, o["motivo"])
@@ -91,7 +89,7 @@ class Decisoes(test_obra.Projeto):
 
     def test_falha_ao_guardar_permite_tentar_de_novo(self):
         self.modo("falha")
-        obra.guardar_texto(self.planejar(LISTA)["id"], "lista")
+        obra.guardar_lista(self.planejar(LISTA)["id"])
         o = self.ate_o_fim()
         self.assertEqual(o["situacao"], "falhou", o["motivo"])
         self.modo("ok")
@@ -100,60 +98,68 @@ class Decisoes(test_obra.Projeto):
         self.assertEqual((o["situacao"], o["tipo"], len(self.prs())), ("entregue", "lista", 1), o["motivo"])
         self.placar_intacto()
 
-    def fora(self, texto=FORA):
-        (self.pasta / "plano").write_text(texto)
-        pedido.pedir("quero muita coisa", True)
-        self.esperar(lambda: obra.situacao())  # começa sozinho
+    def guardar(self, texto="Uma ideia\n  em   duas linhas"):
+        obra.guardar_ideia(texto)
         return self.ate_o_fim()
 
-    def test_fora_do_marco_guarda_sozinho_e_so_mesmo_assim_libera(self):
-        o = self.fora()
-        self.assertEqual((o["situacao"], o["tipo"], o["fora"]), ("entregue", "depois", "não ajuda o marco."),
-                         o["motivo"])
-        self.assertEqual(self.linhas("respostas"), ["allow"])
-        self.assertEqual(self.git("diff", "--name-only", f"main...{o['branch']}"), "marcos.md")
-        self.assertIsNone(pedido.do_terminal())
-        self.assertIsNone(pedido.aprovado())
-        with self.assertRaises(pedido.Recusado):
-            obra.construir(o["id"])
-        self.placar_intacto()
-        obra.mesmo_assim(o["id"])
-        s = pedido.situacao()
-        self.assertEqual((obra.situacao(), s["tipo"], s["texto"], len(self.chamadas())), (None, "plano", FORA, 3))
+    def test_pedido_sem_relacao_com_o_marco_recebe_plano_normal(self):
+        s = self.planejar("**Fora do marco atual:** sobra antiga.\n**Problema:** x", com_senha=True)
+        self.assertEqual((s["tipo"], s["bloqueio"], obra.situacao(), self.branches()), ("plano", "", None, ""))
         pedido.aprovar(s["id"])
-        obra.construir(s["id"])
-        self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
 
-    def test_fora_do_marco_e_grande_decide_a_lista_so_depois(self):
-        texto = "**Fora do marco atual:** não ajuda.\n" + LISTA
-        o = self.fora(texto)
-        self.assertEqual(o["tipo"], "depois")
+    def test_guardar_ideia_sem_planejar_so_entra_no_backlog_com_o_merge(self):
+        o = self.guardar()
+        self.assertEqual((o["situacao"], o["tipo"], o["pr"]), ("entregue", "ideia", PR), o["motivo"])
+        self.assertEqual([c["papel"] for c in self.chamadas()], ["revisor", "seguranca"])
+        self.assertEqual(self.linhas("planejamentos"), [])
+        self.assertEqual(self.git("diff", "--name-only", f"main...{o['branch']}"), "marcos.md")
+        self.assertTrue(self.git("show", f"{o['branch']}:marcos.md").endswith(
+            "## Ideias\n\n- [ ] Uma ideia em duas linhas"))
+        self.assertEqual(obra.ideias.backlog(), [])  # sem merge não aparece
+        e = self.estado()
+        self.assertEqual((e["aguardando"], e.get("entrega")), (obra.VEZ_AO_GUARDAR["ideia"], None))
+        self.placar_intacto()
+        self.git("push", "-q", "origin", f"{o['branch']}:main")  # como o merge da pessoa
+        self.git("fetch", "-q")
+        self.assertEqual(obra.ideias.backlog(), [{"marco": "Ideias", "nome": "Uma ideia em duas linhas"}])
+
+    def test_ideia_reprovada_nao_abre_pr_nem_tenta_de_novo(self):
+        self.modo("reprova")
+        o = self.guardar()
+        self.assertEqual(o["situacao"], "reprovado", o["motivo"])
+        self.assertEqual((self.prs(), self.enviadas()), ([], ""))
         with self.assertRaises(pedido.Recusado):
-            obra.guardar_texto(o["id"], "lista")
-        obra.mesmo_assim(o["id"])
-        self.assertEqual(pedido.situacao()["tipo"], "lista")
+            obra.tentar(o["id"])
 
-    def test_fora_do_marco_sem_senha_nao_comeca(self):
-        s = self.planejar(FORA)
-        self.assertEqual((s["tipo"], obra.situacao(), self.chamadas(), self.branches()), ("fora", None, [], ""))
-        with self.assertRaisesRegex(pedido.Recusado, "mesmo assim"):
-            pedido.aprovar(s["id"])
-        with self.assertRaises(pedido.Recusado):
-            obra.guardar_texto(s["id"], "lista")
+    def test_ideia_com_falha_na_revisao_tenta_de_novo_sem_duplicar(self):
+        revisar = obra.revisar_guardado
+        self.falso(obra, "revisar_guardado", side_effect=obra.Falhou("caiu"))
+        o = self.guardar("Outra ideia")
+        self.assertEqual(o["situacao"], "falhou", o["motivo"])
+        obra.revisar_guardado.side_effect = revisar
+        obra.tentar(o["id"])
+        o = self.ate_o_fim()
+        self.assertEqual(o["situacao"], "entregue", o["motivo"])
+        self.assertEqual(self.git("show", f"{o['branch']}:marcos.md").count("Outra ideia"), 1)
 
-    def test_fora_do_marco_que_nao_pode_comecar_diz_por_que(self):
+    def test_ideia_que_nao_pode_ser_guardada_diz_por_que(self):
+        for texto, trecho in (("  ", "Escreva a ideia"), ("x" * (pedido.MAXIMO + 1), "grande demais")):
+            with self.assertRaisesRegex(pedido.Recusado, trecho):
+                obra.guardar_ideia(texto)
         (self.repo / "solto.txt").write_text("x")
-        s = self.planejar(FORA, com_senha=True)
-        self.esperar(lambda: pedido.situacao()["motivo"])
-        self.assertIn("não salvas", pedido.situacao()["motivo"])
-        self.assertEqual((obra.situacao(), self.chamadas()), (None, []))
+        with self.assertRaisesRegex(pedido.Recusado, "não salvas"):
+            obra.guardar_ideia("ideia")
         (self.repo / "solto.txt").unlink()
-        obra.guardar_texto(s["id"], "depois")
-        self.assertEqual(self.ate_o_fim()["situacao"], "entregue")
+        (self.repo / "marcos.md").write_text("## M4. Usar\n\n- [x] Já feita\n")
+        self.git("commit", "-qam", "marcos")
+        self.git("push", "-q", "origin", "main")
+        with self.assertRaisesRegex(pedido.Recusado, "item igual"):
+            obra.guardar_ideia("Já feita")
+        self.assertEqual((obra.situacao(), self.chamadas(), self.branches()), (None, [], ""))
 
     def comecar(self):
         (self.pasta / "plano").write_text("PLANO da entrega")
-        obra.comecar("coisas", True)
+        obra.comecar("coisas")
         self.esperar(lambda: pedido.situacao()["situacao"] == "pronto")
         return pedido.situacao()
 
@@ -166,7 +172,7 @@ class Decisoes(test_obra.Projeto):
         self.assertIn("sem lista", self.linhas("planejamentos")[0])
         self.assertNotIn("coisas", self.estado()["avanco"])
         with self.assertRaisesRegex(pedido.Recusado, "Já há um pedido"):
-            obra.comecar("coisas", True)
+            obra.comecar("coisas")
         pedido.aprovar(s["id"])
         self.modo("demora")
         obra.construir(s["id"])
@@ -181,32 +187,37 @@ class Decisoes(test_obra.Projeto):
         e["avanco"] = {"coisas": {"1": {"situacao": "andamento", "pr": PR}}}
         estado.ARQUIVO.write_text(json.dumps(e))
         with self.assertRaisesRegex(pedido.Recusado, "uma entrega por vez"):
-            obra.comecar("coisas", True)
+            obra.comecar("coisas")
         self.falso(estado, "merge_da_pr", return_value=("MERGED", "2026-01-01T00:00:00Z"))
         self.assertEqual(self.comecar()["entrega"], {"lista": "coisas", "numero": 2})
         self.assertEqual(self.estado()["avanco"]["coisas"]["1"]["situacao"], "feita")
         pedido.encerrar()
         with self.assertRaisesRegex(pedido.Recusado, "não há entrega pendente"):
-            obra.comecar("outra", True)
+            obra.comecar("outra")
         (self.repo / "solto.txt").write_text("x")
         with self.assertRaisesRegex(pedido.Recusado, "não salvas"):
-            obra.comecar("coisas", True)
+            obra.comecar("coisas")
 
 
 class Senha(test_pedido.SoOPainel):
     def test_novas_acoes_exigem_senha(self):
-        guardar = self.falso(obra, "guardar_texto")
-        mesmo, comecar = self.falso(obra, "mesmo_assim"), self.falso(obra, "comecar")
-        caminhos = ("/guardar-lista", "/guardar-depois", "/mesmo-assim", "/comecar")
+        lista, ideia = self.falso(obra, "guardar_lista"), self.falso(obra, "guardar_ideia")
+        comecar = self.falso(obra, "comecar")
+        self.falso(servidor.ciclo, "esquecer")
+        caminhos = ("/guardar-lista", "/guardar-ideia", "/comecar")
         for caminho in caminhos:
             self.assertEqual(self.chamar("POST", caminho, '{"id": "a"}', **self.certos())[0], 403)
-        for falso in (guardar, mesmo, comecar):
+        for falso in (lista, ideia, comecar):
             falso.assert_not_called()
         for caminho in caminhos:
-            self.chamar("POST", caminho, '{"id": "a", "lista": "x"}', **self.certos(), **{"X-Senha": servidor.SENHA})
-        self.assertEqual([c.args for c in guardar.call_args_list], [("a", "lista"), ("a", "depois")])
-        mesmo.assert_called_once_with("a")
-        comecar.assert_called_once_with("x", True)
+            self.chamar("POST", caminho, '{"id": "a", "lista": "x", "texto": "t"}', **self.certos(),
+                        **{"X-Senha": servidor.SENHA})
+        lista.assert_called_once_with("a")
+        ideia.assert_called_once_with("t")
+        comecar.assert_called_once_with("x")
+        status = self.chamar("POST", "/guardar-ideia", '{"texto": "t", "imagens": ["a"]}', **self.certos(),
+                             **{"X-Senha": servidor.SENHA})[0]
+        self.assertEqual((status, ideia.call_count), (409, 1))
 
 
 class Backlog(test_pedido.SoOPainel):

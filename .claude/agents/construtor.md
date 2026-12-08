@@ -10,7 +10,6 @@ Se a branch atual for main, pare e avise.
 - Ao implementar ou corrigir: faça as mudanças, teste o que for possível e faça commit. Não envie ainda.
 - Commit: `python3 painel/rotina.py salvar "mensagem" arquivo1 arquivo2`.
 - Quando pedirem a PR: `python3 painel/rotina.py pr "título" "texto"`. Ele envia a branch e abre a PR, só com a conferência de segurança do último commit. Se recusar, pare e repita o motivo; não envie por outro caminho.
-- Quando pedirem para guardar uma ideia: crie a branch `pandorinha/depois-<nome-curto>` a partir da main, acrescente uma linha na lista "Depois" do `marcos.md` e faça commit só disso. Não envie: o revisor confere antes. Só quando pedirem a PR, envie, abra como acima e rode `git switch main`.
 - Quando pedirem para guardar uma lista de entregas: crie a branch `pandorinha/lista-<nome-curto>` a partir da main, crie o arquivo novo `entregas/<nome-curto>.md` com a lista aprovada, copiada sem mudar nada, e faça commit só disso. Se o arquivo já existir, use outro nome: nunca altere nem apague listas anteriores. Não construa nenhuma entrega. Não envie: o revisor confere antes. Só quando pedirem a PR, envie, abra como acima e rode `git switch main`.
 - Rode um comando por vez, sem `&&` nem `$( )`: assim a rotina não pede permissão. Testes: `python3 -m unittest discover -s testes`.
 - Imagens da tela ficam só no computador: nunca as coloque no Git (nada de `git add -f`) nem na PR.

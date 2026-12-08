@@ -52,13 +52,7 @@ Nesta ordem:
 - [ ] Remover a Fila (botão Pôr na fila e a lista): o painel só ataca o Backlog
 - [ ] Desfazer qualquer entrega em Construídos, não só a mais recente, tenha a PR vindo do painel ou de fora dele
 
-## Depois
+## Ideias
 
-Ideias fora do marco atual ficam guardadas aqui.
-
-- O aviso automático ao apertar Esc não foi comprovado.
-- No painel, o tempo total do construtor não bate com a soma dos tempos das tarefas.
-
-## Como escolher o próximo pedido
-
-Ele precisa aproximar o marco atual. Melhoria que não aproxima fica para depois.
+- [ ] O aviso automático ao apertar Esc não foi comprovado.
+- [ ] No painel, o tempo total do construtor não bate com a soma dos tempos das tarefas.
