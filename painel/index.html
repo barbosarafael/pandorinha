@@ -11,6 +11,8 @@ body{background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;max-wid
 .caixa{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;margin-bottom:12px;overflow-wrap:anywhere}
 .caixa>h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin:0 0 10px}
 [hidden]{display:none!important}
+#sino{margin-bottom:8px;text-align:right;color:var(--sub);font-size:12px}
+#sino button{border:1px solid var(--run);border-radius:8px;padding:6px 12px;font-size:14px;font-weight:600}
 #msgs{display:flex;flex-direction:column;gap:10px;max-height:340px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--bd) transparent}
 #entrega{margin-top:10px}
 .msg{box-sizing:border-box;max-width:85%;flex:none;align-self:flex-start;background:var(--bg);border-radius:12px;padding:10px 12px}
@@ -83,6 +85,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--tx);font:13px system
 </head>
 <body>
 <main>
+<div id="sino" hidden></div>
 <section class="caixa" id="chat"><h2>Chat</h2>
 <div id="msgs"><div id="atual" class="msg" hidden><div id="terminal" hidden></div><div id="novo" hidden></div><div id="entrega" hidden></div></div></div>
 <div class="escrever"><textarea id="in" rows="1" maxlength="4000" aria-label="Mensagem" disabled></textarea><button id="enviar" disabled>Enviar</button></div></section>
@@ -802,7 +805,76 @@ async function lerPedido(){
   }
   if(doPainel&&doPainel.merge&&doPainel.merge.fase==='atualizando')atualizando=Date.now();
   else if(txt!==null)atualizando=0;
+  notificar();
 }
+// Avisos no computador, quando é a vez da pessoa num pedido do painel. O texto do pedido não aparece neles.
+const podeAvisar=()=>'Notification' in window?Notification.permission:'';
+const BLOQUEADOS='Avisos bloqueados. Para liberar: clique no ícone à esquerda do endereço, permita Notificações e recarregue o painel.';
+let sinoAntes='';
+function desenharSino(){
+  const p=podeAvisar();
+  if(p===sinoAntes)return;
+  sinoAntes=p;
+  const d=document.getElementById('sino');d.hidden=!p;d.replaceChildren();
+  if(p==='granted')d.append('Avisos ligados');
+  else if(p==='denied')d.append(BLOQUEADOS);
+  else if(p){
+    const b=el('button','','Ativar avisos');
+    b.onclick=async()=>{await Notification.requestPermission();desenharSino();notificar()};
+    d.append(b);
+  }
+}
+// [situação, o que falta fazer]; null enquanto não é a vez da pessoa.
+function oQueFalta(p){
+  const de=(texto,...marcas)=>[JSON.stringify([p.id,...marcas]),texto];
+  if(p.situacao==='livre'||p.situacao==='terminal')return null;
+  if(p.situacao==='pronto'){
+    if(p.preparando)return null;
+    return de(p.tipo==='fora'?'Decidir sobre a ideia fora do marco':p.tipo==='lista'?'Decidir a lista':'Aprovar o plano',
+      'pronto',p.motivo);
+  }
+  if(p.situacao==='construindo'&&p.silencio)return de('Ver o '+p.silencio.quem+': agente sem sinal','silencio',p.etapa);
+  if(p.situacao==='entregue'){
+    const {fase,motivo}=p.merge||{};
+    if(fase==='atualizando'||fase==='fechada')return null;
+    if(fase==='falhou')return de('Resolver a atualização do painel, que não deu certo','atualizacao',motivo);
+    return de('Fazer o merge da PR','merge');
+  }
+  if(p.situacao==='bloqueado')return de('Ver o bloqueio da Segurança','bloqueado');
+  if(p.situacao==='reprovado')return de('Ver por que a revisão reprovou','reprovado');
+  if(p.situacao==='falhou'||p.situacao==='interrompida')return de('Ver a falha e decidir o que fazer',p.situacao,p.motivo);
+  return null;
+}
+// Uma vez por situação: o último aviso fica guardado no navegador e sobrevive a recarregar.
+let avisado='',visto;
+try{avisado=localStorage.getItem('avisado')||''}catch(e){}
+function notificar(){
+  desenharSino();
+  if(podeAvisar()!=='granted'||!doPainel)return;
+  try{avisado=localStorage.getItem('avisado')||''}catch(e){}  // outra aba pode já ter avisado
+  const falta=oQueFalta(doPainel),chave=falta?falta[0]:'';
+  // Só vale o que aparece em duas leituras seguidas: ao começar, há um instante de situação errada.
+  if(chave!==visto){visto=chave;return}
+  if(chave===avisado)return;
+  if(falta){
+    try{
+      const n=new Notification('Pandorinha: sua vez',{body:falta[1],tag:chave,requireInteraction:true});
+      n.onclick=()=>{window.focus();n.close()};
+    }catch(e){return}
+  }
+  avisado=chave;
+  try{localStorage.setItem('avisado',chave)}catch(e){}
+}
+// Aba escondida tem os relógios atrasados pelo navegador; o de um processo à parte não.
+try{
+  const relogio=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),5000)'],{type:'text/javascript'})));
+  let lendo=false;
+  relogio.onmessage=async()=>{
+    if(!document.hidden||lendo||podeAvisar()!=='granted')return;
+    lendo=true;
+    try{await lerPedido()}finally{lendo=false}
+  };
+}catch(e){}
 const DE_UMA_VEZ='Fazer de uma vez: não divida em entregas, entregue o plano normal.';
 // Devolve o motivo da recusa; vazio se o painel aceitou.
 async function postar(acao,dados){
