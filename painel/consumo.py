@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Consumo em tokens fora do painel: conversas no terminal, coordenação do /build e os agentes.
+"""Consumo fora do painel, em tokens e US$ de tabela: conversas no terminal, coordenação do /build e os agentes.
 Roda sozinho pelos hooks, lendo o histórico que o Claude Code guarda neste computador, e copia só números,
 data e origem (nunca o texto das conversas) para painel/dados/consumo.jsonl, que só cresce: o que já foi
 registrado continua mesmo que a conversa original seja apagada. Cada mensagem conta uma vez só.
 O gasto dos pedidos do painel fica em gasto.jsonl (gasto.py) e não se repete aqui.
-O que não deu para medir fica sem tokens ("não medido"), nunca zero. Falhar aqui não atrapalha nada."""
-import fcntl, json, os, re, subprocess, sys
+O que não deu para medir fica sem tokens ("não medido"), nunca zero. Falhar aqui não atrapalha nada.
+Cada conversa no terminal é conferida com o valor que o Claude Code entrega ao rodapé (rodape.py), o mesmo
+do /usage. Só o que bateu deixa de ser "estimado, não conferido"."""
+import fcntl, json, os, re, subprocess, sys, time
 from datetime import datetime
 from pathlib import Path
 
-import estado, gasto, ideias, passos
+import estado, gasto, ideias, passos, preco
 
 CONVERSA = "conversa no terminal"
 COORDENACAO = "coordenação do /build"
@@ -17,6 +19,12 @@ AGENTE_DO_BUILD = "agente do /build"
 AGENTE_AVULSO = "agente fora do /build"
 SEM_PEDIDO = "sem pedido"
 NAO_IDENTIFICADO = "pedido não identificado"
+BATEU, NAO_BATEU, NAO_CONFERIDO = "bateu", "não bateu", "não conferido"
+TOLERANCIA = 0.02
+# Só numa conversa aberta do zero é certo que o contador do /usage cobre exatamente ela.
+COMECOS = {"startup": "", "resume": "conversa retomada: o /usage pode não cobrir ela inteira", "clear": "",  # o /clear zera o contador (visto no 2.1.340)
+           "fork": "conversa copiada de outra: o /usage pode não cobrir ela inteira"}
+SEM_COMECO = "não vi o começo desta conversa"
 FIM_DO_BUILD = re.compile(r"estado\.py\s+aguardar\s+[\"'](revisar e )?(?i:fazer o merge)")
 
 
@@ -174,8 +182,13 @@ class Sessao:
                 "acionamento": acionamento, "programa": d.get("entrypoint") or "",
                 "sessao": d.get("sessionId") or self.principal.stem,
                 "modelo": gasto.sem_variante(m.get("model") or "desconhecido"), "completo": False, "tokens": {}}
+        cache = uso.get("cache_creation") if tokens else None
+        if isinstance(cache, dict):
+            tokens["cache_1h"] = int(cache.get("ephemeral_1h_input_tokens") or 0)
         for chave, valor in tokens.items():
             r["tokens"][chave] = max(r["tokens"].get(chave, 0), valor)
+        if tokens and uso.get("speed") not in (None, "standard"):
+            r["rapido"] = True  # outro preço, que não está na tabela
         r["completo"] = r["completo"] or bool(m.get("stop_reason"))
 
     def registros(self):
@@ -297,6 +310,89 @@ def registrar():
         os.replace(tmp, arquivo_lidos())
 
 
+def custo_de(r):
+    """US$ de tabela de uma mensagem registrada, ou None."""
+    if r.get("rapido"):
+        return None
+    return preco.custo(r.get("modelo"), r.get("tokens"), bool(r.get("agente")))
+
+
+def arquivo_comecos():
+    return estado.DADOS / "comecos.jsonl"
+
+
+def arquivo_conferencias():
+    return estado.DADOS / "usage.jsonl"
+
+
+def acrescentar(caminho, registro):
+    estado.DADOS.mkdir(exist_ok=True)
+    with open(caminho, "a") as f:
+        f.write("\n" + json.dumps(registro, ensure_ascii=False) + "\n")
+
+
+def anotar_comeco(aviso):
+    """Do aviso de abertura do Claude Code. Compactar não muda como a conversa começou."""
+    if aviso.get("hook_event_name") == "SessionStart" and aviso.get("source") in COMECOS:
+        acrescentar(arquivo_comecos(), {"sessao": str(aviso["session_id"]), "comeco": aviso["source"]})
+
+
+def conferencias():
+    return [d for d in linhas(arquivo_conferencias()) if "sessao" in d] if arquivo_conferencias().exists() else []
+
+
+def conferir(aviso):
+    """Compara o nosso US$ da conversa com o do Claude Code, do que ele entrega ao rodapé.
+    Anota só quando algo muda. None enquanto não há resposta para medir."""
+    sessao, principal = str(aviso["session_id"]), Path(aviso["transcript_path"])
+    agentes = sorted((principal.parent / principal.stem / "subagents").rglob("agent-*.jsonl"))
+    registros = Sessao(principal, agentes).registros()
+    medidos = [r for r in registros if r["tokens"]]
+    if not medidos:
+        return None
+    claude = (aviso.get("cost") or {}).get("total_cost_usd")
+    if not isinstance(claude, (int, float)) or isinstance(claude, bool) or not 0 < claude < float("inf"):
+        claude = None
+    custos = [custo_de(r) for r in medidos]
+    nosso = None if None in custos else sum(custos)
+    comecos = [d.get("comeco") for d in linhas(arquivo_comecos()) if d.get("sessao") == sessao] \
+        if arquivo_comecos().exists() else []
+    motivo = COMECOS.get(comecos[-1], SEM_COMECO) if comecos else SEM_COMECO
+    if not motivo and claude is None:
+        motivo = "o Claude Code não informou o valor da conversa"
+    if not motivo and nosso is None:
+        motivo = "há modelo ou modo sem preço na nossa tabela"
+    if not motivo and len(medidos) < len(registros):
+        motivo = "há agente sem histórico para medir"
+    if motivo:
+        situacao = NAO_CONFERIDO
+    else:
+        situacao = BATEU if abs(nosso - claude) <= TOLERANCIA * claude else NAO_BATEU
+    c = {"sessao": sessao, "estado": situacao, "motivo": motivo, "nosso": nosso, "claude": claude,
+         "ate": max(r["data"] for r in medidos)}
+    antes = next((x for x in reversed(conferencias()) if x["sessao"] == sessao), {})
+    if any(antes.get(k) != v for k, v in c.items()):
+        acrescentar(arquivo_conferencias(), {**c, "quando": time.time()})
+    return c
+
+
+def conferidas():
+    """{sessão: até quando bateu}. Um "não conferido" posterior não desfaz o que já tinha sido conferido."""
+    ultimas = {x["sessao"]: x for x in conferencias() if x.get("estado") != NAO_CONFERIDO}
+    return {s: x.get("ate") or "" for s, x in ultimas.items() if x.get("estado") == BATEU}
+
+
+def ultima_conferencia():
+    todas = conferencias()
+    if not todas:
+        return None
+    c = max(reversed(todas), key=lambda x: x.get("quando") or 0)
+    quando, nosso, claude = momento(c.get("quando")), c.get("nosso"), c.get("claude")
+    return {"dia": quando.strftime("%Y-%m-%d") if quando else "", "estado": c.get("estado"),
+            "motivo": c.get("motivo"), "nosso": nosso, "claude": claude,
+            "diferenca": abs(nosso - claude) / claude if nosso is not None and claude else None}
+
+
 def parte():
     return {"total": {}, "nao_medidos": 0, "incompletos": 0}
 
@@ -364,29 +460,49 @@ def curto(texto):
     return linha if len(linha) <= 80 else linha[:79] + "…"
 
 
+def repartir(custo, partes):
+    """Divide o US$ de um acionamento entre as tarefas, pelo preço de cada parte (ou pelos tokens)."""
+    pesos = [preco.dos_modelos(m) for _, m in partes]
+    if None in pesos or not sum(pesos):
+        pesos = [sum(sum(v.get(t, 0) for t in gasto.TIPOS) for v in m.values()) for _, m in partes]
+    todo = sum(pesos)
+    return [(t, m, custo if custo is None else custo * (p / todo if todo else 1 / len(partes)))
+            for (t, m), p in zip(partes, pesos)]
+
+
 def medidas():
     """Cada medida dos dois registros, no mesmo formato. Só números, datas e nomes."""
     for a in gasto.acionamentos():
         total = a.get("total") or {}
         partes = [(x["tarefa"], x["modelos"]) for x in a.get("tarefas", [])] if total else []
+        custo, estimado = a.get("custo"), False
+        if custo is None:  # anterior ao registro do custo, ou parou no meio
+            custo = preco.dos_modelos(total)
+            estimado = custo is not None
         yield {"origem": "painel", "quando": a.get("inicio") or a.get("fim"), "antiga": False,
                "pedido": f"painel:{a['pedido']}", "titulo": curto(a.get("titulo", "")), "branch": "",
-               "agente": a["agente"], "total": total, "completo": bool(a.get("completo")), "custo": a.get("custo"),
-               "partes": partes or [(None, {})], "passos": (a.get("passos"), a.get("passos_incompletos"))}
+               "agente": a["agente"], "total": total, "completo": bool(a.get("completo")), "custo": custo,
+               "estimado": estimado, "partes": repartir(custo, partes or [(None, {})]),
+               "passos": (a.get("passos"), a.get("passos_incompletos"))}
+    ate = conferidas()
     for r in validos():
         modelos = {r["modelo"]: r["tokens"]} if r["tokens"] else {}
+        custo = custo_de(r)
+        conferido = r.get("sessao") in ate and (r.get("data") or "") <= ate[r["sessao"]]
         yield {"origem": "terminal", "quando": r.get("data"), "antiga": bool(r.get("antiga")),
                "pedido": r.get("pedido") or SEM_PEDIDO, "titulo": "", "branch": r.get("branch") or "",
                "agente": r.get("agente") or ("coordenação" if r.get("pedido") else "conversa"),
-               "total": modelos, "completo": bool(r.get("completo")), "custo": None,  # o terminal não informa
-               "partes": [(r.get("tarefa"), modelos)]}
+               "total": modelos, "completo": bool(r.get("completo")), "custo": custo,
+               "estimado": custo is not None and not conferido, "partes": [(r.get("tarefa"), modelos, custo)]}
 
 
 def no(**extra):
-    return {**extra, "novos": 0, "reaproveitados": 0, "medidos": 0, "nao_medidos": 0, "incompletos": 0}
+    return {**extra, "novos": 0, "reaproveitados": 0, "medidos": 0, "nao_medidos": 0, "incompletos": 0,
+            "custo": None, "estimado": 0, "sem_custo": 0}
 
 
-def contar(alvo, modelos, completo):
+def contar(alvo, modelos, completo, custo, estimado):
+    somar_custo(alvo, custo, estimado)
     if not modelos:
         alvo["nao_medidos"] += 1
         return
@@ -397,12 +513,15 @@ def contar(alvo, modelos, completo):
             alvo["reaproveitados" if tipo == "cache_leitura" else "novos"] += valores.get(tipo, 0)
 
 
-def somar_custo(alvo, custo):
-    """custo fica None enquanto nada foi informado; sem_custo conta o que ficou fora da soma."""
+def somar_custo(alvo, custo, estimado):
+    """custo fica None enquanto nada tem valor; sem_custo conta o que ficou fora da soma;
+    estimado é a parte da soma que não foi conferida."""
     if custo is None:
         alvo["sem_custo"] += 1
-    else:
-        alvo["custo"] = (alvo["custo"] or 0) + custo
+        return
+    alvo["custo"] = (alvo["custo"] or 0) + custo
+    if estimado:
+        alvo["estimado"] += custo
 
 
 def nome_do_pedido(p):
@@ -418,8 +537,9 @@ def nome_do_pedido(p):
 
 
 def maiores(nos):
-    """Do que mais consumiu ao que menos; "sem tarefa" por último."""
-    return sorted(nos, key=lambda x: (x["nome"] == gasto.SEM_TAREFA, -x["novos"] - x["reaproveitados"], x["nome"]))
+    """Do que mais custou ao que menos (sem US$, pelos tokens); "sem tarefa" por último."""
+    return sorted(nos, key=lambda x: (x["nome"] == gasto.SEM_TAREFA, -(x["custo"] or 0),
+                                      -x["novos"] - x["reaproveitados"], x["nome"]))
 
 
 def media_por_entrega():
@@ -455,27 +575,23 @@ def visao():
         if dia and (not desde or dia < desde):
             desde = dia
         p = pedidos.setdefault(m["pedido"], no(chave=m["pedido"], origem=m["origem"], titulo=m["titulo"],
-                                               branch="", primeiro="", ultimo=0.0, agentes={},
-                                               custo=None, sem_custo=0))
+                                               branch="", primeiro="", ultimo=0.0, agentes={}))
         if dia:
             p["primeiro"] = min(p["primeiro"] or dia, dia)
         p["ultimo"] = max(p["ultimo"], quando.timestamp() if quando else 0.0)
         if m["pedido"] != SEM_PEDIDO and m["branch"].startswith("pandorinha/"):
             p["branch"] = m["branch"]
-        ag = p["agentes"].setdefault(m["agente"], no(nome=NOMES.get(m["agente"], m["agente"]), tarefas={},
-                                                     custo=None, sem_custo=0))
-        for dono in (p, ag):
-            somar_custo(dono, m["custo"])
+        ag = p["agentes"].setdefault(m["agente"], no(nome=NOMES.get(m["agente"], m["agente"]), tarefas={}))
         if m["origem"] == "painel":
             detalhes.setdefault((m["pedido"], m["agente"]), []).append(m["passos"])
         alvos = [total, origens[m["origem"]], dias.setdefault(dia, no(dia=dia)), p, ag]
         if m["antiga"]:
             alvos.append(antigas)
         for alvo in alvos:
-            contar(alvo, m["total"], m["completo"])
-        for tarefa, modelos in m["partes"]:
+            contar(alvo, m["total"], m["completo"], m["custo"], m["estimado"])
+        for tarefa, modelos, custo in m["partes"]:
             nome = tarefa or gasto.SEM_TAREFA
-            contar(ag["tarefas"].setdefault(nome, no(nome=nome)), modelos, m["completo"])
+            contar(ag["tarefas"].setdefault(nome, no(nome=nome)), modelos, m["completo"], custo, m["estimado"])
     ordem = sorted(pedidos.values(), key=lambda p: (p["chave"] != SEM_PEDIDO, p["ultimo"]), reverse=True)
     for p in ordem:
         p["nome"] = nome_do_pedido(p)
@@ -488,11 +604,16 @@ def visao():
         for sobra in ("titulo", "branch", "primeiro", "ultimo"):
             del p[sobra]
     return {"desde": desde, "total": total, "origens": origens, "antigas": antigas, "media": media_por_entrega(),
+            "conferencia": ultima_conferencia(),
             "dias": [dias[d] for d in sorted(dias, reverse=True)], "pedidos": ordem}
 
 
-def main():
-    # Chamado pelos hooks: não escreve nada e nunca falha.
+def main(aviso=""):
+    # Chamado pelos hooks: não escreve nada na tela e nunca falha.
+    try:
+        anotar_comeco(json.loads(aviso))
+    except Exception:
+        pass
     try:
         registrar()
     except Exception:
@@ -500,5 +621,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main("" if sys.stdin.isatty() else sys.stdin.read())
     sys.exit(0)

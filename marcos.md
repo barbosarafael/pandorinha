@@ -62,7 +62,7 @@ Nesta ordem:
 - [x] Registrar o gasto por agente e por tarefa nos pedidos do painel
 - [x] Registrar o restante do consumo do projeto: conversas no terminal, coordenação do /build e os agentes acionados por ele
 - [x] Mostrar na tela: total por dia, por origem (painel ou terminal), por pedido, por agente e por tarefa
-- [ ] Régua confiável: painel e terminal na mesma unidade, conferidos com o /usage
+- [x] Régua confiável: painel e terminal na mesma unidade, conferidos com o /usage
 - [ ] Linha de base do custo por entrega
 - [ ] Raio-X dos 3 maiores desperdícios na aba Consumo
 - [ ] Cortes, um por vez, com antes e depois

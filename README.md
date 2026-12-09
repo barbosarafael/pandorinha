@@ -47,14 +47,23 @@ Mais detalhes no `guia.md`.
 
 Depois do merge: `git switch main && git pull` e reinicie o Claude Code.
 
-## Gasto em tokens
+## Consumo
 
-Tudo fica só neste computador, em `painel/dados/`. A aba **Consumo** do painel mostra
-o total (tokens novos e reaproveitados) por origem, por dia e por pedido, que abre em agentes e tarefas.
+Tudo fica só neste computador, em `painel/dados/`. A aba **Consumo** do painel mostra US$ de tabela, com os
+tokens como detalhe, por origem, por dia e por pedido, que abre em agentes e tarefas. É um equivalente, não
+uma cobrança. No painel vale o valor que o próprio Claude informa; no terminal, a conta é pela tabela de
+preços em `painel/preco.py` (medida em 09/12/2026). Modelo fora da tabela fica "não medido"; soma com só uma
+parte medida é marcada como "parcial".
 
-Cada pedido e agente mostra também o custo estimado em US$: é o valor de tabela que o próprio Claude informa,
-não uma cobrança. Terminal e pedidos anteriores a esse registro ficam "não medido"; soma com só uma parte
-medida é marcada como "parcial".
+### Conferência com o `/usage`
+
+Cada conversa no terminal é conferida sozinha: o rodapé do Claude Code mostra, abaixo do seu, o nosso US$,
+o do Claude Code (o mesmo do `/usage`) e se bateu em até 2%. A aba mostra a última conferência. Sai "não
+conferido", com o motivo, quando não há garantia de que os dois contam a mesma coisa (conversa retomada, por
+exemplo). O que não bateu ou nunca foi conferido aparece como "estimado, não conferido".
+
+Chamadas internas que o histórico não guarda (título, resumo de ausência, leitura de páginas, permissões do
+modo automático, compactação) entram só no `/usage`: conversa em que elas pesam sai como "não bateu".
 
 No topo da aba fica o custo médio por entrega: cada mudança com merge, somando tudo o que o painel gastou nela,
 do plano à revisão. Entrega com custo incompleto (inclusive as feitas pelo terminal ou antes de o painel passar a

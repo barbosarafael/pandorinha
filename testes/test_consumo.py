@@ -5,7 +5,7 @@ from unittest import mock
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "painel"))
-import consumo, estado, gasto
+import consumo, estado, gasto, preco
 
 M = "claude-teste"
 
@@ -214,6 +214,79 @@ class Consumo(unittest.TestCase):
         self.assertEqual((revisor["medidos"], revisor["nao_medidos"]), (0, 1))
         self.assertTrue(any(n.startswith("Pedido do terminal de ") and n.endswith("(botao)") for n in nomes))
         self.assertNotIn("SEGREDO", json.dumps(v, ensure_ascii=False))
+
+    def aviso(self, arquivo, claude, nome="s1"):
+        return {"session_id": nome, "transcript_path": str(arquivo), "cost": {"total_cost_usd": claude}}
+
+    def conhecida(self, ident="m1"):
+        r = resposta(ident, 1000, 100)
+        r["message"]["model"] = "claude-sonnet-5-5"
+        return r
+
+    def comecar(self, como="startup", nome="s1"):
+        consumo.main(json.dumps({"hook_event_name": "SessionStart", "source": como, "session_id": nome}))
+
+    def test_precos_batem_com_o_que_o_claude_code_informou(self):
+        medidos = (("claude-sonnet-5-5", (2, 4, 2318, 648, 2318), 0.0093808),
+                   ("claude-opus-5-5", (2, 161, 19396, 649, 0), 0.1003378),
+                   ("claude-haiku-5-5", (2, 189, 122150, 649, 122150), 0.12265595),  # conversa longa
+                   ("claude-haiku-5-5", (20799, 192, 0, 0, 0), 0.0021759))
+        for modelo, valores, esperado in medidos:
+            tokens = dict(zip((*gasto.TIPOS, "cache_1h"), valores))
+            self.assertAlmostEqual(preco.custo(modelo, tokens), esperado, places=9)
+        self.assertIsNone(preco.custo("claude-teste", {"entrada": 5}))
+
+    def test_conversa_que_bate_deixa_de_ser_estimada(self):
+        arquivo = self.conversa("s1", self.conhecida(), cwd=self.raiz)
+        consumo.registrar()
+        terminal = consumo.visao()["origens"]["terminal"]
+        self.assertAlmostEqual(terminal["custo"], 0.003)
+        self.assertEqual(terminal["estimado"], terminal["custo"])  # antiga: estimada, nunca zero
+        self.assertIsNone(consumo.visao()["conferencia"])
+        self.comecar()
+        self.assertEqual(consumo.conferir(self.aviso(arquivo, 0.00305))["estado"], consumo.BATEU)
+        consumo.conferir(self.aviso(arquivo, 0.00305))  # repetir não anota de novo
+        self.assertEqual(len(consumo.conferencias()), 1)
+        v = consumo.visao()
+        self.assertEqual(v["origens"]["terminal"]["estimado"], 0)
+        self.assertAlmostEqual(v["conferencia"]["diferenca"], 0.00005 / 0.00305)
+        # Retomada depois: não confere o novo, mas o que já tinha batido continua.
+        self.comecar("resume")
+        c = consumo.conferir(self.aviso(arquivo, 0.01))
+        self.assertEqual((c["estado"], c["motivo"]), (consumo.NAO_CONFERIDO, consumo.COMECOS["resume"]))
+        self.assertEqual(consumo.visao()["origens"]["terminal"]["estimado"], 0)
+
+    def test_acima_de_2_por_cento_nao_bate(self):
+        arquivo = self.conversa("s1", self.conhecida())
+        consumo.registrar()
+        self.comecar("clear")
+        self.assertEqual(consumo.conferir(self.aviso(arquivo, 0.0032))["estado"], consumo.NAO_BATEU)
+        self.assertGreater(consumo.visao()["total"]["estimado"], 0)
+
+    def test_sem_garantia_diz_o_motivo(self):
+        arquivo = self.conversa("s1", self.conhecida())
+        self.assertEqual(consumo.conferir(self.aviso(arquivo, 0.003))["motivo"], consumo.SEM_COMECO)
+        self.comecar()
+        self.assertIn("não informou", consumo.conferir(self.aviso(arquivo, None))["motivo"])
+        self.conversa("s1", resposta("outro"), modo="a")  # modelo sem preço
+        c = consumo.conferir(self.aviso(arquivo, 0.003))
+        self.assertEqual((c["estado"], c["nosso"]), (consumo.NAO_CONFERIDO, None))
+        self.assertIn("sem preço", c["motivo"])
+        self.assertIsNone(consumo.conferir(self.aviso(arquivo.with_name("vazia.jsonl"), 0.1, "vazia")))
+
+    def test_rodape_mantem_o_da_pessoa(self):
+        self.claude.mkdir(parents=True)
+        (self.claude / "settings.json").write_text(json.dumps(
+            {"statusLine": {"type": "command", "command": "echo meu-rodape"}}))
+        ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text())
+        self.assertIn("painel/rodape.py", ajustes["statusLine"]["command"])
+        copia = self.raiz / "painel"
+        shutil.copytree(RAIZ / "painel", copia, ignore=shutil.ignore_patterns("dados", "__pycache__"))
+        for entrada, nossa in (("{}", "não conferido: não consegui ler esta conversa"),
+                               (json.dumps(self.aviso(copia / "nada.jsonl", 1)), "US$: aguardando a primeira resposta")):
+            r = subprocess.run([sys.executable, str(copia / "rodape.py")], input=entrada,
+                               capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stdout.splitlines()), (0, ["meu-rodape", nossa]))
 
     def test_visao_sem_dados_e_incompleto(self):
         v = consumo.visao()

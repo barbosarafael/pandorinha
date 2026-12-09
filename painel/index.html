@@ -948,7 +948,7 @@ for(const aba of ABAS)document.getElementById('ver-'+aba).onclick=()=>{
   }
   if(aba==='consumo')atualizarConsumo();
 };
-// Consumo em tokens: só consulta. É lido apenas com a aba à vista.
+// Consumo em US$ de tabela, com tokens de detalhe: só consulta. É lido apenas com a aba à vista.
 let ultimoConsumo;
 const consumoAbertos=new Set();
 async function atualizarConsumo(){
@@ -966,12 +966,22 @@ const diaCurto=d=>{
   const [a,m,dia]=d.split('-');
   return dia+'/'+m+(Number(a)===new Date().getFullYear()?'':'/'+a);
 };
-// US$ de tabela, só em pedido e agente (os outros não têm o campo). Nunca arredonda para zero.
+// US$ de tabela. Nunca arredonda para zero.
 const emDolar=c=>c<0.01?'menos de US$ 0,01':'US$ '+c.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-function custoDe(x,nivel){
-  if(x.custo===null)return [nivel&&x.medidos?'não medido':'US$ não medido'];
-  const v=emDolar(x.custo);
-  return x.sem_custo?[v,'parcial']:[v];
+const parcialDe=x=>x.custo!==null&&!!(x.sem_custo||x.nao_medidos||x.incompletos);
+// O que da soma não foi conferido com o /usage.
+function estimadoDe(x){
+  if(!x.estimado)return '';
+  return x.custo-x.estimado<1e-9?'estimado, não conferido':'inclui '+emDolar(x.estimado)+' estimado, não conferido';
+}
+const NAO_BATEU='não bateu';
+function conferenciaDe(c){
+  if(!c)return 'Última conferência: nenhuma ainda · a próxima conversa no terminal é conferida sozinha';
+  const inicio='Última conferência'+(c.dia?' ('+diaCurto(c.dia)+')':'')+': ';
+  if(c.estado==='não conferido')return inicio+'não conferido · motivo: '+c.motivo;
+  const pct=(c.diferenca*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  return inicio+'nosso '+emDolar(c.nosso)+' · Claude Code '+emDolar(c.claude)+' · diferença '+pct+'% '+
+    (c.estado===NAO_BATEU?'· '+NAO_BATEU:'✓');
 }
 function mediaDe(m){
   if(!m)return 'Custo médio por entrega: não medido · não consegui conferir as entregas agora';
@@ -979,9 +989,12 @@ function mediaDe(m){
     m.dentro+(m.dentro===1?' entrega':' entregas')+' na média',m.fora+' fora (custo incompleto)'].join(' · ');
 }
 // O número e os avisos de uma linha; sem nada medido, não há número.
-function valorDe(x,origem,nivel){
-  const partes=[x.medidos?quantos(x.novos+x.reaproveitados):x.nao_medidos?'não medido':'nada registrado'];
-  if(x.custo!==undefined)partes.push(...custoDe(x,nivel));
+function valorDe(x,origem){
+  const partes=[];
+  if(x.custo!==null)partes.push(emDolar(x.custo)+(parcialDe(x)?' (parcial)':''));
+  else if(x.medidos||x.nao_medidos)partes.push('US$ não medido');
+  partes.push(x.medidos?quantos(x.novos+x.reaproveitados)+' tokens':x.nao_medidos?'tokens não medidos':'nada registrado');
+  if(x.estimado)partes[partes.length-1]+=' ('+estimadoDe(x)+')';
   if(origem)partes.push(origem);
   if(x.medidos&&x.nao_medidos)partes.push(x.nao_medidos+(x.nao_medidos>1?' não medidos':' não medido'));
   if(x.incompletos)partes.push('incompleto');
@@ -989,7 +1002,7 @@ function valorDe(x,origem,nivel){
 }
 function linhaDeConsumo(d,nome,x,nivel,origem){
   const l=el('div','gasto'+(nivel?' nivel'+nivel:'')),n=el('span','',nome);
-  l.append(n,el('span','valor',valorDe(x,origem,nivel)));d.append(l);
+  l.append(n,el('span','valor',valorDe(x,origem)));d.append(l);
   return l;
 }
 // Linha que abre os filhos; o que a pessoa abriu continua aberto nas atualizações.
@@ -1030,10 +1043,13 @@ function desenharConsumo(){
   const t=c.total;
   if(!t.medidos&&!t.nao_medidos){d.append(el('p','','Ainda não há dados de consumo.'));return}
   const topo=el('p');
-  topo.append(el('strong','','Total: '+(t.medidos?quantos(t.novos+t.reaproveitados)+' tokens':'não medido')),
+  topo.append(el('strong','','Total: '+(t.custo===null?'US$ não medido':emDolar(t.custo)+(parcialDe(t)?' (parcial)':''))),
+    ' · '+(t.medidos?quantos(t.novos+t.reaproveitados)+' tokens':'tokens não medidos'),
     c.desde?' · desde '+diaCurto(c.desde):'');
-  d.append(topo,el('p','','US$ estimado: equivalente de tabela, não é cobrança.'),el('p','',mediaDe(c.media)));
+  const conferida=el('p',c.conferencia&&c.conferencia.estado===NAO_BATEU?'alerta':'',conferenciaDe(c.conferencia));
+  d.append(topo,conferida,el('p','','US$ de tabela: equivalente, não é cobrança.'),el('p','',mediaDe(c.media)));
   if(t.medidos)d.append(el('p','','novos '+quantos(t.novos)+' · reaproveitados '+quantos(t.reaproveitados)));
+  if(t.estimado)d.append(el('p','','No total: '+estimadoDe(t)+'.'));
   if(t.nao_medidos||t.incompletos)
     d.append(el('p','alerta','Há consumo '+[t.nao_medidos?'não medido':'',t.incompletos?'incompleto':''].filter(Boolean).join(' e ')+
       ': o gasto real é maior que o mostrado.'));
