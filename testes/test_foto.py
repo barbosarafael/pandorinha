@@ -23,7 +23,32 @@ class Imagens(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def git(self, *args):
-        return self.mudou if args[0] == "diff" else b"abc\n"
+        if args[0] != "diff":
+            return b"abc\n"
+        if "--" in args:  # só o arquivo pedido
+            return b"".join(a for a in self.mudou.splitlines(True) if a.strip().decode() == args[-1])
+        return self.mudou
+
+    def saida_do_visual(self, mudou):
+        self.mudou = mudou
+        with mock.patch.object(foto.sys, "argv", ["foto.py"]), \
+             mock.patch.object(estado, "gravar") as gravar, \
+             mock.patch.object(estado, "commit_atual", return_value="abc"), \
+             contextlib.redirect_stdout(io.StringIO()) as saida:
+            foto.main()
+        gravar.assert_called_once_with("visual", ["nada", "abc", ""])
+        return saida.getvalue()
+
+    def test_so_textos_dispensam_antes_e_depois(self):
+        # A falha: o Revisor reprovava por faltar um antes e depois que não existe.
+        for mudou in (b"marcos.md\n", b"guia.md\n", b"guia.md\nmarcos.md\ntestes/test_x.py\n"):
+            with self.subTest(mudou=mudou):
+                self.assertIn("Só mudaram textos", self.saida_do_visual(mudou))
+
+    def test_outras_mudancas_seguem_como_antes(self):
+        for mudou in (b"", b"testes/test_x.py\n", b"guia.md\npainel/servidor.py\n", b"README.md\n"):
+            with self.subTest(mudou=mudou):
+                self.assertEqual(self.saida_do_visual(mudou), "Nada muda na tela.\n")
 
     def test_tela_muda_gera_antes_e_depois(self):
         with mock.patch.object(foto, "fotografar", side_effect=lambda html, d: d.write_bytes(b"png")):
@@ -54,6 +79,20 @@ class Imagens(unittest.TestCase):
             foto.main()
         gravar.assert_called_once_with("visual", ["falhou", "abc", "sem Chrome"])
         self.assertEqual(saida.getvalue(), "Sem imagem: sem Chrome. O visual não foi conferido.\n")
+
+
+class Instrucoes(unittest.TestCase):
+    def ler(self, agente):
+        return (RAIZ / ".claude" / "agents" / f"{agente}.md").read_text()
+
+    def test_planejador_nao_promete_imagem_para_textos(self):
+        self.assertIn('só muda o conteúdo de marcos, Backlog ou guia, escreva "nada muda na tela" e não prometa',
+                      self.ler("planejador"))
+
+    def test_revisor_dispensa_so_textos_e_mantem_a_tela_prometida(self):
+        texto = self.ler("revisor")
+        self.assertIn("mesmo que o plano tenha prometido antes e depois", texto)
+        self.assertIn("botões, títulos, avisos ou desenho da tela e ela não está lá é MUDANCAS", texto)
 
 
 class ForaDoGit(unittest.TestCase):

@@ -26,7 +26,8 @@ Só é APROVADO se a única mudança for um arquivo novo (A) em `entregas/`, com
 ## Visual (obrigatório, antes do parecer)
 Rode `python3 painel/foto.py`. Ele compara a main com o último commit.
 - Se gerar imagens, abra as duas com Read e confira o que mudou contra o plano. Se não conseguir abrir, rode `python3 painel/foto.py falhou <motivo curto, sem aspas>`.
-- "Nada muda na tela" quando o plano prometia mudança é MUDANCAS.
+- "Nada muda na tela" quando o plano prometia mudança é MUDANCAS. Única exceção: o comando diz que só mudaram textos (marcos, Backlog ou guia) e o plano só pedia esses textos. Aí a falta de imagem é esperada, mesmo que o plano tenha prometido antes e depois: confira o resto normalmente.
+- A exceção só cobre a imagem: se o plano pedia mudança em botões, títulos, avisos ou desenho da tela e ela não está lá é MUDANCAS.
 - Sem imagem, você ainda pode aprovar o resto, mas diga o motivo e que o visual não foi conferido.
 - Nunca coloque imagens no Git ou na PR.
 

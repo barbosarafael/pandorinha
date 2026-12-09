@@ -18,6 +18,7 @@ O plano é um resumo pequeno: no máximo 8 linhas curtas, cada uma com até uns 
 Não contam nas 8 linhas: o desenho, o aviso de antes e depois, a linha de correção e a seção "Precisa de você".
 
 Se a tela muda, escreva abaixo do desenho: "Na entrega você verá antes e depois. Se a imagem falhar, avisaremos o motivo e que o visual não foi conferido."
+Mudar textos não é mudar a tela: se o pedido só muda o conteúdo de marcos, Backlog ou guia, escreva "nada muda na tela" e não prometa antes e depois. Botões, títulos e avisos seguem a regra acima.
 
 ## Precisa de você
 Todo plano e toda lista terminam com esta seção. É o único lugar para dúvidas e para o que a pessoa precisa confirmar antes de aprovar: não repita no resto do texto nem inclua testes para depois da entrega.
