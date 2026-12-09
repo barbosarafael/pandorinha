@@ -363,3 +363,41 @@ class RaioX(unittest.TestCase):
         self.assertLessEqual(len(r["itens"]), 3)
         self.assertEqual(r["itens"][0]["nome"], "Tentativas repetidas")
         self.assertAlmostEqual(r["itens"][0]["parte"], 2.0 / 4.5)
+
+
+class Cortes(unittest.TestCase):
+    def setUp(self):
+        pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, pasta)
+        p = mock.patch.object(estado, "DADOS", pasta)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def e(self, n, custo, retrab=False):
+        return {"numero": n, "titulo": "t", "custo": custo, "retrabalho": retrab}
+
+    def test_um_corte_por_vez_e_antes_nao_muda(self):
+        consumo.aplicar_corte("Tentativas repetidas", [self.e(1, 2.0), self.e(2, 4.0)])
+        with self.assertRaises(ValueError):
+            consumo.aplicar_corte("Retrabalho do Construtor", [self.e(1, 2.0)])
+        novas = [self.e(1, 99.0), self.e(2, 99.0), self.e(3, 1.0)]
+        c = consumo.cortes_visao(novas)["ativo"]
+        self.assertEqual(c["antes"]["tipica"], 3.0)
+        self.assertEqual(c["depois"]["entregas"], 1)  # só a entrega nova conta
+        self.assertEqual(c["falta"], 2)
+
+    def test_depois_vale_com_3_e_avisa_piora(self):
+        consumo.aplicar_corte("Tentativas repetidas", [self.e(1, 2.0), self.e(2, 2.0)])
+        bom = [self.e(1, 2.0), self.e(2, 2.0)] + [self.e(n, 1.0) for n in (3, 4, 5)]
+        self.assertIn("Vale manter", consumo.cortes_visao(bom)["ativo"]["veredito"])
+        ruim = [self.e(1, 2.0), self.e(2, 2.0)] + [self.e(n, 1.0, True) for n in (3, 4, 5)]
+        r = consumo.cortes_visao(ruim)["ativo"]
+        self.assertTrue(r["piorou"])
+
+    def test_manter_libera_novo_corte(self):
+        consumo.aplicar_corte("Tentativas repetidas", [self.e(1, 2.0)])
+        consumo.encerrar_corte("mantido")
+        self.assertIsNone(consumo.cortes_visao([])["ativo"])
+        consumo.aplicar_corte("Retrabalho do Construtor", [self.e(1, 2.0)])
+        with self.assertRaises(ValueError):
+            consumo.aplicar_corte("Nome falso", [self.e(1, 2.0)])
