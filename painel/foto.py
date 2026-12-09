@@ -86,10 +86,12 @@ def exemplo_consumo():
                          item("Editar", 11, 4000)]}
     return {"desde": "2026-01-14", "total": no(3000), "origens": {"painel": no(1000), "terminal": no(2000)},
             "antigas": no(500), "dias": [no(2000, dia="2026-01-15"), no(1000, dia="2026-01-14")],
-            "pedidos": [no(1000, chave="a", nome="Pedido de exemplo", origem="painel",
-                           agentes=[no(1000, nome="Construtor", tarefas=tarefas, detalhe=detalhe)]),
-                        {**no(2000, chave="sem pedido", nome="Sem pedido", origem="terminal", agentes=[]),
-                         "nao_medidos": 1}]}
+            "pedidos": [no(1000, chave="a", nome="Pedido de exemplo", origem="painel", custo=0.94, sem_custo=1,
+                           agentes=[no(750, nome="Construtor", tarefas=tarefas, detalhe=detalhe,
+                                       custo=0.94, sem_custo=0),
+                                    no(250, nome="Revisor", tarefas=[], custo=None, sem_custo=1)]),
+                        {**no(2000, chave="sem pedido", nome="Sem pedido", origem="terminal", agentes=[],
+                              custo=None, sem_custo=1), "nao_medidos": 1}]}
 
 
 def git(*args):

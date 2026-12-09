@@ -371,14 +371,15 @@ def medidas():
         partes = [(x["tarefa"], x["modelos"]) for x in a.get("tarefas", [])] if total else []
         yield {"origem": "painel", "quando": a.get("inicio") or a.get("fim"), "antiga": False,
                "pedido": f"painel:{a['pedido']}", "titulo": curto(a.get("titulo", "")), "branch": "",
-               "agente": a["agente"], "total": total, "completo": bool(a.get("completo")),
+               "agente": a["agente"], "total": total, "completo": bool(a.get("completo")), "custo": a.get("custo"),
                "partes": partes or [(None, {})], "passos": (a.get("passos"), a.get("passos_incompletos"))}
     for r in validos():
         modelos = {r["modelo"]: r["tokens"]} if r["tokens"] else {}
         yield {"origem": "terminal", "quando": r.get("data"), "antiga": bool(r.get("antiga")),
                "pedido": r.get("pedido") or SEM_PEDIDO, "titulo": "", "branch": r.get("branch") or "",
                "agente": r.get("agente") or ("coordenação" if r.get("pedido") else "conversa"),
-               "total": modelos, "completo": bool(r.get("completo")), "partes": [(r.get("tarefa"), modelos)]}
+               "total": modelos, "completo": bool(r.get("completo")), "custo": None,  # o terminal não informa
+               "partes": [(r.get("tarefa"), modelos)]}
 
 
 def no(**extra):
@@ -394,6 +395,14 @@ def contar(alvo, modelos, completo):
     for valores in modelos.values():
         for tipo in gasto.TIPOS:
             alvo["reaproveitados" if tipo == "cache_leitura" else "novos"] += valores.get(tipo, 0)
+
+
+def somar_custo(alvo, custo):
+    """custo fica None enquanto nada foi informado; sem_custo conta o que ficou fora da soma."""
+    if custo is None:
+        alvo["sem_custo"] += 1
+    else:
+        alvo["custo"] = (alvo["custo"] or 0) + custo
 
 
 def nome_do_pedido(p):
@@ -426,13 +435,17 @@ def visao():
         if dia and (not desde or dia < desde):
             desde = dia
         p = pedidos.setdefault(m["pedido"], no(chave=m["pedido"], origem=m["origem"], titulo=m["titulo"],
-                                               branch="", primeiro="", ultimo=0.0, agentes={}))
+                                               branch="", primeiro="", ultimo=0.0, agentes={},
+                                               custo=None, sem_custo=0))
         if dia:
             p["primeiro"] = min(p["primeiro"] or dia, dia)
         p["ultimo"] = max(p["ultimo"], quando.timestamp() if quando else 0.0)
         if m["pedido"] != SEM_PEDIDO and m["branch"].startswith("pandorinha/"):
             p["branch"] = m["branch"]
-        ag = p["agentes"].setdefault(m["agente"], no(nome=NOMES.get(m["agente"], m["agente"]), tarefas={}))
+        ag = p["agentes"].setdefault(m["agente"], no(nome=NOMES.get(m["agente"], m["agente"]), tarefas={},
+                                                     custo=None, sem_custo=0))
+        for dono in (p, ag):
+            somar_custo(dono, m["custo"])
         if m["origem"] == "painel":
             detalhes.setdefault((m["pedido"], m["agente"]), []).append(m["passos"])
         alvos = [total, origens[m["origem"]], dias.setdefault(dia, no(dia=dia)), p, ag]

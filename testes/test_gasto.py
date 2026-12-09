@@ -63,6 +63,17 @@ class Medir(Base):
                                         "sem tarefa": {M: tokens(25, 49)}})
         self.assertEqual((r["acionamentos"], r["nao_medidos"], r["incompletos"]), (1, 0, 0))
 
+    def test_custo_informado_soma_e_o_que_falta_nao_vira_zero(self):
+        def agentes():
+            (p,) = consumo.visao()["pedidos"]
+            return (p["custo"], p["sem_custo"]), {a["nome"]: (a["custo"], a["sem_custo"]) for a in p["agentes"]}
+        for valor in (None, 0, "1", True):  # nada disso é medida
+            self.medir(resultado(10, 5, total_cost_usd=valor), agente="revisor")
+        self.assertEqual(agentes(), ((None, 4), {"Revisor": (None, 4)}))
+        self.medir(resultado(10, 5, total_cost_usd=0.5))
+        self.medir(resultado(10, 5, total_cost_usd=0.25))
+        self.assertEqual(agentes(), ((0.75, 4), {"Revisor": (None, 4), "Construtor": (0.75, 0)}))
+
     def test_comando_que_falhou_nao_abre_tarefa(self):
         r = self.medir(inicio("m1"), usa("m1", "u1", "python3 painel/estado.py iniciar construtor 1"),
                        voltou("u1", erro=True), inicio("m2"), resultado(20, 2))

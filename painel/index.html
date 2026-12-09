@@ -966,9 +966,16 @@ const diaCurto=d=>{
   const [a,m,dia]=d.split('-');
   return dia+'/'+m+(Number(a)===new Date().getFullYear()?'':'/'+a);
 };
+// US$ de tabela, só em pedido e agente (os outros não têm o campo). Nunca arredonda para zero.
+function custoDe(x,nivel){
+  if(x.custo===null)return [nivel&&x.medidos?'não medido':'US$ não medido'];
+  const v=x.custo<0.01?'menos de US$ 0,01':'US$ '+x.custo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return x.sem_custo?[v,'parcial']:[v];
+}
 // O número e os avisos de uma linha; sem nada medido, não há número.
-function valorDe(x,origem){
+function valorDe(x,origem,nivel){
   const partes=[x.medidos?quantos(x.novos+x.reaproveitados):x.nao_medidos?'não medido':'nada registrado'];
+  if(x.custo!==undefined)partes.push(...custoDe(x,nivel));
   if(origem)partes.push(origem);
   if(x.medidos&&x.nao_medidos)partes.push(x.nao_medidos+(x.nao_medidos>1?' não medidos':' não medido'));
   if(x.incompletos)partes.push('incompleto');
@@ -976,7 +983,7 @@ function valorDe(x,origem){
 }
 function linhaDeConsumo(d,nome,x,nivel,origem){
   const l=el('div','gasto'+(nivel?' nivel'+nivel:'')),n=el('span','',nome);
-  l.append(n,el('span','valor',valorDe(x,origem)));d.append(l);
+  l.append(n,el('span','valor',valorDe(x,origem,nivel)));d.append(l);
   return l;
 }
 // Linha que abre os filhos; o que a pessoa abriu continua aberto nas atualizações.
@@ -1019,7 +1026,7 @@ function desenharConsumo(){
   const topo=el('p');
   topo.append(el('strong','','Total: '+(t.medidos?quantos(t.novos+t.reaproveitados)+' tokens':'não medido')),
     c.desde?' · desde '+diaCurto(c.desde):'');
-  d.append(topo);
+  d.append(topo,el('p','','US$ estimado: equivalente de tabela, não é cobrança.'));
   if(t.medidos)d.append(el('p','','novos '+quantos(t.novos)+' · reaproveitados '+quantos(t.reaproveitados)));
   if(t.nao_medidos||t.incompletos)
     d.append(el('p','alerta','Há consumo '+[t.nao_medidos?'não medido':'',t.incompletos?'incompleto':''].filter(Boolean).join(' e ')+
