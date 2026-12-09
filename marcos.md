@@ -66,7 +66,7 @@ Nesta ordem:
 - [x] Linha de base do custo por entrega
 - [x] Raio-X dos 3 maiores desperdícios na aba Consumo
 - [x] Cortes, um por vez, com antes e depois
-- [ ] Aviso quando um pedido passar do orçamento
+- [x] Aviso quando um pedido passar do orçamento
 
 Regras do marco:
 - Nenhuma economia vale se piorar a entrega.
