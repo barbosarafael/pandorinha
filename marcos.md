@@ -14,7 +14,7 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 | **M2. Demandas grandes** (concluído) | Uma ideia vira várias entregas em ordem, com avanço visível |
 | **M3. Só pelo painel** (concluído) | Um pedido vai do texto ao merge sem abrir o Claude Code (o merge segue sendo da pessoa) |
 | **M4. Gostoso de usar** (concluído) | Itens abaixo concluídos |
-| **M5. Medir e gastar menos** | A pessoa vê onde os tokens vão, em todo o consumo do projeto, e o gasto por pedido cai sem aumentar o retrabalho |
+| **M5. FinOps da Pandorinha** | A pessoa vê onde os tokens vão, em todo o consumo do projeto, e o gasto por pedido cai sem aumentar o retrabalho |
 | **M6. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
 
 Marco atual: M5.
@@ -53,7 +53,7 @@ Nesta ordem:
 - [x] Remover a Fila (botão Pôr na fila e a lista): o painel só ataca o Backlog
 - [x] Desfazer qualquer entrega em Construídos, não só a mais recente, tenha a PR vindo do painel ou de fora dele
 
-## M5. Medir e gastar menos
+## M5. FinOps da Pandorinha
 
 Pronto quando a pessoa vê onde os tokens vão, em todo o consumo do projeto, e o gasto por pedido cai sem aumentar o retrabalho.
 
@@ -62,8 +62,14 @@ Nesta ordem:
 - [x] Registrar o gasto por agente e por tarefa nos pedidos do painel
 - [x] Registrar o restante do consumo do projeto: conversas no terminal, coordenação do /build e os agentes acionados por ele
 - [x] Mostrar na tela: total por dia, por origem (painel ou terminal), por pedido, por agente e por tarefa
+- [ ] Régua confiável: painel e terminal na mesma unidade, conferidos com o /usage
+- [ ] Linha de base do custo por entrega
+- [ ] Raio-X dos 3 maiores desperdícios na aba Consumo
+- [ ] Cortes, um por vez, com antes e depois
+- [ ] Aviso quando um pedido passar do orçamento
 
 Regras do marco:
+- Nenhuma economia vale se piorar a entrega.
 - Gasto fora de uma tarefa aparece como "sem tarefa", para a soma fechar com o total.
 - Conta o que o Claude Code registra neste computador para este projeto. Registros de pastas antigas da Pandorinha entram no histórico, identificados à parte.
 
