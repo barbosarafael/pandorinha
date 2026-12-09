@@ -300,3 +300,45 @@ class Consumo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LinhaDeBase(unittest.TestCase):
+    def setUp(self):
+        pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, pasta)
+        for alvo, nome, valor in ((estado, "DADOS", pasta), (estado, "ARQUIVO", pasta / "estado.json")):
+            p = mock.patch.object(alvo, nome, valor)
+            p.start()
+            self.addCleanup(p.stop)
+        self.pasta = pasta
+
+    def gasto(self, pedido, agente, custo, n):
+        gasto.anotar({"acionamento": f"{pedido}{agente}{n}", "pedido": pedido, "titulo": "t", "agente": agente,
+                      "fim": 1.0, "completo": True, "total": {}, "custo": custo})
+
+    def test_tipica_faixa_e_retrabalho_batem_com_o_gasto(self):
+        for pedido, pr in (("a", 1), ("b", 2), ("c", 3)):
+            gasto.ligar_entrega(pedido, pr)
+        self.gasto("a", "construtor", 1.0, 1)
+        self.gasto("b", "construtor", 2.0, 1)
+        self.gasto("b", "construtor", 1.0, 2)  # voltou para retrabalho
+        self.gasto("c", "construtor", None, 1)  # custo incompleto: fora
+        feitas = [{"numero": n, "titulo": f"E{n}", "data": "", "desfeita": None} for n in (1, 2, 3, 4)]
+        with mock.patch.object(consumo.ideias, "construidos", return_value=feitas):
+            lista = consumo.entregas_feitas()
+            r = consumo.resumo_da_base(lista)
+        self.assertEqual([e["numero"] for e in lista], [1, 2, 3])  # a 4 não passou pelo painel
+        self.assertEqual((r["entregas"], r["fora"], r["tipica"], r["minimo"], r["maximo"], r["retrabalho"]),
+                         (2, 1, 2.0, 1.0, 3.0, 1))
+
+    def test_congelada_nao_muda_sozinha(self):
+        gasto.ligar_entrega("a", 1)
+        self.gasto("a", "construtor", 1.0, 1)
+        feitas = [{"numero": 1, "titulo": "E", "data": "", "desfeita": None}]
+        with mock.patch.object(consumo.ideias, "construidos", return_value=feitas):
+            self.assertTrue(consumo.congelar_base())
+            self.gasto("a", "revisor", 5.0, 2)
+            self.assertFalse(consumo.congelar_base())
+            base = consumo.linha_de_base()
+        self.assertEqual(base["congelada"]["tipica"], 1.0)
+        self.assertEqual(base["atual"]["tipica"], 6.0)

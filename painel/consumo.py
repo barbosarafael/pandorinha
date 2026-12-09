@@ -542,24 +542,68 @@ def maiores(nos):
                                       -x["novos"] - x["reaproveitados"], x["nome"]))
 
 
-def media_por_entrega():
-    """Custo médio das entregas com merge: tudo o que o painel gastou em cada uma. Entrega sem ligação com o
-    painel ou com algum acionamento sem custo fica fora. None se não deu para saber quais tiveram merge."""
+def arquivo_base():
+    return estado.DADOS / "linha-de-base.json"
+
+
+def entregas_feitas():
+    """Cada entrega com merge ligada ao painel: {numero, titulo, custo, retrabalho}. Custo é tudo o que o painel
+    gastou nela, do pedido até o merge; None se algum acionamento ficou sem custo. Retrabalho: o Construtor
+    foi acionado mais de uma vez. None se não deu para saber quais tiveram merge."""
     try:
         feitas = ideias.construidos()
     except (OSError, subprocess.SubprocessError):
         return None
-    custos = {}
+    por_pedido = {}
     for a in gasto.acionamentos():
-        custos.setdefault(a.get("pedido"), []).append(a.get("custo"))
-    ligadas, somas = gasto.entregas(), []
+        por_pedido.setdefault(a.get("pedido"), []).append(a)
+    ligadas, saida = gasto.entregas(), []
     for x in feitas:
-        partes = [custos.get(p, [None]) for p in ligadas.get(x["numero"], ())]
-        valores = [v for parte in partes for v in parte]
-        if valores and None not in valores:
-            somas.append(sum(valores))
-    return {"custo": sum(somas) / len(somas) if somas else None,
-            "dentro": len(somas), "fora": len(feitas) - len(somas)}
+        usados = [a for p in ligadas.get(x["numero"], ()) for a in por_pedido.get(p, [])]
+        if not usados:
+            continue  # não passou pelo painel
+        custos = [a.get("custo") for a in usados]
+        saida.append({"numero": x["numero"], "titulo": curto(x["titulo"]),
+                      "custo": None if None in custos else sum(custos),
+                      "retrabalho": sum(a.get("agente") == "construtor" for a in usados) > 1})
+    return saida
+
+
+def resumo_da_base(entregas):
+    """Típica (mediana), faixa e retrabalho das entregas com custo conhecido."""
+    custos = sorted(e["custo"] for e in entregas if e["custo"] is not None)
+    medidas_ = [e for e in entregas if e["custo"] is not None]
+    meio = len(custos) // 2
+    return {"entregas": len(medidas_), "fora": len(entregas) - len(medidas_),
+            "tipica": None if not custos else custos[meio] if len(custos) % 2 else (custos[meio - 1] + custos[meio]) / 2,
+            "minimo": custos[0] if custos else None, "maximo": custos[-1] if custos else None,
+            "retrabalho": sum(e["retrabalho"] for e in medidas_)}
+
+
+def linha_de_base():
+    """{atual, congelada, entregas}. A congelada só muda quando a pessoa manda (congelar_base)."""
+    feitas = entregas_feitas()
+    try:
+        congelada = json.loads(arquivo_base().read_text())
+    except (OSError, ValueError):
+        congelada = None
+    return {"atual": feitas is not None and resumo_da_base(feitas), "entregas": feitas,
+            "congelada": congelada if isinstance(congelada, dict) else None}
+
+
+def congelar_base():
+    """Guarda a referência de hoje para os cortes do M5 compararem. Não sobrescreve uma já congelada."""
+    if arquivo_base().exists():
+        return False
+    feitas = entregas_feitas()
+    if not feitas:
+        return False
+    estado.DADOS.mkdir(exist_ok=True)
+    dados = {**resumo_da_base(feitas), "data": datetime.now().strftime("%Y-%m-%d")}
+    tmp = arquivo_base().with_suffix(".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False))
+    os.replace(tmp, arquivo_base())
+    return True
 
 
 def visao():
@@ -603,7 +647,7 @@ def visao():
             ag["tarefas"] = maiores(ag["tarefas"].values())
         for sobra in ("titulo", "branch", "primeiro", "ultimo"):
             del p[sobra]
-    return {"desde": desde, "total": total, "origens": origens, "antigas": antigas, "media": media_por_entrega(),
+    return {"desde": desde, "total": total, "origens": origens, "antigas": antigas, "base": linha_de_base(),
             "conferencia": ultima_conferencia(),
             "dias": [dias[d] for d in sorted(dias, reverse=True)], "pedidos": ordem}
 
@@ -621,5 +665,8 @@ def main(aviso=""):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["congelar"]:
+        print("Linha de base congelada." if congelar_base() else "Nada a congelar: já existe ou não há entregas.")
+        sys.exit(0)
     main("" if sys.stdin.isatty() else sys.stdin.read())
     sys.exit(0)
