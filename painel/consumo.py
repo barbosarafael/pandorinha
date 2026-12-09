@@ -606,6 +606,94 @@ def congelar_base():
     return True
 
 
+ENTREGAS_PARA_VALER = 3
+CORTES_NOMES = ("Retrabalho do Construtor", "Tentativas repetidas", "Contexto lido em excesso")
+
+
+def arquivo_cortes():
+    return estado.DADOS / "cortes.json"
+
+
+def ler_cortes():
+    try:
+        dados = json.loads(arquivo_cortes().read_text())
+    except (OSError, ValueError):
+        return []
+    return [c for c in dados if isinstance(c, dict)] if isinstance(dados, list) else []
+
+
+def gravar_cortes(cortes):
+    estado.DADOS.mkdir(exist_ok=True)
+    tmp = arquivo_cortes().with_suffix(".tmp")
+    tmp.write_text(json.dumps(cortes, ensure_ascii=False))
+    os.replace(tmp, arquivo_cortes())
+
+
+def aplicar_corte(nome, feitas=None):
+    """Registra o corte e guarda a linha de base de hoje como "antes" (nunca muda depois). Um ativo por vez.
+    Só registro: o painel não muda nada sozinho. Levanta ValueError com o motivo se recusar."""
+    if nome not in CORTES_NOMES:
+        raise ValueError("Esse desperdício não existe.")
+    cortes = ler_cortes()
+    if any(c.get("estado") == "ativo" for c in cortes):
+        raise ValueError("Já há um corte ativo: mantenha ou desfaça antes de aplicar outro.")
+    feitas = entregas_feitas() if feitas is None else feitas
+    if not feitas:
+        raise ValueError("Não consegui conferir as entregas agora.")
+    antes = resumo_da_base(feitas)
+    if not antes["entregas"]:
+        raise ValueError("Ainda não há entrega com custo medido para guardar o antes.")
+    cortes.append({"nome": nome, "estado": "ativo", "data": datetime.now().strftime("%Y-%m-%d"),
+                   "antes": antes, "vistas": sorted(e["numero"] for e in feitas)})
+    gravar_cortes(cortes)
+
+
+def encerrar_corte(decisao):
+    """decisao: "mantido" ou "desfeito". Encerra o corte ativo."""
+    if decisao not in ("mantido", "desfeito"):
+        raise ValueError("Decisão inválida.")
+    cortes = ler_cortes()
+    for c in cortes:
+        if c.get("estado") == "ativo":
+            c["estado"] = decisao
+            gravar_cortes(cortes)
+            return
+    raise ValueError("Não há corte ativo.")
+
+
+def comparar_corte(c, feitas):
+    """O "depois" conta só entregas que não existiam quando o corte foi aplicado."""
+    vistas = set(c.get("vistas", ()))
+    novas = [e for e in feitas if e["numero"] not in vistas] if feitas is not None else None
+    if novas is None:
+        return {**c, "depois": None, "falta": ENTREGAS_PARA_VALER, "veredito": "Não consegui conferir as entregas agora."}
+    depois = resumo_da_base(novas)
+    falta = max(0, ENTREGAS_PARA_VALER - depois["entregas"])
+    veredito, antes = "", c["antes"]
+    if falta:
+        veredito = f"Juntando dados: {depois['entregas']} de {ENTREGAS_PARA_VALER} entregas novas."
+    else:
+        pior = depois["retrabalho"] * antes["entregas"] > antes["retrabalho"] * depois["entregas"]
+        menos = depois["tipica"] < antes["tipica"]
+        if pior:
+            veredito = "O retrabalho piorou: vale desfazer." if not menos else "Custou menos, mas o retrabalho piorou: avalie desfazer."
+        elif menos:
+            veredito = "Vale manter: custo caiu e o retrabalho não subiu."
+        else:
+            veredito = "Sem ganho no custo: vale desfazer."
+    return {**c, "depois": depois, "falta": falta, "veredito": veredito,
+            "variacao": None if not (not falta and antes["tipica"]) else (depois["tipica"] - antes["tipica"]) / antes["tipica"],
+            "piorou": bool(not falta and depois["retrabalho"] * antes["entregas"] > antes["retrabalho"] * depois["entregas"])}
+
+
+def cortes_visao(feitas):
+    cortes = ler_cortes()
+    ativo = next((c for c in cortes if c.get("estado") == "ativo"), None)
+    return {"ativo": comparar_corte(ativo, feitas) if ativo else None,
+            "encerrados": [{"nome": c.get("nome"), "estado": c.get("estado"), "data": c.get("data")}
+                           for c in cortes if c.get("estado") != "ativo"][-5:]}
+
+
 def raio_x(lista, total):
     """Os até 3 maiores desperdícios, só do consumo medido (cada acionamento entra em um item só):
     tentativas repetidas (parou no meio e custo perdido), retrabalho (o Construtor acionado de novo no
@@ -680,8 +768,9 @@ def visao():
             ag["tarefas"] = maiores(ag["tarefas"].values())
         for sobra in ("titulo", "branch", "primeiro", "ultimo"):
             del p[sobra]
-    return {"desde": desde, "total": total, "origens": origens, "antigas": antigas, "base": linha_de_base(),
-            "raio_x": raio_x(lista, total["custo"]),
+    base = linha_de_base()
+    return {"desde": desde, "total": total, "origens": origens, "antigas": antigas, "base": base,
+            "raio_x": raio_x(lista, total["custo"]), "cortes": cortes_visao(base["entregas"]),
             "conferencia": ultima_conferencia(),
             "dias": [dias[d] for d in sorted(dias, reverse=True)], "pedidos": ordem}
 

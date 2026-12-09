@@ -247,6 +247,14 @@ class Quieto(SimpleHTTPRequestHandler):
                 conferir_terminal_livre()
                 obra.desfazer(dados.get("numero"))
                 ciclo.esquecer()
+            elif self.path in ("/corte-aplicar", "/corte-manter", "/corte-desfazer"):
+                try:
+                    if self.path == "/corte-aplicar":
+                        consumo.aplicar_corte(dados.get("nome"))
+                    else:
+                        consumo.encerrar_corte("mantido" if self.path == "/corte-manter" else "desfeito")
+                except ValueError as motivo:
+                    raise pedido.Recusado(str(motivo))
             elif self.path == "/atualizar":
                 ciclo.tentar(dados.get("id"))
             elif self.path == "/tentar":
