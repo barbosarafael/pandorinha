@@ -55,8 +55,9 @@ Antes          Depois
 
 def exemplo_pedido():
     """Um plano esperando o ok. A fila e a permissão pendente só aparecem em telas que ainda as mostram."""
-    return {"situacao": "pronto", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
-            "tipo": "plano", "texto": PLANO_DE_EXEMPLO, "motivo": "", "correcao": True,
+    return {"situacao": "pausada", "id": "exemplo", "pedido": "exemplo: mostrar o total de pedidos na tela",
+            "tipo": "plano", "texto": PLANO_DE_EXEMPLO, "correcao": True,
+            "motivo": "Pausado: chegou ao orçamento (gasto US$ 10,00 / orçamento US$ 10,00). Continuar libera mais um orçamento; Encerrar para por aqui.",
             "conversa": [{"quem": "eu", "texto": "exemplo: mostrar o total de pedidos na tela"},
                          {"quem": "pandorinha", "titulo": "PLANO", "texto": PLANO_DE_EXEMPLO}],
             "fila_de_tarefas": {"id": "exemplo", "passo": "exemplo/0", "posicao": 1, "total": 3, "pausa": "",
@@ -98,7 +99,10 @@ def exemplo_consumo():
                         "variacao": -0.25, "piorou": False,
                         "veredito": "Vale manter: custo caiu e o retrabalho não subiu."},
               "encerrados": []}
-    return {"raio_x": raio_x, "cortes": cortes, "desde": "2026-01-14", "total": no(3000), "media": {"custo": 1.8, "dentro": 12, "fora": 3},
+    orcamento = {"valor": 10.0, "padrao": 10.0, "estouros": [
+        {"titulo": "Botão Remover", "gasto": 10.0, "orcamento": 10.0, "passou": 0.0},
+        {"titulo": "Pedido de exemplo", "gasto": 11.4, "orcamento": 10.0, "passou": 1.4}]}
+    return {"orcamento": orcamento, "raio_x": raio_x, "cortes": cortes, "desde": "2026-01-14", "total": no(3000), "media": {"custo": 1.8, "dentro": 12, "fora": 3},
 "origens": {"painel": no(1000), "terminal": no(2000, estimado=1.2)},
             "conferencia": {"dia": "2026-01-15", "estado": "bateu", "motivo": "", "nosso": 0.84, "claude": 0.85,
                             "diferenca": 0.012},
