@@ -15,7 +15,8 @@ Primeiro a fábrica fica confiável construindo a si mesma. Só depois sai para 
 | **M3. Só pelo painel** (concluído) | Um pedido vai do texto ao merge sem abrir o Claude Code (o merge segue sendo da pessoa) |
 | **M4. Gostoso de usar** (concluído) | Itens abaixo concluídos |
 | **M5. FinOps da Pandorinha** | A pessoa vê onde os tokens vão, em todo o consumo do projeto, e o gasto por pedido cai sem aumentar o retrabalho |
-| **M6. Primeiro produto de fora** | Um software que a pessoa usa sai do zero e funciona |
+| **M6. Placar de confiança** | As 7 luzes do [ROADMAP](ROADMAP.md) ficam verdes por 14 dias seguidos |
+| **M7. Expandir projeto a projeto** | Um software que a pessoa usa sai do zero e funciona |
 
 Marco atual: M5.
 
@@ -70,8 +71,36 @@ Nesta ordem:
 
 Regras do marco:
 - Nenhuma economia vale se piorar a entrega.
+- Cortes de custo só depois das luzes "Acerta de primeira" e "Pega os próprios erros" ficarem verdes.
 - Gasto fora de uma tarefa aparece como "sem tarefa", para a soma fechar com o total.
 - Conta o que o Claude Code registra neste computador para este projeto. Registros de pastas antigas da Pandorinha entram no histórico, identificados à parte.
+
+## M6. Placar de confiança
+
+Pronto quando as 7 luzes do [ROADMAP](ROADMAP.md) ficam verdes por 14 dias seguidos.
+
+- [ ] Placar na tela do painel
+  - Pronto quando: o painel mostra as 7 luzes, cada uma verde ou apagada, com o motivo.
+- [ ] Luz "Nada entra sem eu ver"
+  - Pronto quando: a proteção da main está confirmada e cada PR passa por varredura de segredos e dependências.
+- [ ] Luz "Não faz mal ao que é meu"
+  - Pronto quando: os agentes rodam em ambiente isolado, sem acesso a dados reais.
+- [ ] Luz de custo
+  - Pronto quando: o teto mensal fica só em arquivo local fora do Git, há aviso ao chegar perto e limite por pedido.
+- [ ] Pedidos de exemplo
+  - Pronto quando: há cerca de 20 pedidos de exemplo, incluindo casos com instruções escondidas, e os rastros opcionais ficam guardados só localmente.
+- [ ] Luz "Acerta de primeira"
+  - Pronto quando: 9 em 10 pedidos de exemplo saem certos.
+- [ ] Luz "Pega os próprios erros"
+  - Pronto quando: 9 em 10 defeitos plantados são encontrados.
+- [ ] Luz "Me deixa decidir rápido"
+  - Pronto quando: a tela do merge mostra as provas e o visual do painel tem testes.
+- [ ] Luz "Aguenta o uso real"
+  - Pronto quando: 5 entregas seguidas saem sem correção.
+- [ ] Avaliação automática a cada mudança nos agentes
+  - Pronto quando: toda mudança nos agentes roda os pedidos de exemplo e mostra o resultado na PR.
+- [ ] Engrenagem mais simples
+  - Pronto quando: os agentes respondem em formato fixo, o painel lê o progresso, há um fluxo único, a versão do Claude Code é checada e o bloqueio de merge ficou mais simples.
 
 ## Ideias
 
