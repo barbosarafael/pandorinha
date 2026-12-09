@@ -762,6 +762,7 @@ def abrir_pr(o, commit):
     if o["tipo"]:  # não é entrega
         o["fabrica"] = estado.arquivos_da_fabrica(commit)
         return
+    gasto.ligar_entrega(o["registro"], o["pr"])
     estado.gravar("entrega", [o["pr"], commit])
     if (json.loads(estado.ARQUIVO.read_text()).get("entrega") or {}).get("pr") != o["pr"]:
         raise Falhou(f"A PR foi aberta ({o['pr']}), mas não consegui registrá-la.")

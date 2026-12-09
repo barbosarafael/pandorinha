@@ -84,7 +84,8 @@ def exemplo_consumo():
                "itens": [item("Ler", 3, 120000, "exemplo/tela.html", True), item("Rodar comando", 14, 41000),
                          item("Ler", 6, 22000, "exemplo/servidor.py", False), item("Buscar", 9, 12000),
                          item("Editar", 11, 4000)]}
-    return {"desde": "2026-01-14", "total": no(3000), "origens": {"painel": no(1000), "terminal": no(2000)},
+    return {"desde": "2026-01-14", "total": no(3000), "media": {"custo": 1.8, "dentro": 12, "fora": 3},
+"origens": {"painel": no(1000), "terminal": no(2000)},
             "antigas": no(500), "dias": [no(2000, dia="2026-01-15"), no(1000, dia="2026-01-14")],
             "pedidos": [no(1000, chave="a", nome="Pedido de exemplo", origem="painel", custo=0.94, sem_custo=1,
                            agentes=[no(750, nome="Construtor", tarefas=tarefas, detalhe=detalhe,
