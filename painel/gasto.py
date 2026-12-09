@@ -148,6 +148,13 @@ class Medidor:
                 total = {modelos.pop() if len(modelos) == 1 else "desconhecido": valores}
         return total
 
+    def custo_informado(self):
+        """US$ de tabela que o próprio Claude informa no fim; None se não informou. Zero não é medida."""
+        valor = (self.resultado or {}).get("total_cost_usd")
+        if isinstance(valor, (int, float)) and not isinstance(valor, bool) and 0 < valor < float("inf"):
+            return valor
+        return None
+
     def medida(self):
         """(total, [(tarefa, modelos)], completo). As partes sempre somam o total."""
         vistas = {}
@@ -189,6 +196,7 @@ class Medidor:
         except Exception:
             vistos, parcial = None, True
         anotar({**self.base, "fim": time.time(), "completo": completo, "total": total,
+                "custo": self.custo_informado(),
                 "passos": vistos, "passos_incompletos": parcial,
                 "sessoes": sorted(self.sessoes),
                 "tarefas": [{"tarefa": tarefa, "modelos": modelos} for tarefa, modelos in partes]})
