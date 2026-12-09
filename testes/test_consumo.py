@@ -342,3 +342,24 @@ class LinhaDeBase(unittest.TestCase):
             base = consumo.linha_de_base()
         self.assertEqual(base["congelada"]["tipica"], 1.0)
         self.assertEqual(base["atual"]["tipica"], 6.0)
+
+
+class RaioX(unittest.TestCase):
+    def medida(self, agente, custo, completo=True, pedido="painel:1"):
+        return {"origem": "painel", "pedido": pedido, "agente": agente, "custo": custo, "completo": completo,
+                "total": {"claude-sonnet-5-5": {"entrada": 10, "cache_leitura": 1_000_000}}}
+
+    def test_sem_dados_avisa(self):
+        r = consumo.raio_x([], None)
+        self.assertEqual(r["itens"], [])
+        self.assertTrue(r["aviso"])
+
+    def test_ordena_e_limita_a_tres(self):
+        lista = [self.medida("construtor", 1.0), self.medida("construtor", 0.5),
+                 self.medida("revisor", 2.0, completo=False), self.medida("revisor", 1.0)]
+        r = consumo.raio_x(lista, 4.5)
+        custos = [i["custo"] for i in r["itens"]]
+        self.assertEqual(custos, sorted(custos, reverse=True))
+        self.assertLessEqual(len(r["itens"]), 3)
+        self.assertEqual(r["itens"][0]["nome"], "Tentativas repetidas")
+        self.assertAlmostEqual(r["itens"][0]["parte"], 2.0 / 4.5)

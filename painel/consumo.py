@@ -606,6 +606,38 @@ def congelar_base():
     return True
 
 
+def raio_x(lista, total):
+    """Os até 3 maiores desperdícios, só do consumo medido (cada acionamento entra em um item só):
+    tentativas repetidas (parou no meio e custo perdido), retrabalho (o Construtor acionado de novo no
+    mesmo pedido) e contexto lido em excesso (cache relido nos demais). Sem custo medido, não há itens."""
+    if not total or total <= 0:
+        return {"itens": [], "aviso": "Ainda não há consumo medido suficiente para apontar desperdícios."}
+    soma = {"tentativas": 0.0, "retrabalho": 0.0, "contexto": 0.0}
+    vistos = set()
+    for m in lista:
+        if m["origem"] != "painel" or m["custo"] is None or not m["total"]:
+            continue
+        chave = (m["pedido"], m["agente"])
+        if not m["completo"]:
+            soma["tentativas"] += m["custo"]
+        elif m["agente"] == "construtor" and chave in vistos:
+            soma["retrabalho"] += m["custo"]
+        else:
+            leitura = [preco.custo(mod, {"cache_leitura": t.get("cache_leitura", 0)}, agente=True, uma_mensagem=False)
+                       for mod, t in m["total"].items()]
+            soma["contexto"] += sum(v for v in leitura if v)
+        vistos.add(chave)
+    nomes = {"retrabalho": ("Retrabalho do Construtor", "o Construtor refez a entrega no mesmo pedido"),
+             "tentativas": ("Tentativas repetidas", "acionamentos que pararam no meio e foram refeitos"),
+             "contexto": ("Contexto lido em excesso", "conversa relida do cache pelos agentes do painel")}
+    itens = [{"nome": nomes[k][0], "detalhe": nomes[k][1], "custo": v, "parte": v / total}
+             for k, v in soma.items() if v > 0]
+    itens.sort(key=lambda i: -i["custo"])
+    if not itens:
+        return {"itens": [], "aviso": "Ainda não há consumo medido suficiente para apontar desperdícios."}
+    return {"itens": itens[:3], "aviso": ""}
+
+
 def visao():
     """O que a aba Consumo mostra, juntando o painel e o terminal. Origens, dias e pedidos somam o total;
     os agentes somam o pedido e as tarefas somam o agente."""
@@ -613,7 +645,8 @@ def visao():
     origens = {"painel": no(), "terminal": no()}
     dias, pedidos = {}, {}
     detalhes = {}  # (pedido, agente) do painel: o que cada acionamento viu
-    for m in medidas():
+    lista = list(medidas())
+    for m in lista:
         quando = momento(m["quando"])
         dia = quando.strftime("%Y-%m-%d") if quando else ""
         if dia and (not desde or dia < desde):
@@ -648,6 +681,7 @@ def visao():
         for sobra in ("titulo", "branch", "primeiro", "ultimo"):
             del p[sobra]
     return {"desde": desde, "total": total, "origens": origens, "antigas": antigas, "base": linha_de_base(),
+            "raio_x": raio_x(lista, total["custo"]),
             "conferencia": ultima_conferencia(),
             "dias": [dias[d] for d in sorted(dias, reverse=True)], "pedidos": ordem}
 
