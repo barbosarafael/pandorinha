@@ -11,7 +11,7 @@ import fcntl, json, os, re, subprocess, sys, time
 from datetime import datetime
 from pathlib import Path
 
-import estado, gasto, ideias, passos, preco
+import estado, gasto, ideias, orcamento, passos, preco
 
 CONVERSA = "conversa no terminal"
 COORDENACAO = "coordenação do /build"
@@ -771,7 +771,7 @@ def visao():
     base = linha_de_base()
     return {"desde": desde, "total": total, "origens": origens, "antigas": antigas, "base": base,
             "raio_x": raio_x(lista, total["custo"]), "cortes": cortes_visao(base["entregas"]),
-            "conferencia": ultima_conferencia(),
+            "conferencia": ultima_conferencia(), "orcamento": orcamento.visao(),
             "dias": [dias[d] for d in sorted(dias, reverse=True)], "pedidos": ordem}
 
 

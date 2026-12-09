@@ -5,7 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import anexos, ciclo, consumo, conversa, estado, fila, ideias, obra, pedido
+import anexos, ciclo, consumo, conversa, estado, fila, ideias, obra, orcamento, pedido
 
 # Só a própria tela conhece a chave; muda a cada vez que o painel é ligado.
 CHAVE = secrets.token_hex(16)
@@ -16,7 +16,7 @@ VERSAO = secrets.token_hex(8)
 SENHA = secrets.token_urlsafe(16)
 COM_SENHA = ("/construir", "/tentar", "/guardar-lista", "/guardar-ideia",
              "/comecar", "/comecar-item", "/remover-item", "/atualizar", "/desfazer",
-             "/fila", "/fila-continuar", "/fila-pular", "/fila-tirar", "/fila-encerrar")
+             "/fila", "/fila-continuar", "/fila-pular", "/fila-tirar", "/fila-encerrar", "/orcamento")
 # A tela é a de quando o painel foi ligado: a fábrica alterar o projeto não a muda.
 TELA = (Path(__file__).resolve().parent / "index.html").read_bytes()
 FOTOS = ("/dados/fotos/antes.png", "/dados/fotos/depois.png")
@@ -247,6 +247,11 @@ class Quieto(SimpleHTTPRequestHandler):
                 conferir_terminal_livre()
                 obra.desfazer(dados.get("numero"))
                 ciclo.esquecer()
+            elif self.path == "/orcamento":
+                try:
+                    orcamento.definir(dados.get("valor"))
+                except ValueError as motivo:
+                    raise pedido.Recusado(str(motivo))
             elif self.path in ("/corte-aplicar", "/corte-manter", "/corte-desfazer"):
                 try:
                     if self.path == "/corte-aplicar":
