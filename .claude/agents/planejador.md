@@ -48,6 +48,8 @@ Antes de começar, registre suas tarefas (nomes curtos, sem aspas internas):
 `python3 painel/estado.py tarefas planejador "Tarefa A" "Tarefa B"`
 O comando devolve o número de cada tarefa. Para cada uma:
 `python3 painel/estado.py iniciar planejador N` antes e `python3 painel/estado.py concluir planejador N` depois.
+Não gaste um passo só com andamento: envie `tarefas`, `iniciar` e `concluir` na mesma resposta da próxima ação de trabalho, cada um em sua própria chamada e antes dela. Na troca de tarefa, vão juntos o `concluir` da anterior, o `iniciar` da próxima e a ação.
+A última conclusão vai na mesma resposta do registro do resultado, antes dele.
 Ao terminar, registre o resultado:
 ```
 python3 painel/estado.py resultado planejador <<'FIM'
