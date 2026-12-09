@@ -1072,11 +1072,13 @@ function desenharCortes(d,c){
   if(a){
     d.append(el('h3','','Corte ativo: '+a.nome));
     const n=a.depois;
-    const linha=(rot,x,y,extra)=>{const l=el('div','gasto');l.append(el('span','',rot+': '+x),el('span','valor',y+(extra?' '+extra:'')));d.append(l)};
-    linha('Custo típico antes',emDolar(a.antes.tipica),'depois '+(n&&n.entregas?emDolar(n.tipica):'—'),
+    const t=el('table'),linha=(rot,x,y,extra)=>{const r=el('tr');['',x,y,extra].forEach((v,i)=>r.append(el(i?'td':'th','',i?v:rot)));t.append(r)};
+    linha('','Antes','Depois','');
+    linha('Custo',emDolar(a.antes.tipica),n&&n.entregas?emDolar(n.tipica):'—',
       a.variacao===null||a.variacao===undefined?'':'('+(a.variacao>0?'+':'')+Math.round(a.variacao*100)+'%)');
-    linha('Retrabalho antes',a.antes.retrabalho+' de '+a.antes.entregas,'depois '+(n?n.retrabalho+' de '+n.entregas:'—'),
+    linha('Retrab.',a.antes.retrabalho+' de '+a.antes.entregas,n?n.retrabalho+' de '+n.entregas:'—',
       a.falta?'':(a.piorou?'piorou':'ok'));
+    d.append(t);
     d.append(el('p',a.piorou?'alerta':'',a.veredito));
     const m=el('button','','Manter'),f=el('button','','Desfazer');
     m.onclick=()=>cortar('corte-manter',{});f.onclick=()=>cortar('corte-desfazer',{});

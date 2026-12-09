@@ -85,7 +85,20 @@ def exemplo_consumo():
                "itens": [item("Ler", 3, 120000, "exemplo/tela.html", True), item("Rodar comando", 14, 41000),
                          item("Ler", 6, 22000, "exemplo/servidor.py", False), item("Buscar", 9, 12000),
                          item("Editar", 11, 4000)]}
-    return {"desde": "2026-01-14", "total": no(3000), "media": {"custo": 1.8, "dentro": 12, "fora": 3},
+    raio_x = {"aviso": "", "itens": [
+        {"nome": "Tentativas repetidas", "detalhe": "acionamentos que pararam no meio e foram refeitos",
+         "custo": 0.9, "parte": 0.3},
+        {"nome": "Retrabalho do Construtor", "detalhe": "o Construtor refez a entrega no mesmo pedido",
+         "custo": 0.6, "parte": 0.2},
+        {"nome": "Contexto lido em excesso", "detalhe": "conversa relida do cache pelos agentes do painel",
+         "custo": 0.3, "parte": 0.1}]}
+    cortes = {"ativo": {"nome": "Tentativas repetidas", "estado": "ativo", "data": "2026-01-15",
+                        "antes": {"entregas": 6, "retrabalho": 2, "tipica": 1.2},
+                        "depois": {"entregas": 3, "retrabalho": 1, "tipica": 0.9}, "falta": 0,
+                        "variacao": -0.25, "piorou": False,
+                        "veredito": "Vale manter: custo caiu e o retrabalho não subiu."},
+              "encerrados": []}
+    return {"raio_x": raio_x, "cortes": cortes, "desde": "2026-01-14", "total": no(3000), "media": {"custo": 1.8, "dentro": 12, "fora": 3},
 "origens": {"painel": no(1000), "terminal": no(2000, estimado=1.2)},
             "conferencia": {"dia": "2026-01-15", "estado": "bateu", "motivo": "", "nosso": 0.84, "claude": 0.85,
                             "diferenca": 0.012},
