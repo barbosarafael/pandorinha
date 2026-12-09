@@ -65,7 +65,7 @@ Nesta ordem:
 - [x] Régua confiável: painel e terminal na mesma unidade, conferidos com o /usage
 - [x] Linha de base do custo por entrega
 - [x] Raio-X dos 3 maiores desperdícios na aba Consumo
-- [ ] Cortes, um por vez, com antes e depois
+- [x] Cortes, um por vez, com antes e depois
 - [ ] Aviso quando um pedido passar do orçamento
 
 Regras do marco:
