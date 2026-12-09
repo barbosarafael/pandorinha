@@ -64,7 +64,7 @@ Nesta ordem:
 - [x] Mostrar na tela: total por dia, por origem (painel ou terminal), por pedido, por agente e por tarefa
 - [x] Régua confiável: painel e terminal na mesma unidade, conferidos com o /usage
 - [x] Linha de base do custo por entrega
-- [ ] Raio-X dos 3 maiores desperdícios na aba Consumo
+- [x] Raio-X dos 3 maiores desperdícios na aba Consumo
 - [ ] Cortes, um por vez, com antes e depois
 - [ ] Aviso quando um pedido passar do orçamento
 

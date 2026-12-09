@@ -1048,6 +1048,16 @@ function desenharPassos(d,x){
     l.append(el('span','',(n+1)+'. '+nome+' · '+vezes(i.vezes,'vez','vezes')),el('span','valor',valor));c.append(l);
   });
 }
+function desenharRaioX(d,r){
+  d.append(el('h3','','Raio-X: 3 maiores desperdícios'));
+  if(!r||!r.itens.length){d.append(el('p','',r&&r.aviso||'Ainda não há consumo medido suficiente para apontar desperdícios.'));return}
+  r.itens.forEach((i,n)=>{
+    const pct=Math.round(i.parte*100),l=el('div','gasto');
+    l.append(el('span','',(n+1)+'. '+i.nome+' · '+i.detalhe),
+      el('span','valor',emDolar(i.custo)+' ('+(pct<1?'menos de 1':pct)+'%)'));
+    d.append(l);
+  });
+}
 function desenharConsumo(){
   const d=document.getElementById('consumo');d.replaceChildren();
   let c=null;
@@ -1055,6 +1065,7 @@ function desenharConsumo(){
   if(!c){d.append(el('p','','Não foi possível ler o consumo agora.'));return}
   const t=c.total;
   if(!t.medidos&&!t.nao_medidos){d.append(el('p','','Ainda não há dados de consumo.'));return}
+  desenharRaioX(d,c.raio_x);
   const topo=el('p');
   topo.append(el('strong','','Total: '+(t.custo===null?'US$ não medido':emDolar(t.custo)+(parcialDe(t)?' (parcial)':''))),
     ' · '+(t.medidos?quantos(t.novos+t.reaproveitados)+' tokens':'tokens não medidos'),
