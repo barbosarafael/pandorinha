@@ -210,6 +210,29 @@ def nome_da_tarefa(agente, numero):
         return f"tarefa {numero}"
 
 
+def ligar_entrega(pedido, pr):
+    """Diz qual PR levou o que se gastou no pedido. Linha sem acionamento: não conta como gasto."""
+    numero = str(pr).rsplit("/", 1)[-1]
+    if pedido and numero.isdigit():
+        anotar({"pedido": pedido, "entrega": int(numero)})
+
+
+def entregas():
+    """{número da PR: {pedidos}} do que o painel ligou."""
+    saida = {}
+    try:
+        linhas = arquivo().read_text(errors="replace").splitlines()
+    except FileNotFoundError:
+        return saida
+    for linha in linhas:
+        try:
+            d = json.loads(linha)
+            saida.setdefault(int(d["entrega"]), set()).add(str(d["pedido"]))
+        except (ValueError, KeyError, TypeError):
+            continue
+    return saida
+
+
 def acionamentos():
     """Um por acionamento: a linha do fim substitui a do começo."""
     saida = {}

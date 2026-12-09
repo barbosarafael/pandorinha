@@ -967,10 +967,16 @@ const diaCurto=d=>{
   return dia+'/'+m+(Number(a)===new Date().getFullYear()?'':'/'+a);
 };
 // US$ de tabela, só em pedido e agente (os outros não têm o campo). Nunca arredonda para zero.
+const emDolar=c=>c<0.01?'menos de US$ 0,01':'US$ '+c.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 function custoDe(x,nivel){
   if(x.custo===null)return [nivel&&x.medidos?'não medido':'US$ não medido'];
-  const v=x.custo<0.01?'menos de US$ 0,01':'US$ '+x.custo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const v=emDolar(x.custo);
   return x.sem_custo?[v,'parcial']:[v];
+}
+function mediaDe(m){
+  if(!m)return 'Custo médio por entrega: não medido · não consegui conferir as entregas agora';
+  return ['Custo médio por entrega: '+(m.custo===null?'não medido':emDolar(m.custo)),
+    m.dentro+(m.dentro===1?' entrega':' entregas')+' na média',m.fora+' fora (custo incompleto)'].join(' · ');
 }
 // O número e os avisos de uma linha; sem nada medido, não há número.
 function valorDe(x,origem,nivel){
@@ -1026,7 +1032,7 @@ function desenharConsumo(){
   const topo=el('p');
   topo.append(el('strong','','Total: '+(t.medidos?quantos(t.novos+t.reaproveitados)+' tokens':'não medido')),
     c.desde?' · desde '+diaCurto(c.desde):'');
-  d.append(topo,el('p','','US$ estimado: equivalente de tabela, não é cobrança.'));
+  d.append(topo,el('p','','US$ estimado: equivalente de tabela, não é cobrança.'),el('p','',mediaDe(c.media)));
   if(t.medidos)d.append(el('p','','novos '+quantos(t.novos)+' · reaproveitados '+quantos(t.reaproveitados)));
   if(t.nao_medidos||t.incompletos)
     d.append(el('p','alerta','Há consumo '+[t.nao_medidos?'não medido':'',t.incompletos?'incompleto':''].filter(Boolean).join(' e ')+

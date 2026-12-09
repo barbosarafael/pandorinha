@@ -56,6 +56,10 @@ Cada pedido e agente mostra também o custo estimado em US$: é o valor de tabel
 não uma cobrança. Terminal e pedidos anteriores a esse registro ficam "não medido"; soma com só uma parte
 medida é marcada como "parcial".
 
+No topo da aba fica o custo médio por entrega: cada mudança com merge, somando tudo o que o painel gastou nela,
+do plano à revisão. Entrega com custo incompleto (inclusive as feitas pelo terminal ou antes de o painel passar a
+ligar o gasto à PR) fica fora da média e é contada ao lado.
+
 ### Pedidos do painel
 
 O painel guarda quantos tokens cada pedido gasta, por agente e por tarefa, separados por tipo e modelo,

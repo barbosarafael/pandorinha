@@ -5,11 +5,11 @@ data e origem (nunca o texto das conversas) para painel/dados/consumo.jsonl, que
 registrado continua mesmo que a conversa original seja apagada. Cada mensagem conta uma vez só.
 O gasto dos pedidos do painel fica em gasto.jsonl (gasto.py) e não se repete aqui.
 O que não deu para medir fica sem tokens ("não medido"), nunca zero. Falhar aqui não atrapalha nada."""
-import fcntl, json, os, re, sys
+import fcntl, json, os, re, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 
-import estado, gasto, passos
+import estado, gasto, ideias, passos
 
 CONVERSA = "conversa no terminal"
 COORDENACAO = "coordenação do /build"
@@ -422,6 +422,26 @@ def maiores(nos):
     return sorted(nos, key=lambda x: (x["nome"] == gasto.SEM_TAREFA, -x["novos"] - x["reaproveitados"], x["nome"]))
 
 
+def media_por_entrega():
+    """Custo médio das entregas com merge: tudo o que o painel gastou em cada uma. Entrega sem ligação com o
+    painel ou com algum acionamento sem custo fica fora. None se não deu para saber quais tiveram merge."""
+    try:
+        feitas = ideias.construidos()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    custos = {}
+    for a in gasto.acionamentos():
+        custos.setdefault(a.get("pedido"), []).append(a.get("custo"))
+    ligadas, somas = gasto.entregas(), []
+    for x in feitas:
+        partes = [custos.get(p, [None]) for p in ligadas.get(x["numero"], ())]
+        valores = [v for parte in partes for v in parte]
+        if valores and None not in valores:
+            somas.append(sum(valores))
+    return {"custo": sum(somas) / len(somas) if somas else None,
+            "dentro": len(somas), "fora": len(feitas) - len(somas)}
+
+
 def visao():
     """O que a aba Consumo mostra, juntando o painel e o terminal. Origens, dias e pedidos somam o total;
     os agentes somam o pedido e as tarefas somam o agente."""
@@ -467,7 +487,7 @@ def visao():
             ag["tarefas"] = maiores(ag["tarefas"].values())
         for sobra in ("titulo", "branch", "primeiro", "ultimo"):
             del p[sobra]
-    return {"desde": desde, "total": total, "origens": origens, "antigas": antigas,
+    return {"desde": desde, "total": total, "origens": origens, "antigas": antigas, "media": media_por_entrega(),
             "dias": [dias[d] for d in sorted(dias, reverse=True)], "pedidos": ordem}
 
 
