@@ -10,6 +10,7 @@ import estado, ideias
 
 CHROME = "/usr/bin/google-chrome"
 TELA = "painel/index.html"
+TEXTOS = {"marcos.md", "guia.md"}  # o Backlog é lido do marcos.md
 # Na imagem, o pedido de exemplo e o agente dele aparecem abertos.
 ABERTOS = b'''consumoAbertos=new Set(['a','["a","Construtor"]']);'''
 
@@ -159,6 +160,14 @@ def gerar(alvo):
     return "falhou", motivo
 
 
+def so_textos(alvo):
+    """Só o conteúdo de marcos ou guia mudou (testes não contam): não existe antes e depois a mostrar."""
+    base = git("merge-base", "main", alvo).decode().strip()
+    nomes = git("diff", "--name-only", base, alvo).decode().splitlines()
+    resto = {n for n in nomes if not n.startswith("testes/")}
+    return bool(resto) and resto <= TEXTOS
+
+
 def main():
     args = sys.argv[1:]
     # Resolvido uma vez só: a imagem e o registro são do mesmo commit.
@@ -177,6 +186,8 @@ def main():
         print(f"Abra e confira as duas imagens:\n{estado.DADOS / 'fotos/antes.png'}\n{estado.DADOS / 'fotos/depois.png'}")
     elif situacao == "nada":
         print("Nada muda na tela.")
+        if so_textos(commit):
+            print("Só mudaram textos (marcos, Backlog ou guia): não há antes e depois a mostrar.")
     else:
         print(f"Sem imagem: {motivo}. O visual não foi conferido.")
 
