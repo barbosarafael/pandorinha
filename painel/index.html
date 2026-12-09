@@ -983,10 +983,23 @@ function conferenciaDe(c){
   return inicio+'nosso '+emDolar(c.nosso)+' · Claude Code '+emDolar(c.claude)+' · diferença '+pct+'% '+
     (c.estado===NAO_BATEU?'· '+NAO_BATEU:'✓');
 }
-function mediaDe(m){
-  if(!m)return 'Custo médio por entrega: não medido · não consegui conferir as entregas agora';
-  return ['Custo médio por entrega: '+(m.custo===null?'não medido':emDolar(m.custo)),
-    m.dentro+(m.dentro===1?' entrega':' entregas')+' na média',m.fora+' fora (custo incompleto)'].join(' · ');
+function baseDe(r){
+  if(!r||r.entregas===0&&r.tipica===null)return 'não medido';
+  return 'Típica '+emDolar(r.tipica)+' · faixa '+emDolar(r.minimo)+'–'+emDolar(r.maximo)+' · retrabalho: '+r.retrabalho+' de '+r.entregas+
+    (r.fora?' · '+r.fora+' fora (custo incompleto)':'');
+}
+function desenharBase(d,b){
+  d.append(el('h3','','Linha de base'+(b&&b.atual?' ('+b.atual.entregas+(b.atual.entregas===1?' entrega)':' entregas)'):'')));
+  if(!b||!b.atual){d.append(el('p','','Não consegui conferir as entregas agora.'));return}
+  d.append(el('p','',baseDe(b.atual)));
+  d.append(el('p','sub',b.congelada?'Referência congelada em '+diaCurto(b.congelada.data)+': '+baseDe(b.congelada):
+    'Referência ainda não congelada (rode: python3 painel/consumo.py congelar).'));
+  (b.entregas||[]).forEach(e=>{
+    const l=el('div','gasto');
+    l.append(el('span','','#'+e.numero+' '+e.titulo),
+      el('span','valor',(e.custo===null?'US$ não medido':emDolar(e.custo))+(e.retrabalho?' · retrabalho':'')));
+    d.append(l);
+  });
 }
 // O número e os avisos de uma linha; sem nada medido, não há número.
 function valorDe(x,origem){
@@ -1047,12 +1060,13 @@ function desenharConsumo(){
     ' · '+(t.medidos?quantos(t.novos+t.reaproveitados)+' tokens':'tokens não medidos'),
     c.desde?' · desde '+diaCurto(c.desde):'');
   const conferida=el('p',c.conferencia&&c.conferencia.estado===NAO_BATEU?'alerta':'',conferenciaDe(c.conferencia));
-  d.append(topo,conferida,el('p','','US$ de tabela: equivalente, não é cobrança.'),el('p','',mediaDe(c.media)));
+  d.append(topo,conferida,el('p','','US$ de tabela: equivalente, não é cobrança.'));
   if(t.medidos)d.append(el('p','','novos '+quantos(t.novos)+' · reaproveitados '+quantos(t.reaproveitados)));
   if(t.estimado)d.append(el('p','','No total: '+estimadoDe(t)+'.'));
   if(t.nao_medidos||t.incompletos)
     d.append(el('p','alerta','Há consumo '+[t.nao_medidos?'não medido':'',t.incompletos?'incompleto':''].filter(Boolean).join(' e ')+
       ': o gasto real é maior que o mostrado.'));
+  desenharBase(d,c.base);
   d.append(el('h3','','Por origem'));
   linhaDeConsumo(d,'Painel',c.origens.painel,0);
   linhaDeConsumo(d,'Terminal',c.origens.terminal,0);

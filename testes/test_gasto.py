@@ -75,27 +75,28 @@ class Medir(Base):
         self.medir(resultado(10, 5, total_cost_usd=0.25))
         self.assertEqual(agentes(), ((0.75, 4), {"Revisor": (None, 4), "Construtor": (0.75, 0)}))
 
-    def test_media_por_entrega_so_com_merge_e_custo_completo(self):
+    def test_linha_de_base_so_com_merge_e_custo_completo(self):
         def gastar(registro, *custos):
             for custo in custos:
                 m = gasto.Medidor(registro, "x", "construtor")
                 m.ler(json.dumps(resultado(10, 5, total_cost_usd=custo)))
                 m.terminar()
-        merges = [{"numero": n} for n in (1, 2, 3, 4)]  # 4: feita pelo terminal, sem ligação
+        merges = [{"numero": n, "titulo": f"E{n}"} for n in (1, 2, 3, 4)]  # 4: feita pelo terminal, sem ligação
         with patch.object(consumo.ideias, "construidos", return_value=merges):
-            self.assertEqual(consumo.visao()["media"], {"custo": None, "dentro": 0, "fora": 4})
+            self.assertEqual(consumo.visao()["base"]["entregas"], [])
             gastar("a", 0.5, 0.25, 0.25)  # US$ 1,00
             gastar("b", 2.0, 0.6)         # US$ 2,60
             gastar("c", 9.0, None)        # só em parte
             gastar("sem-merge", 50.0)
             for registro, numero in (("a", 1), ("b", 2), ("c", 3), ("sem-merge", 9), ("a", 1)):
                 gasto.ligar_entrega(registro, f"https://github.com/o/r/pull/{numero}")
-            media = consumo.visao()["media"]
-        self.assertAlmostEqual(media.pop("custo"), 1.8)  # (1,00 + 2,60) / 2
-        self.assertEqual(media, {"dentro": 2, "fora": 2})
+            base = consumo.visao()["base"]
+        atual = base["atual"]
+        self.assertAlmostEqual(atual["tipica"], 1.8)  # mediana de 1,00 e 2,60
+        self.assertEqual((atual["entregas"], atual["fora"], atual["retrabalho"]), (2, 1, 2))
         self.assertEqual(len(gasto.acionamentos()), 8)  # a ligação não conta como gasto
         with patch.object(consumo.ideias, "construidos", side_effect=OSError):
-            self.assertIsNone(consumo.visao()["media"])
+            self.assertFalse(consumo.visao()["base"]["atual"])
 
     def test_comando_que_falhou_nao_abre_tarefa(self):
         r = self.medir(inicio("m1"), usa("m1", "u1", "python3 painel/estado.py iniciar construtor 1"),
