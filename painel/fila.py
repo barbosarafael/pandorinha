@@ -16,7 +16,8 @@ LISTA_GUARDADA = "A tarefa virou lista de entregas, já guardada. Continuar segu
 ATUALIZACAO = "O merge foi feito, mas o painel não se atualizou: use Tentar atualizar no Chat."
 PARADAS = {"falhou": "A construção falhou.", "reprovado": "A revisão reprovou.",
            "bloqueado": "A Segurança não liberou a PR.", "cancelada": "A construção foi cancelada.",
-           "interrompida": "A construção foi interrompida."}
+           "interrompida": "A construção foi interrompida.",
+           "pausada": "O pedido chegou ao orçamento."}
 
 
 def arquivo():

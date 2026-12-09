@@ -4,7 +4,7 @@ começa e outra quando termina. Nada é lido daqui para decidir ou retomar, e fa
 Gasto que não deu para medir aparece como "não medido", nunca como zero."""
 import json, re, secrets, threading, time
 
-import estado, passos
+import estado, passos, preco
 
 TIPOS = ("entrada", "saida", "cache_escrita", "cache_leitura")
 SEM_TAREFA = "sem tarefa"
@@ -82,6 +82,10 @@ class Medidor:
             self.entender(linha)
         except Exception:
             self.falhou = True
+
+    def custo_agora(self):
+        """US$ de tabela do que esta sessão já usou (mensagem sem preço não conta)."""
+        return sum(preco.custo(r["modelo"], r["tokens"], agente=True) or 0.0 for r in self.mensagens.values())
 
     def entender(self, m):
         tipo, conversa = m.get("type"), m.get("parent_tool_use_id")

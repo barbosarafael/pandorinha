@@ -6,7 +6,7 @@ A situação fica em painel/dados/obra.json (fora do Git)."""
 import contextlib, importlib.util, io, json, os, queue, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unicodedata
 from pathlib import Path
 
-import anexos, conferencia, conversa, estado, gasto, ideias, pedido
+import anexos, conferencia, conversa, estado, gasto, ideias, orcamento, pedido
 
 GH = "gh"
 HOOK = ".claude/hooks/bloquear_merge.py"
@@ -27,7 +27,7 @@ VEZ_DA_RECUSA = "ver no painel por que a revisão não passou"
 VEZ_DO_BLOQUEIO = "ver no painel por que a Segurança não liberou a PR"
 VEZES = (VEZ_DO_MERGE, VEZ_DA_REVISAO, VEZ_DA_RECUSA, VEZ_DO_BLOQUEIO, *VEZ_AO_GUARDAR.values())
 RODANDO = ("construindo", "cancelando")
-PARADAS = ("falhou", "cancelada", "interrompida", "reprovado", "bloqueado")
+PARADAS = ("falhou", "cancelada", "interrompida", "reprovado", "bloqueado", "pausada")
 BASICOS = ("id", "situacao", "pedido", "texto", "motivo", "etapa", "branch", "pr", "lista")
 # O que o Tentar de novo precisa saber: próximo passo, commit antes dele, última reprovação,
 # correções automáticas que restam, o sinal da entrega que esta construção marcou na lista e se a
@@ -40,6 +40,8 @@ NOVOS = {"passo": "construtor", "base": "", "parecer": "", "correcoes": 1, "marc
          "resposta": None,  # o que o Revisor respondeu, quando o painel parou na revisão
          "seguranca": None,  # o que a conferência de segurança decidiu (nunca o texto do agente)
          "nao_desfeito": False,  # commits barrados ficaram: a branch já tinha sido enviada
+         "orcamento": 0.0,  # US$ em que o pedido pausa; fixado quando o pedido começa
+         "orcamento_passo": 0.0,  # quanto o Continuar acrescenta
          "registro": ""}  # liga o gasto ao pedido, do planejamento à última tentativa
 CAMPOS = (*BASICOS, *NOVOS)
 SILENCIO = 600  # segundos sem sinal do agente até avisar; nada é cancelado sozinho
@@ -394,6 +396,10 @@ def tarefa_unica(nome):
 def rodar_agente(o, nome, entrada):
     """Uma sessão do agente. Devolve a resposta final; qualquer outro fim é falha."""
     conferir_parada(o)
+    ja = orcamento.gasto_do_pedido(o["registro"])
+    if orcamento.estourou(ja, o["orcamento"]):  # o passo anterior já levou ao limite
+        o["parar"], o["gasto_ao_pausar"] = "pausada", ja
+        raise Parou
     try:
         conferir_travas()
         pedido.conferir_assinatura()
@@ -428,6 +434,11 @@ def rodar_agente(o, nome, entrada):
                     except (ValueError, AttributeError):
                         continue
                     medidor.ler(m)
+                    if tipo == "assistant" and not o["parar"] and orcamento.estourou(ja + medidor.custo_agora(), o["orcamento"]):
+                        o["parar"] = "pausada"
+                        o["gasto_ao_pausar"] = ja + medidor.custo_agora()
+                        matar_tudo(processo)
+                        break
                     if tipo == "control_request":
                         controle(processo, o, nome, m)
                     elif tipo == "result":
@@ -842,6 +853,8 @@ def trabalhar(o):
         fim = "entregue"
     except Parou:
         fim, motivo = o["parar"], "Construção interrompida a seu pedido. Nada do que foi feito foi apagado."
+        if fim == "pausada":
+            motivo = pausa(o)
     except Bloqueada as erro:
         r = erro.args[0]
         # Problema grave pede correção; o resto, só nova revisão e nova conferência.
@@ -857,8 +870,20 @@ def trabalhar(o):
         motivo = str(erro) or type(erro).__name__
         if o["parar"]:
             fim, motivo = o["parar"], "Construção interrompida a seu pedido. Nada do que foi feito foi apagado."
+            if fim == "pausada":
+                motivo = pausa(o)
     finally:
         finalizar(o, fim, motivo)
+
+
+def pausa(o):
+    """O pedido chegou ao orçamento: guarda o estouro para a aba Consumo e explica a pausa."""
+    gasto_agora = max(o.get("gasto_ao_pausar", 0.0), orcamento.gasto_do_pedido(o["registro"]))
+    with contextlib.suppress(OSError, ValueError):
+        orcamento.anotar_estouro(o["registro"], o["pedido"], gasto_agora, o["orcamento"])
+    dolar = lambda v: f"US$ {v:.2f}".replace(".", ",")
+    return (f"Pausado: chegou ao orçamento (gasto {dolar(gasto_agora)} / orçamento {dolar(o['orcamento'])}). "
+            "Nada do que foi feito foi apagado. Continuar libera mais um orçamento; Encerrar para por aqui.")
 
 
 def soltar_entrega(o):
@@ -1301,6 +1326,8 @@ def nova(campos, agentes, copia, modulo):
     o = {**campos, "id": secrets.token_hex(8), "situacao": "construindo", "motivo": "", "parar": "",
          "processo": None, "inacabado": "", "sinal": 0, "escrita": threading.Lock(),
          "agentes": agentes, "copia": copia, "trava": modulo}
+    if not o["orcamento"]:  # pedido novo; o em andamento e o retomado mantêm o seu
+        o["orcamento"] = o["orcamento_passo"] = orcamento.valor()
     o["thread"] = threading.Thread(target=trabalhar, args=(o,), daemon=True)
     return o
 
@@ -1384,7 +1411,9 @@ def tentar(ident):
             raise Recusado(f"Não dá para tentar de novo: {str(erro).removeprefix('Não comecei: ').rstrip('.')}.")
         # A etapa "pr" é da tentativa anterior: se ficasse, a nova não poderia ser cancelada nem parada.
         etapa = "" if g["etapa"] == "pr" else g["etapa"]
-        o = nova({**g, "etapa": etapa, "tentativas": g["tentativas"] + 1}, agentes, copia, modulo)
+        mais = g["orcamento_passo"] if g["situacao"] == "pausada" else 0.0
+        o = nova({**g, "etapa": etapa, "tentativas": g["tentativas"] + 1,
+                  "orcamento": g["orcamento"] + mais}, agentes, copia, modulo)
         with trava:
             guardar(o)
             atual = o

@@ -1066,6 +1066,23 @@ async function cortar(acao,dados){
   ultimoConsumo=undefined;await atualizarConsumo();
   if(motivo){const d=document.getElementById('consumo');d.prepend(el('p','alerta',motivo))}
 }
+function desenharOrcamento(d,o){
+  if(!o)return;
+  d.append(el('h3','','Orçamento por pedido'));
+  const campo=el('input');campo.value=String(o.valor).replace('.',',');campo.size=8;campo.setAttribute('aria-label','Orçamento em dólares');
+  const salvar=el('button','','Salvar');
+  salvar.onclick=()=>cortar('orcamento',{valor:campo.value});
+  d.append(el('span','','US$ '),campo,' ',salvar,
+    el('p','sub','Vale para os próximos pedidos; os que já estão em andamento mantêm o orçamento com que começaram. Padrão: US$ '+String(o.padrao).replace('.',',')+'.'));
+  if(!o.estouros.length){d.append(el('p','','Nenhum pedido chegou ao orçamento.'));return}
+  d.append(el('p','','Pedidos que chegaram ao orçamento:'));
+  o.estouros.forEach(e=>{
+    const l=el('div','gasto');
+    l.append(el('span','','⚠ '+e.titulo+' · gasto '+emDolar(e.gasto)+' / orçamento '+emDolar(e.orcamento)),
+      el('span','valor','passou '+(e.passou<0.01?'menos de US$ 0,01':emDolar(e.passou))));
+    d.append(l);
+  });
+}
 function desenharCortes(d,c){
   if(!c)return;
   const a=c.ativo;
@@ -1093,7 +1110,7 @@ function desenharConsumo(){
   if(!c){d.append(el('p','','Não foi possível ler o consumo agora.'));return}
   const t=c.total;
   if(!t.medidos&&!t.nao_medidos){d.append(el('p','','Ainda não há dados de consumo.'));return}
-  desenharCortes(d,c.cortes);desenharRaioX(d,c.raio_x,c.cortes);
+  desenharOrcamento(d,c.orcamento);desenharCortes(d,c.cortes);desenharRaioX(d,c.raio_x,c.cortes);
   const topo=el('p');
   topo.append(el('strong','','Total: '+(t.custo===null?'US$ não medido':emDolar(t.custo)+(parcialDe(t)?' (parcial)':''))),
     ' · '+(t.medidos?quantos(t.novos+t.reaproveitados)+' tokens':'tokens não medidos'),
@@ -1161,7 +1178,7 @@ let marcada='';
 const OBRA={construindo:'Construindo',cancelando:'Cancelando...',entregue:'Construção terminada: PR aberta',
   reprovado:'CONSTRUÇÃO PARADA: reprovada duas vezes',falhou:'CONSTRUÇÃO PARADA: falhou',
   cancelada:'CONSTRUÇÃO PARADA: interrompida',interrompida:'CONSTRUÇÃO PARADA: interrompida',
-  bloqueado:'PR NÃO ABERTA: problema de segurança'};
+  bloqueado:'PR NÃO ABERTA: problema de segurança',pausada:'⚠ PEDIDO PAUSADO: chegou ao orçamento'};
 // O que só guarda texto tem outros títulos.
 const GUARDA={lista:{nome:'LISTA',construindo:'Guardando a lista',entregue:'LISTA GUARDADA: PR aberta'},
   ideia:{nome:'IDEIA',construindo:'Guardando no Backlog',entregue:'IDEIA GUARDADA: PR aberta'},
@@ -1282,12 +1299,12 @@ function desenharObra(d,p){
       if(senha&&fase==='falhou')botao(botoes,'Tentar atualizar','atualizar',{id:p.id});
     }
   }else if(!rodando){
-    botao(botoes,p.situacao==='bloqueado'?'Encerrar':'Cancelar','encerrar',{id:p.id});
+    botao(botoes,p.situacao==='bloqueado'||p.situacao==='pausada'?'Encerrar':'Cancelar','encerrar',{id:p.id});
     // Reprovação ao guardar não tem nova tentativa: mostra o motivo e a branch.
     const barrada=['desfazer','ideia','remover'].includes(p.tipo)&&(p.seguranca||{}).situacao==='bloqueado';
     if(senha&&p.id!=='ilegivel'&&!barrada&&!(p.tipo&&p.situacao==='reprovado')){
       d.append(el('p','alerta',PERMISSAO));
-      botao(botoes,'Tentar de novo','tentar',{id:p.id});
+      botao(botoes,p.situacao==='pausada'?'Continuar':'Tentar de novo','tentar',{id:p.id});
     }
   }
   d.append(botoes);
@@ -1436,6 +1453,7 @@ function oQueFalta(p){
   }
   if(p.situacao==='bloqueado')return de('Ver o bloqueio da Segurança','bloqueado');
   if(p.situacao==='reprovado')return de('Ver por que a revisão reprovou','reprovado');
+  if(p.situacao==='pausada')return de('Decidir se o pedido pausado continua',p.situacao,p.motivo);
   if(p.situacao==='falhou'||p.situacao==='interrompida')return de('Ver a falha e decidir o que fazer',p.situacao,p.motivo);
   return null;
 }
