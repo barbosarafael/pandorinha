@@ -75,8 +75,8 @@ def exemplo_marcos():
 
 def exemplo_consumo():
     def no(milhares, **extra):
-        return {**extra, "novos": milhares * 100, "reaproveitados": milhares * 900, "medidos": 1,
-                "nao_medidos": 0, "incompletos": 0}
+        return {"custo": milhares / 1000, "estimado": 0, "sem_custo": 0, **extra, "novos": milhares * 100,
+                "reaproveitados": milhares * 900, "medidos": 1, "nao_medidos": 0, "incompletos": 0}
     tarefas = [no(100, nome="Tarefa de exemplo"), no(900, nome="sem tarefa")]
     def item(acao, vezes, caracteres, arquivo=None, inteiro=None):
         return {"acao": acao, "vezes": vezes, "caracteres": caracteres, "arquivo": arquivo, "inteiro": inteiro,
@@ -86,7 +86,9 @@ def exemplo_consumo():
                          item("Ler", 6, 22000, "exemplo/servidor.py", False), item("Buscar", 9, 12000),
                          item("Editar", 11, 4000)]}
     return {"desde": "2026-01-14", "total": no(3000), "media": {"custo": 1.8, "dentro": 12, "fora": 3},
-"origens": {"painel": no(1000), "terminal": no(2000)},
+"origens": {"painel": no(1000), "terminal": no(2000, estimado=1.2)},
+            "conferencia": {"dia": "2026-01-15", "estado": "bateu", "motivo": "", "nosso": 0.84, "claude": 0.85,
+                            "diferenca": 0.012},
             "antigas": no(500), "dias": [no(2000, dia="2026-01-15"), no(1000, dia="2026-01-14")],
             "pedidos": [no(1000, chave="a", nome="Pedido de exemplo", origem="painel", custo=0.94, sem_custo=1,
                            agentes=[no(750, nome="Construtor", tarefas=tarefas, detalhe=detalhe,
